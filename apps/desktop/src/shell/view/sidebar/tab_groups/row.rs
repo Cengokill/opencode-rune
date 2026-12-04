@@ -75,6 +75,11 @@ pub(super) fn tab_row(
     let editing = crate::session_menu_view::field(s, p, &target, UI_MED);
     let is_editing = editing.is_some();
     let ink = if highlighted || (!muted && mark.is_some()) { p.text } else { p.muted };
+    // Cengokill's fork (`tab-nav.tsx`, `tab-more`): ⋯ just before the close button, the tab's menu,
+    // pinned beside the tail's 20×20 slot; the title's hover fade then ends before both.
+    let more = (!is_editing && !session_view::style::touch_controls())
+        .then(|| el().key("more").pin(None, Some(4.0), Some(26.0), None).size(20.0, 20.0).child(crate::view::tab_strip::more_button(p, &target, &uid, marked)));
+    let end = if more.is_some() { END_CLEAR + 24.0 } else { END_CLEAR };
     let make_title = || text(face.title.clone()).font(UI).color(ink).grow(1.0).shrink().a11y_hidden().dir(rune::Direction::Auto);
     let title_el = match editing {
         Some(field) => row().key("title").grow(1.0).shrink().min_w(0.0).child(field),
@@ -85,9 +90,9 @@ pub(super) fn tab_row(
             .min_w(0.0)
             .h(28.0)
             .center_y()
-            .mr(END_CLEAR)
+            .mr(end)
             .clip_fade_x_linear(0.0, TITLE_FADE)
-            .child(make_title().truncate_fade_width(0.0).mr(-END_CLEAR)),
+            .child(make_title().truncate_fade_width(0.0).mr(-end)),
         None => {
             // When a non-active, status-free row's title conservatively cannot reach the hover
             // close slot, emit a single text node instead of duplicated pinned `rest` + `emph`
@@ -101,7 +106,7 @@ pub(super) fn tab_row(
                 - indent
                 - ROW_CHROME_W)
                 .max(0.0);
-            let clear_w = available_title_w - END_CLEAR - TITLE_FIT_SLACK;
+            let clear_w = available_title_w - end - TITLE_FIT_SLACK;
             // Reserving `.pr(END_CLEAR)` alongside the same-direction check guarantees that neither
             // live narrow sidebar drags nor opposite-direction titles can ever collide with `×`.
             if !active
@@ -115,7 +120,7 @@ pub(super) fn tab_row(
                     .shrink()
                     .min_w(0.0)
                     .h(28.0)
-                    .pr(END_CLEAR)
+                    .pr(end)
                     .center_y()
                     .child(make_title().truncate_fade_width(TITLE_FADE / UI.size))
             } else {
@@ -127,10 +132,10 @@ pub(super) fn tab_row(
                     .group_opacity(1.0, 0.0);
                 let hov = row()
                     .key("emph")
-                    .pin(Some(0.0), Some(0.0), Some(END_CLEAR), Some(0.0))
+                    .pin(Some(0.0), Some(0.0), Some(end), Some(0.0))
                     .center_y()
                     .clip_fade_x_linear(0.0, TITLE_FADE)
-                    .child(make_title().truncate_fade_width(0.0).mr(-END_CLEAR))
+                    .child(make_title().truncate_fade_width(0.0).mr(-end))
                     .group_opacity(0.0, 1.0);
                 el().key("title").grow(1.0).shrink().min_w(0.0).h(28.0).child(rest).child(hov)
             }
@@ -231,6 +236,7 @@ pub(super) fn tab_row(
         })
         .child(el().size(16.0, 16.0).center().child(avatar))
         .child(title_el)
+        .children(more)
         .children(tail);
 
     if let Some((color, _)) = combine {

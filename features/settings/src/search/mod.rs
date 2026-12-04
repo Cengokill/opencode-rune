@@ -437,6 +437,7 @@ const CUSTOM_ROWS: &[Row] = &[
     (Page::General, "settings-tab-layout", key!("settings.general.row.interfaceMode.title"), None, None, "top side tabs inbox sidebar mode layout vertical horizontal focus pro"),
     (Page::General, "settings-timeline-detail", key!("settings.timeline.detail"), TIMELINE, None, "thinking reasoning tools timeline summary detailed"),
     (Page::Appearance, "settings-theme", key!("settings.general.row.theme.title"), None, None, ""),
+    (Page::Appearance, "settings-liquid-glass", key!("settings.appearance.row.liquidGlass.title"), None, Some(key!("settings.appearance.row.liquidGlass.description")), "glass blur translucent transparency verre liquide"),
     (Page::Appearance, "settings-ui-font", key!("settings.general.row.uiFont.title"), None, None, "interface typeface"),
     (Page::Appearance, "settings-code-font", key!("settings.general.row.font.title"), None, None, "code typeface"),
     (Page::Appearance, "settings-terminal-font", key!("settings.general.row.terminalFont.title"), None, None, "terminal typeface"),

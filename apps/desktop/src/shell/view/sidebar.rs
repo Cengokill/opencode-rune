@@ -471,7 +471,11 @@ fn actions(p: &Pal, home: bool, automations_open: bool, settings_open: bool, nav
         out.push(automations());
         out.push(settings());
     } else {
-        out.push(home_row());
+        // Cengokill's fork (`titlebar.tsx`, `firstSidebarAction`): on Windows Home stays in the titlebar
+        // beside the sidebar toggle, so the side tabs' list doesn't repeat it.
+        if !cfg!(target_os = "windows") {
+            out.push(home_row());
+        }
         out.push(search());
         out.push(automations());
         out.push(new());

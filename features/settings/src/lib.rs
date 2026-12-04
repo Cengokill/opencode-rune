@@ -56,7 +56,7 @@ impl SettingsScreen {
     pub fn set_open(&mut self, open: bool) { *self = if open { Self::Open } else { Self::Closed }; }
 }
 
-pub use prefs::question_composer_available;
+pub use prefs::{question_composer_available, set_liquid_glass};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -65,6 +65,8 @@ pub struct Settings {
     pub scheme: Scheme,
     /// Fold prompts past 12 lines behind Read more (`fold.rs`); Experimental, off unless turned on.
     pub fold_user: bool,
+    /// Cengokill's fork: translucent, blurred floating surfaces (`glass.css`); on by default.
+    pub liquid_glass: bool,
     /// The pane a new terminal opens in: `"side"` (default) or `"bottom"`.
     pub terminal_placement: DockPlacement,
     /// Which events post a system notification, with Desktop's defaults.
@@ -213,6 +215,7 @@ impl Default for Settings {
             show_agent: true,
             scheme: Scheme::default(),
             fold_user: false,
+            liquid_glass: true,
             terminal_placement: DockPlacement::Side,
             notify: NotifyKinds::default(),
             auto_accept: false,
@@ -308,9 +311,9 @@ impl Settings {
     /// Experimental › Sidebar sections: off unless turned on.
     pub fn sidebar_sections(&self) -> bool { self.sidebar_sections.unwrap_or(false) }
 
-    /// Experimental › Tab groups (`general.tabGroups`, #64407): opt-in (`false` by default) in
+    /// Experimental › Tab groups (`general.tabGroups`, #64407): on by default here (upstream: opt-in), in
     /// every build while preserving any explicit `Some(true)` / `Some(false)` saved by the user.
-    pub fn tab_groups(&self) -> bool { self.tab_groups.unwrap_or(false) }
+    pub fn tab_groups(&self) -> bool { self.tab_groups.unwrap_or(true) }
 
     /// Configured terminal leader chord, if set and valid (`terminal.leaderKey`).
     pub fn terminal_leader_key(&self) -> Option<rune::Chord> {
@@ -322,6 +325,7 @@ impl Settings {
         m.insert("showAgentPicker".into(), json!(self.show_agent));
         m.insert("appearance".into(), json!(self.scheme.name()));
         m.insert("foldUserMessages".into(), json!(self.fold_user));
+        m.insert("liquidGlass".into(), json!(self.liquid_glass));
         m.insert("terminalPlacement".into(), json!(self.terminal_placement.name()));
         m.insert("notifications".into(), self.notify.to_json());
         m.insert("permissions".into(), json!({ "autoApprove": self.auto_accept, "projects": self.project_auto_accept }));
@@ -379,6 +383,7 @@ impl Settings {
             show_agent: v["showAgentPicker"].as_bool().unwrap_or(true),
             scheme: Scheme::ALL.into_iter().find(|s| Some(s.name()) == v["appearance"].as_str()).unwrap_or_default(),
             fold_user: v["foldUserMessages"].as_bool().unwrap_or(d.fold_user),
+            liquid_glass: v["liquidGlass"].as_bool().unwrap_or(d.liquid_glass),
             terminal_placement: DockPlacement::parse(v["terminalPlacement"].as_str()),
             notify: NotifyKinds::from_json(&v["notifications"]),
             auto_accept: v["permissions"]["autoApprove"].as_bool().unwrap_or(false),

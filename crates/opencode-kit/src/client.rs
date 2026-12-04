@@ -14,7 +14,6 @@ use serde_json::Value;
 
 use crate::model::{self, Delivery, Pending, SessionInfo};
 use crate::wire_error::{WireError, WireKind};
-
 mod automations;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod browser_rpc;
@@ -45,6 +44,7 @@ mod sse;
 mod sse_reactor;
 #[cfg(not(target_arch = "wasm32"))]
 mod streams;
+mod transfer;
 mod upload;
 #[cfg(target_arch = "wasm32")]
 pub mod web;

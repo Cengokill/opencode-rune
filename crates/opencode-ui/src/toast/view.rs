@@ -257,7 +257,7 @@ fn card<S: ToastHost>(s: &S, p: &Pal, entry: &Entry<S::CustomAction>, content_sh
 fn frame<S: ToastHost>(p: &Pal, entry: &Entry<S::CustomAction>, body: El) -> El {
     // A group named by its title: what it says reaches a reader once, through the announcement
     // `show` makes, not as a live region that also reads its buttons as part of the message.
-    col()
+    let card = col()
         .role("group")
         .label(entry.title.clone())
         .radius(8.0)
@@ -267,7 +267,9 @@ fn frame<S: ToastHost>(p: &Pal, entry: &Entry<S::CustomAction>, body: El) -> El 
         .motion(Spring::NONE)
         .on_press(|_: &mut S| {})
         .child(body)
-        .children(entry.progress.map(|fraction| progress_bar(p, fraction)))
+        .children(entry.progress.map(|fraction| progress_bar(p, fraction)));
+    // Cengokill's fork (`glass.css`'s `.toast-v2`).
+    crate::style::glass_surface(card, p.layer1, crate::style::GLASS_FILL)
 }
 
 /// `rune_kit::Toast::progress`'s bar: 3 pt along the card's bottom edge, inside its rounded

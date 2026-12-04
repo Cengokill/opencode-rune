@@ -290,14 +290,14 @@ const MAX_THEME_CACHE: usize = 16;
 
 pub(crate) type ThemeKey = (usize, bool, bool);
 pub(crate) type PalKey = (usize, u64, bool, bool, bool, bool);
-pub(crate) type KitKey = (usize, u64, bool, bool, bool);
+pub(crate) type KitKey = (usize, u64, bool, bool, bool, bool);
 
 thread_local! {
     pub(crate) static THEMES: RefCell<(u64, HashMap<ThemeKey, Theme>)> = RefCell::new((0, HashMap::new()));
 }
 
 pub(crate) static PALS: [[[[OnceLock<Arc<Pal>>; 2]; 2]; 2]; 2] = [const { [const { [const { [const { OnceLock::new() }; 2] }; 2] }; 2] }; 2];
-pub(crate) static DEFAULT_KITS: [[[OnceLock<Arc<Kit>>; 2]; 2]; 2] = [const { [const { [const { OnceLock::new() }; 2] }; 2] }; 2];
+pub(crate) static DEFAULT_KITS: [[[[OnceLock<Arc<Kit>>; 2]; 2]; 2]; 2] = [const { [const { [const { [const { OnceLock::new() }; 2] }; 2] }; 2] }; 2];
 pub(crate) static THEMED: OnceLock<Mutex<HashMap<PalKey, Arc<Pal>>>> = OnceLock::new();
 pub(crate) static KITS: OnceLock<Mutex<HashMap<KitKey, Arc<Kit>>>> = OnceLock::new();
 
@@ -747,9 +747,11 @@ pub fn pal(dark: bool) -> Arc<Pal> {
 /// Cached per theme generation and released when themes reload or unload.
 pub fn kit(p: &Pal) -> Arc<Kit> {
     let srgb = rune::theme::blends_srgb();
+    // Cengokill's fork: the kit's popups frost while liquid glass is on, so its kits are cached apart.
+    let glass = crate::style::glass();
     if p.theme == 0 {
         return Arc::clone(
-            DEFAULT_KITS[p.dark as usize][srgb as usize][p.readable as usize]
+            DEFAULT_KITS[p.dark as usize][srgb as usize][p.readable as usize][glass as usize]
                 .get_or_init(|| Arc::new(kit_from(p))),
         );
     }
@@ -757,7 +759,7 @@ pub fn kit(p: &Pal) -> Arc<Kit> {
     if p.generation != current {
         return Arc::new(kit_from(p));
     }
-    let key = (p.theme, p.generation, p.dark, srgb, p.readable);
+    let key = (p.theme, p.generation, p.dark, srgb, p.readable, glass);
     cached_by_generation(&KITS, key, p.generation, |k| k.1, || kit_from(p))
 }
 
@@ -773,6 +775,10 @@ fn kit_from(p: &Pal) -> Kit {
     // The kit's controls ring in the app's `border-focus` (`assets/theme.json`), the same as
     // `crate::focus`, in the default theme too.
     k.c.border_focus = p.v2.border_focus;
+    // Cengokill's fork (`glass.css`): the kit's own popups (selects, hover cards) frost too.
+    if crate::style::glass() {
+        k.metrics.popup_backdrop = Some(rune_kit::PopupBackdrop::frosted(22.0, crate::style::GLASS_FILL));
+    }
     if p.theme == 0 {
         return k;
     }

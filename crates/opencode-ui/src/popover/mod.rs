@@ -167,7 +167,7 @@ pub fn surface<S: 'static>(p: &Pal, look: Look, key: impl Into<String>, label: i
 }
 
 fn surface_shell(p: &Pal, look: Look, key: String, label: String) -> El {
-    col()
+    let e = col()
         .key(key)
         .role("menu")
         .label(label)
@@ -179,7 +179,8 @@ fn surface_shell(p: &Pal, look: Look, key: String, label: String) -> El {
         // Its height and rows follow a filter in the keystroke, and what it holds comes and goes
         // with it, in commits that play its entrance or exit.
         .motion(rune::Spring::NONE)
-        .instant_changes()
+        .instant_changes();
+    crate::style::glass_surface(e, p.layer1, crate::style::GLASS_FILL)
 }
 
 /// Puts `surface` on `side` of the element keyed `anchor`, `gap` away. It flips when it doesn't

@@ -234,7 +234,17 @@ const SMOOTH_TIMELINE: PreferenceRow = PreferenceRow::switch(
 .read_host(|host| host.settings().effective_smooth_timeline(host.is_settled_software()))
 .keywords("motion animation pending working queue steer tray delivery");
 
-pub(crate) const PREFERENCES: &[PreferenceRow] = &[COLOR_SCHEME, REDUCE_MOTION, SMOOTH_TIMELINE];
+// Cengokill's fork (`appearance.tsx`, `settings-liquid-glass`): translucent, blurred floating surfaces.
+const LIQUID_GLASS: PreferenceRow = PreferenceRow::switch(
+    PreferencePage::Appearance,
+    PreferenceKey::new("settings-liquid-glass", "liquid-glass-switch"),
+    key!("settings.appearance.row.liquidGlass.title"),
+    key!("settings.appearance.row.liquidGlass.description"),
+    |s| s.liquid_glass,
+    |x, on| x.liquid_glass = on,
+);
+
+pub(crate) const PREFERENCES: &[PreferenceRow] = &[COLOR_SCHEME, LIQUID_GLASS, REDUCE_MOTION, SMOOTH_TIMELINE];
 
 fn pick_text_renderer(s: &mut dyn SettingsHost, id: &str, _tx: &mut Tx) {
     s.set_text_renderer(TextRenderer::parse(Some(id)));
@@ -296,6 +306,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 true,
             ),
         ),
+        preferences::render_row(s, p, &LIQUID_GLASS),
         (
             "settings-ui-font",
             setting(

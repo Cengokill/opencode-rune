@@ -71,8 +71,13 @@ pub(super) fn controls(s: &App, p: &Pal) -> El {
 }
 
 fn open_grouping_menu(s: &mut App, tx: &mut Tx) {
+    open_grouping_menu_at(s, MENU_TRIGGER.to_owned(), tx);
+}
+
+/// The grouping menu, drawn from the control `anchor` (the filter's sliders, or a group header's).
+fn open_grouping_menu_at(s: &mut App, anchor: String, tx: &mut Tx) {
     let menu = grouping_menu(s);
-    popup::open_drawn(s, menu, MENU_TRIGGER.to_owned(), tx, pick_grouping);
+    popup::open_drawn(s, menu, anchor, tx, pick_grouping);
 }
 
 /// Group by None, Server or Project, and New group while ungrouped.
@@ -337,6 +342,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         .on_layout_tx(move |s: &mut App, r: [f32; 4], tx: &mut Tx| record_rect(s, &layout_key, r, tx))
         .on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| open_group_menu(s, &ctx_key, press.into(), tx))
         .child(toggle)
+        .children(view_and_new(s, p, g))
         .child(if open { dots } else { session_view::style::hover_reveal(dots) });
     if joining {
         head = head.fill(ink.bg).box_shadow(Pal::ring_in(ink.rail));
@@ -468,6 +474,32 @@ fn dispatch_drag(
         Phase::Up => drag::Event::Up,
     };
     tg::drag_step(s, event, tx);
+}
+
+/// Cengokill's fork (`tab-groups-ui.tsx`, `TabGroupHeader`): on hover a group header also offers the
+/// grouping menu (sliders, kept shown while it is open) and, for a project's group, a new session in
+/// that project on its server.
+fn view_and_new(s: &App, p: &Pal, g: &Group) -> Vec<El> {
+    let view_key = format!("tg-view-{}", g.key);
+    let view_open = s.popup.open_at(&view_key);
+    let anchor = view_key.clone();
+    let view = super::super::home::projects::icon_button(p, &view_key, t!("tabs.groups.menu"), &ic::OUTLINE_SLIDERS, view_open)
+        .menu_button(view_key.clone(), move |s: &mut App, tx: &mut Tx| open_grouping_menu_at(s, anchor.clone(), tx));
+    let mut out = vec![if view_open { view } else { session_view::style::hover_reveal(view.help(t!("tabs.groups.menu"))) }];
+    let project = (g.kind == Kind::Project).then(|| g.all.first().and_then(|&i| s.tabs.get(i))).flatten();
+    if let Some(t) = project.filter(|t| !t.directory.is_empty()) {
+        let (dir, server) = (t.directory.clone(), t.server.clone());
+        let new = super::super::home::projects::icon_button(p, &format!("tg-new-{}", g.key), t!("command.session.new"), &ic::PLUS, false)
+            .help(t!("command.session.new"))
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                if server != *crate::servers::runtime::active(s) {
+                    crate::servers::runtime::switch(s, &server);
+                }
+                s.new_session_in(&dir, tx)
+            });
+        out.push(session_view::style::hover_reveal(new));
+    }
+    out
 }
 
 fn header_drag(s: &mut App, key: &str, d: &mut Drag, tx: &mut Tx) {

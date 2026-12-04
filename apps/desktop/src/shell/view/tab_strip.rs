@@ -13,6 +13,7 @@ use rune_kit::shell::{
 };
 
 use super::*;
+use crate::popup::MenuButton as _;
 use crate::session_menu::{Spot, Target};
 
 /// The matched-flight prefix every tab shares across layouts.
@@ -607,6 +608,27 @@ fn strip(
         Some(ver) => rune::memo(key, ver, build),
         None => build(),
     }
+}
+
+/// The side tab's ⋯ (Cengokill's fork, `tab-nav.css`'s `[data-slot="tab-more"]`): 20 × 20, just before
+/// the close button, hidden until the row is hovered and kept shown with its pressed wash while its
+/// menu is open.
+pub(crate) fn more_button(p: &Pal, target: &Target, uid: &str, open: bool) -> El {
+    let key = format!("tab-more-{uid}");
+    let menu_target = target.clone();
+    let anchor = key.clone();
+    let b = el()
+        .key(key.clone())
+        .role("button")
+        .label_static(opencode_i18n::t!("common.moreOptions"))
+        .expanded(open)
+        .size(20.0, 20.0)
+        .radius(4.0)
+        .center()
+        .focus_inset(p)
+        .menu_button(key, move |s: &mut App, tx: &mut Tx| crate::session_menu::open(s, menu_target.clone(), anchor.as_str(), tx))
+        .child(icon(&ic::OUTLINE_DOTS, 14.0).color(if open { p.icon } else { p.icon_muted }));
+    if open { b.fill(p.pressed) } else { session_view::style::hover_reveal(b.hover(p.hover).press(p.pressed)) }
 }
 
 /// A draft tab's 16×16 leading face (`DraftTabItem` in `tab-nav.tsx`, #63089): the pencil icon at

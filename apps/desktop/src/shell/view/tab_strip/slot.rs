@@ -135,6 +135,7 @@ fn decorate_slot(
     muted: bool,
     marked: bool,
     label_overlay: Option<(String, Pal, String, String, bool, f32)>,
+    more: Option<El>,
     nav_ids: Rc<[String]>,
     index: usize,
     switching: bool,
@@ -169,6 +170,12 @@ fn decorate_slot(
         )
     } else {
         slot
+    };
+    let slot = match more {
+        // At the row's end, in room the title and close button give up, as a muted tab's bell is
+        // (`pins::marked_slot`); the fork's fade widens the same way (`--tab-title-fade-offset`).
+        Some(more) => slot.pr(22.0).child(more),
+        None => slot,
     };
     // The arrows open the tab they reach as they pass it; its menu on a right-click.
     let slot = slot.on_key(move |s: &mut App, ev, _: &mut Tx| s.prefetch_navigation(&nav_ids, index, ev));
@@ -234,6 +241,10 @@ pub(super) fn item<'a>(
     let fallback_name = (show_badge && face.project.is_none()).then(|| opencode_kit::path::basename(face.dir));
     let editing_field = crate::session_menu_view::field(s, p, &target, UI_MED);
     let editing = editing_field.is_some();
+    // Cengokill's fork (`tab-nav.tsx`, `tab-more`): a side tab shows ⋯ before its close button while
+    // hovered, or while its menu is open; it opens the same menu as a right-click.
+    let more = (ctx.vertical && !editing && !session_view::style::touch_controls())
+        .then(|| el().pin(None, Some(0.0), Some(4.0), Some(0.0)).w(20.0).center().child(super::more_button(p, &target, &uid, marked)));
     let dragging = ctx.dragging_idx == Some(index);
     let drag_active = ctx.drag_active;
     let label_overlay = (!editing).then_some(label).flatten().map(|lbl| {
@@ -318,6 +329,7 @@ pub(super) fn item<'a>(
                     muted,
                     marked,
                     label_overlay,
+                    more,
                     nav_ids,
                     index,
                     switching,
@@ -343,6 +355,7 @@ pub(super) fn item<'a>(
                 muted,
                 marked,
                 label_overlay,
+                more,
                 nav_ids,
                 index,
                 switching,
