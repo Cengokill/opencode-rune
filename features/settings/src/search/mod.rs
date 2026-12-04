@@ -394,6 +394,7 @@ const ROWS: &[Row] = &[
     (Page::Experimental, "settings-sidebar-organize", key!("settings.experimental.row.sidebarOrganize.title"), None, Some(key!("settings.experimental.row.sidebarOrganize.description")), "vertical side tabs projects recents organize sidebar"),
     (Page::Appearance, "settings-color-scheme", key!("settings.general.row.colorScheme.title"), None, None, "dark mode light mode system"),
     (Page::Appearance, "settings-theme", key!("settings.general.row.theme.title"), None, None, ""),
+    (Page::Appearance, "settings-liquid-glass", key!("settings.appearance.row.liquidGlass.title"), None, Some(key!("settings.appearance.row.liquidGlass.description")), "glass blur translucent transparency verre liquide"),
     (Page::Appearance, "settings-ui-font", key!("settings.general.row.uiFont.title"), None, None, "interface typeface"),
     (Page::Appearance, "settings-code-font", key!("settings.general.row.font.title"), None, None, "code typeface"),
     (Page::Appearance, "settings-terminal-font", key!("settings.general.row.terminalFont.title"), None, None, "terminal typeface"),

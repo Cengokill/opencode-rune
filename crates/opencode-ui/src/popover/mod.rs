@@ -89,7 +89,7 @@ pub fn lit(p: &Pal, on: bool) -> Color {
 /// The surface: fill, Desktop's floating elevation (`menu-v2`'s `box-shadow`) and corners. It takes presses on its own
 /// empty space, so they don't reach the dismiss layer under it.
 pub fn surface<S: 'static>(p: &Pal, look: Look, key: impl Into<String>, label: impl Into<String>) -> El {
-    col()
+    let e = col()
         .key(key)
         .role("menu")
         .label(label)
@@ -101,7 +101,8 @@ pub fn surface<S: 'static>(p: &Pal, look: Look, key: impl Into<String>, label: i
         // with it, in commits that play its entrance or exit.
         .motion(rune::Spring::NONE)
         .instant_changes()
-        .on_press(|_: &mut S| {})
+        .on_press(|_: &mut S| {});
+    crate::style::glass_surface(e, p.layer1, crate::style::GLASS_FILL)
 }
 
 /// Puts `surface` on `side` of the element keyed `anchor`, `gap` away. It flips when it doesn't
@@ -186,7 +187,7 @@ pub fn search_row(p: &Pal, key: &str, field: El, trailing: Vec<El>) -> El {
 /// `icon.tsx:59`): a muted 16 pt icon on the hover and pressed overlays, its name in a tooltip.
 pub fn search_button<S: 'static>(p: &Pal, key: &str, glyph: &'static rune::Icon, label: &str, press: impl Fn(&mut S, &mut Tx) + 'static) -> El {
     row().key(key.to_owned()).role("button").label(label.to_owned()).help(label.to_owned())
-        .size(24.0, 24.0).center().radius(6.0).hover(p.hover).press(p.pressed)
+        .size(24.0, 24.0).center().radius(crate::style::r(6.0)).hover(p.hover).press(p.pressed)
         .on_press_tx(press)
         .child(icon(glyph, SLOT).color(p.icon_muted))
 }

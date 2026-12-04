@@ -17,8 +17,10 @@ use std::collections::HashMap;
 
 mod fade;
 mod heading;
+mod speed;
 pub use fade::{Fade, Fades, WordMorph};
 pub use heading::{HeadingReveal, heading_row, reasoning_heading};
+pub use speed::Speeds;
 
 use rune::color::{hex, srgb_decode, srgb_encode};
 use rune::{Color, Easing, El, LoopSpec, TextStyle, el, text};
@@ -47,6 +49,11 @@ pub struct Working {
     pub fades: Fades,
     /// "Waiting for shell" holding after its call returned.
     hold: Hold,
+    /// The text each session's model streams, for the speed beside Working.
+    pub speeds: Speeds,
+    /// The active session's streaming speed in tokens per second as last drawn, none while it
+    /// streams nothing (a tool call runs).
+    speed: Option<u32>,
 }
 
 /// How long "Waiting for shell" or Thinking holds once the run drops back to plain Working:
@@ -169,6 +176,35 @@ impl Working {
 /// changed. It asks `tx` to wake when a fade finishes leaving, a finishing pass ends, or a
 /// status hold expires, so none waits on input that never comes.
 pub fn sync<S: TimelineHost>(s: &mut S, tx: &mut rune::Tx) -> bool {
+    let run = sync_run(s, tx);
+    speed_tick(s, tx) | run
+}
+
+/// Reads the active session's speed again, at most every 250 ms while it has samples to age out.
+fn speed_tick<S: TimelineHost>(s: &mut S, tx: &mut rune::Tx) -> bool {
+    let now = s.now_ms();
+    let active = s.active_session_id().filter(|id| s.is_session_live(id)).map(str::to_owned);
+    let speeds = &mut s.working_state_mut().speeds;
+    let rate = active.as_deref().and_then(|id| {
+        speeds.prune(id, now);
+        speeds.rate(id, now)
+    });
+    let waking = active.as_deref().is_some_and(|id| speeds.live(id));
+    let w = s.working_state_mut();
+    let changed = w.speed != rate;
+    w.speed = rate;
+    if waking {
+        tx.wake_after(std::time::Duration::from_millis(250));
+    }
+    changed
+}
+
+/// The active session's streaming speed, when it shows.
+pub fn speed<S: TimelineHost>(s: &S, session: &str) -> Option<u32> {
+    s.working_state().speed.filter(|_| s.active_session_id() == Some(session))
+}
+
+fn sync_run<S: TimelineHost>(s: &mut S, tx: &mut rune::Tx) -> bool {
     // Every poll comes here: with every live session counted, none ended, the active one's
     // words as they were, no finishing pass over and no fade out, nothing below changes, so
     // the state isn't written (a write marks it changed for every view that reads it).

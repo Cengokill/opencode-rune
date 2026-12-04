@@ -14,6 +14,9 @@ use serde_json::{Map, Value};
 
 const THEMES: &str = include_str!("../../../apps/desktop/assets/themes.json");
 
+/// The Compositor theme's id (CompositorWindows' look: graphite surfaces, capsule controls).
+pub const COMPOSITOR: &str = "compositor";
+
 /// Desktop's id for its default theme.
 pub const DEFAULT: &str = "oc-2";
 

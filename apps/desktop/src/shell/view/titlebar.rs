@@ -58,15 +58,45 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
         }
         return Some(built.build(crate::palette::kit(p)));
     }
+    // Cengokill's fork (`titlebar.tsx`): Windows side tabs keep Home beside the sidebar toggle, and with
+    // the sidebar hidden the open tabs move up into this row, so hiding the sidebar never hides them.
+    let side_home = !top && cfg!(target_os = "windows") && chrome.layout == TabLayout::Vertical;
     if !top {
-        return Some(bar.leading(toggle_button(s, p, *s.sidebar_open)).build(crate::palette::kit(p)));
+        let bar = bar.leading(toggle_button(s, p, *s.sidebar_open));
+        if !side_home {
+            return Some(bar.build(crate::palette::kit(p)));
+        }
+        let bar = bar.leading(row().key("titlebar-nav").center_y().child(home_button(s, p)));
+        if *s.sidebar_open {
+            return Some(bar.build(crate::palette::kit(p)));
+        }
+        return Some(bar.tabs(top_strip(s, p, cx, false)).build(crate::palette::kit(p)));
     }
     // `-me-0.5`: the first tab's avatar 10 from Search, past the row's gap and the tab's own inset (#63108).
     // Consolidated navigation searches inline on Home (`titlebar.tsx`, #64668).
     let proto = s.settings.navigation_prototype();
     let search = (!proto).then(|| search_button(p));
-    let nav = row().key("titlebar-nav").gap(2.0).mr(-2.0).center_y().child(home_button(s, p)).children(search).child(automations_button(s, p));
+    let nav = row().key("titlebar-nav").gap(2.0).mr(-2.0).center_y().child(layout_button(s, p)).child(home_button(s, p)).children(search).child(automations_button(s, p));
     let pinned_bar = super::sidebar::pinned_area::horizontal(s, p);
+    let strip = top_strip(s, p, cx, proto);
+    let bar = bar.leading(nav);
+    let mut bar = match pinned_bar {
+        Some(pins) => bar.leading(pins),
+        None => bar,
+    };
+    if let Some(items) = crate::plugin_host::titlebar_items(s, p) {
+        let items = match ui_direction() {
+            rune::Direction::Rtl => items.ml(12.0),
+            _ => items.mr(12.0),
+        };
+        bar = bar.trailing(items);
+    }
+    Some(bar.tabs(strip).build(crate::palette::kit(p)))
+}
+
+/// The open tabs across the titlebar and `+` after them: top tabs' strip, and, in Cengokill's fork,
+/// Windows side tabs' while the sidebar is hidden (`topTabStrip`, `titlebar.tsx`).
+fn top_strip(s: &App, p: &Pal, cx: &mut Cx<App>, proto: bool) -> El {
     // Under Settings › Group tabs each project's or server's tabs stand together, the tabs with
     // no project after them (`grouped.horizontal()`, `titlebar.tsx:922`), a 16 × 1 divider
     // between two groups (`tab-strip.tsx:1060-1068`).
@@ -89,20 +119,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
     // A divider takes its point and one more gap of the row.
     let fits = full_strip_w(visible_indices.len()) + sections.breaks.len() as f32 * 7.0;
     let viewport = cx.layout_with(STRIP, move |r| (r[2] < fits).then_some(r[2])).flatten();
-    let strip = super::tab_strip::tab_strip_filtered(s, p, STRIP, TabOrientation::Horizontal, viewport, Some(new_button(p)), &visible_indices, sections);
-    let bar = bar.leading(nav);
-    let mut bar = match pinned_bar {
-        Some(pins) => bar.leading(pins),
-        None => bar,
-    };
-    if let Some(items) = crate::plugin_host::titlebar_items(s, p) {
-        let items = match ui_direction() {
-            rune::Direction::Rtl => items.ml(12.0),
-            _ => items.mr(12.0),
-        };
-        bar = bar.trailing(items);
-    }
-    Some(bar.tabs(strip).build(crate::palette::kit(p)))
+    super::tab_strip::tab_strip_filtered(s, p, STRIP, TabOrientation::Horizontal, viewport, Some(new_button(p)), &visible_indices, sections)
 }
 
 /// Points before the row's first control: `ps-3.5` on Windows, `ps-[sidebar-inset - 2]` beside
@@ -128,7 +145,7 @@ fn nav_button(p: &Pal, key: &str, label: &str, glyph: &'static Icon, pressed: bo
         .role("button")
         .label(label.to_owned())
         .size(36.0, 28.0)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .center()
         .hover(if pressed { rune::Color::TRANSPARENT } else { p.hover })
@@ -138,6 +155,18 @@ fn nav_button(p: &Pal, key: &str, label: &str, glyph: &'static Icon, pressed: bo
         .hover_motion(INSTANT, INSTANT)
         .child(icon(glyph, 16.0).color(if pressed { p.icon } else { p.icon_muted }));
     if pressed { b.fill(p.pressed) } else { b }
+}
+
+/// Cengokill's fork (`titlebar.tsx`, `tabLayoutButton`): before Home on top tabs, one click moves the
+/// tabs to the side. On side tabs Windows keeps the sidebar toggle and Home in this row, as the fork does;
+/// the palette's Top tabs command moves them back.
+fn layout_button(s: &App, p: &Pal) -> El {
+    let side = s.tab_layout() == TabLayout::Vertical;
+    let label = if side { t!("settings.general.row.interfaceMode.top") } else { t!("settings.general.row.interfaceMode.side") };
+    nav_button(p, "tab-layout", label, &ic::LAYOUT_LEFT, side).help(label).motion(GLIDE).on_press_tx(|s: &mut App, tx: &mut Tx| {
+        let to = if s.tab_layout() == TabLayout::Vertical { TabLayout::Horizontal } else { TabLayout::Vertical };
+        s.set_tab_layout(to, tx);
+    })
 }
 
 fn home_button(s: &App, p: &Pal) -> El {
@@ -177,7 +206,7 @@ fn new_button(p: &Pal) -> El {
         .role("button")
         .label_static(t!("command.session.new"))
         .size(28.0, 28.0)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .center()
         .hover(p.hover)

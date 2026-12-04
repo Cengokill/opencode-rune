@@ -90,7 +90,7 @@ fn header(s: &App, p: &Pal, g: &Group, first: bool) -> El {
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .hover(p.hover)
         // The header is the chevron's hover group, which the keyboard's focus on it lights too.

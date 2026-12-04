@@ -96,7 +96,7 @@ impl session_view::TimelineHost for App {
         }
     }
     fn content_width(&self) -> f32 {
-        narrow::content_width(self).unwrap_or_else(|| self.settings.timeline_width.width().content())
+        narrow::content_width(self).unwrap_or_else(|| crate::shell::view::width::content(self))
     }
     fn timeline_frame(&self) -> Option<&'static str> {
         Some("session")
@@ -224,6 +224,9 @@ impl session_view::TimelineHost for App {
             settings::FileLinks::FileManager => crate::files::ReplyFileClick::FileManager,
         };
         crate::files::click_reply_link(self, url, click, tx);
+    }
+    fn open_external(&mut self, url: &str, tx: &mut Tx) {
+        crate::open_in::open_external(tx, url);
     }
     fn open_file(&mut self, path: std::path::PathBuf) {
         crate::open_in::reveal_abs(self, path.to_string_lossy().into_owned());

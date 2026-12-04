@@ -371,11 +371,20 @@ fn status_row<S: TimelineHost>(s: &S, p: &Pal, session: &str, turn_key: &str, wo
     let label = if drawn { label.key("working") } else { label.key("working").w(0.0) };
     let hint = s.turn_tail_extra(p, session, hint_lane);
     let hint = retry.or(hint);
-    let gap = if drawn && hint.is_some() { 8.0 } else { 0.0 };
+    let speed = drawn.then(|| crate::working::speed(s, session)).flatten().map(|rate| {
+        text(opencode_i18n::t!("rune.session.speed", rate = rate))
+            .key("speed")
+            .font(UI.features("\"tnum\""))
+            .color(p.faint)
+            .hit()
+            .cursor(rune::Cursor::Help)
+            .help(opencode_i18n::t!("rune.session.speed.help"))
+    });
+    let gap = if drawn && (hint.is_some() || speed.is_some()) { 8.0 } else { 0.0 };
     // Pinned from the lane's bottom and riding its gliding bottom edge (clamped at ROW_TOP):
     // Working stays anchored at row_bottom - 29 through lead flips and code-block footers with
     // a single spring (zero reversals).
-    row().key("status").w_full().h(H).center_y().gap(gap).child(label).children(hint)
+    row().key("status").w_full().h(H).center_y().gap(gap).child(label).children(speed).children(hint)
         .pin(Some(0.0), None, Some(0.0), Some(LANE - ROW_TOP - H))
         .ride_bottom(ROW_TOP)
 }

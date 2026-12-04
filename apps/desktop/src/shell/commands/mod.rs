@@ -358,6 +358,20 @@ pub fn register_shell_commands(b: &mut KernelBuilder<App>) {
         .bind_id(Bind::TabReopen.id())
         .when(|s| s.tab_layout() != crate::layout_state::TabLayout::Inbox),
     );
+    // Cengokill's fork (`titlebar.tsx`, `tabs.layout.toggle`): swap top tabs and side tabs from the
+    // palette, listed under the layout it switches to.
+    b.add_command(
+        CommandEntry::<App>::from_key("tabs-layout-top", opencode_i18n::key!("settings.general.row.interfaceMode.top"), order::TABS_LAYOUT_TOP, |s, tx| {
+            s.set_tab_layout(crate::layout_state::TabLayout::Horizontal, tx);
+        })
+        .when(|s| s.tab_layout() == crate::layout_state::TabLayout::Vertical),
+    );
+    b.add_command(
+        CommandEntry::<App>::from_key("tabs-layout-side", opencode_i18n::key!("settings.general.row.interfaceMode.side"), order::TABS_LAYOUT_SIDE, |s, tx| {
+            s.set_tab_layout(crate::layout_state::TabLayout::Vertical, tx);
+        })
+        .when(|s| s.tab_layout() == crate::layout_state::TabLayout::Horizontal),
+    );
     // Beyond Desktop, which forgets a closed window: the newest one kept opens again.
     #[cfg(not(target_arch = "wasm32"))]
     b.add_command(CommandEntry::<App>::from_key(

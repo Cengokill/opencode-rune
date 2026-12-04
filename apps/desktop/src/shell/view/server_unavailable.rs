@@ -139,7 +139,7 @@ pub fn not_found(p: &Pal, server: &ServerKey, id: &str, close: &str) -> El {
         .items_center()
         .gap(4.0)
         .child(text(crate::servers::runtime::label(server)).font(BODY).color(p.text))
-        .child(text(id.to_owned()).font(ID).color(p.v1_text_base).fill(p.text.alpha(0.08)).radius(4.0).px(4.0).py(2.0));
+        .child(text(id.to_owned()).font(ID).color(p.v1_text_base).fill(p.text.alpha(0.08)).radius(opencode_ui::style::r(4.0)).px(4.0).py(2.0));
     frame("session-not-found", vec![
         heading(p, opencode_i18n::t!("session.error.notFound").to_owned(), opencode_i18n::t!("session.error.notFound.description").to_owned()),
         ident,

@@ -68,7 +68,7 @@ impl SettingsScreen {
     }
 }
 
-pub use prefs::question_composer_available;
+pub use prefs::{WidthExtra, question_composer_available, set_fold_user, set_liquid_glass, set_show_agent};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -77,6 +77,8 @@ pub struct Settings {
     pub scheme: Scheme,
     /// Fold prompts past 12 lines behind Read more (`fold.rs`); Experimental, off unless turned on.
     pub fold_user: bool,
+    /// Cengokill's fork: translucent, blurred floating surfaces (`glass.css`); on by default.
+    pub liquid_glass: bool,
     /// The pane a new terminal opens in: `"side"` (default) or `"bottom"`.
     pub terminal_placement: DockPlacement,
     /// Which events post a system notification, with Desktop's defaults.
@@ -174,7 +176,7 @@ pub struct Settings {
     /// column (`timelineWidth`), where background work shows (`backgroundActivity`) and
     /// whether a finished turn lists its changed files (`showTurnDiffs`).
     pub timeline_detail: opencode_runtime::detail::Detail,
-    pub timeline_width: TimelineWidth,
+    pub timeline_width: TimelineWidth, pub width_extra: prefs::WidthExtra,
     pub background_activity: BackgroundActivity,
     pub turn_diffs: bool,
     pub wrap_code_blocks: bool,
@@ -190,11 +192,12 @@ impl Default for Settings {
             show_agent: true,
             scheme: Scheme::default(),
             fold_user: false,
+            liquid_glass: true,
             terminal_placement: DockPlacement::Side,
             notify: NotifyKinds::default(),
             auto_accept: false,
             project_auto_accept: BTreeMap::new(),
-            theme: opencode_ui::themes::DEFAULT.into(),
+            theme: "compositor".into(),
             reduce_motion: ReduceMotion::default(),
             text_renderer: TextRenderer::default(),
             terminal_font: 3,
@@ -235,7 +238,7 @@ impl Default for Settings {
             keybinds: BTreeMap::new(),
             keep_screen_active: false,
             timeline_detail: opencode_runtime::detail::Detail::default(),
-            timeline_width: TimelineWidth::default(),
+            timeline_width: TimelineWidth::default(), width_extra: Default::default(),
             background_activity: BackgroundActivity::default(),
             turn_diffs: false,
             wrap_code_blocks: false,
@@ -264,10 +267,10 @@ impl Settings {
         self.sidebar_sections.unwrap_or(false)
     }
 
-    /// Experimental › Tab groups (`general.tabGroups`, #64407): opt-in (`false` by default) in
+    /// Experimental › Tab groups (`general.tabGroups`, #64407): on by default here (upstream: opt-in), in
     /// every build while preserving any explicit `Some(true)` / `Some(false)` saved by the user.
     pub fn tab_groups(&self) -> bool {
-        self.tab_groups.unwrap_or(false)
+        self.tab_groups.unwrap_or(true)
     }
 
     /// Experimental › Smooth timeline (deliveries, text reveals, rolling counts): off unless turned on.
@@ -278,6 +281,7 @@ impl Settings {
             "showAgentPicker": self.show_agent,
             "appearance": self.scheme.name(),
             "foldUserMessages": self.fold_user,
+            "liquidGlass": self.liquid_glass,
             "terminalPlacement": self.terminal_placement.name(),
             "notifications": self.notify.to_json(),
             "permissions": { "autoApprove": self.auto_accept, "projects": self.project_auto_accept },
@@ -309,7 +313,7 @@ impl Settings {
             "keybinds": self.keybinds,
             "keepScreenActive": self.keep_screen_active,
             "timelineDetail": self.timeline_detail.to_json(),
-            "timelineWidth": self.timeline_width.name(),
+            "timelineWidth": self.timeline_width.name(), "timelineExtra": self.width_extra.to_json(),
             "backgroundActivity": self.background_activity.name(),
             "showTurnDiffs": self.turn_diffs,
             "wrapCodeBlocks": self.wrap_code_blocks,
@@ -323,6 +327,7 @@ impl Settings {
             show_agent: v["showAgentPicker"].as_bool().unwrap_or(true),
             scheme: Scheme::ALL.into_iter().find(|s| Some(s.name()) == v["appearance"].as_str()).unwrap_or_default(),
             fold_user: v["foldUserMessages"].as_bool().unwrap_or(d.fold_user),
+            liquid_glass: v["liquidGlass"].as_bool().unwrap_or(d.liquid_glass),
             terminal_placement: DockPlacement::parse(v["terminalPlacement"].as_str()),
             notify: NotifyKinds::from_json(&v["notifications"]),
             auto_accept: v["permissions"]["autoApprove"].as_bool().unwrap_or(false),
@@ -406,7 +411,7 @@ impl Settings {
                 .unwrap_or_default(),
             keep_screen_active: v["keepScreenActive"].as_bool().unwrap_or(false),
             timeline_detail: opencode_runtime::detail::Detail::from_json(&v["timelineDetail"]),
-            timeline_width: TimelineWidth::parse(v["timelineWidth"].as_str()),
+            timeline_width: TimelineWidth::parse(v["timelineWidth"].as_str()), width_extra: prefs::WidthExtra::from_json(&v["timelineExtra"]),
             background_activity: BackgroundActivity::parse(v["backgroundActivity"].as_str()),
             turn_diffs: v["showTurnDiffs"].as_bool().unwrap_or(false),
             wrap_code_blocks: v["wrapCodeBlocks"].as_bool().unwrap_or(false),
@@ -566,14 +571,6 @@ pub(crate) fn persist_settings_diff(persists: bool, before: &Value, settings: &S
         }
     }
     save(&Settings::from_json(&saved));
-}
-
-pub fn set_show_agent(host: &mut dyn SettingsHost, on: bool) {
-    change_settings(host, |s| s.show_agent = on);
-}
-
-pub fn set_fold_user(host: &mut dyn SettingsHost, on: bool) {
-    change_settings(host, |s| s.fold_user = on);
 }
 
 pub fn set_notify(host: &mut dyn SettingsHost, kind: NotifyKind, on: bool) {

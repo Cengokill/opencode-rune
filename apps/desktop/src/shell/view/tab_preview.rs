@@ -292,7 +292,7 @@ pub(crate) fn view(s: &App, p: &Pal) -> Option<El> {
         .max_w(max_w)
         .padding(PAD)
         .gap(GAP)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_base)
         .elevate(p.floating)
         .transition(rune::Transition::none())
