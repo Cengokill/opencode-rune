@@ -391,7 +391,17 @@ fn status_row<S: TimelineHost>(
         _ => status_pair.opacity(if working { 1.0 } else { 0.0 }).opacity_motion(INSTANT),
     };
     let hint = if retry.is_none() && hint_lane { s.turn_tail_extra(p, session, hint_lane) } else { None };
-    let gap = if drawn && hint.is_some() { 8.0 } else { 0.0 };
+    // Cengokill's fork: the tokens per second the model streams, beside the status while it does.
+    let speed = drawn.then(|| crate::working::speed::shown(s, session)).flatten().map(|rate| {
+        text(opencode_i18n::t!("rune.session.speed", rate = rate))
+            .key("speed")
+            .font(UI.features("\"tnum\""))
+            .color(p.faint)
+            .hit()
+            .cursor(rune::Cursor::Help)
+            .help(opencode_i18n::t!("rune.session.speed.help"))
+    });
+    let gap = if drawn && (hint.is_some() || speed.is_some()) { 8.0 } else { 0.0 };
     let status = row().key("status").w_full().h(H).center_y().gap(gap);
     let mut status = if quiet {
         status.transition(rune::Transition::none())
@@ -407,6 +417,7 @@ fn status_row<S: TimelineHost>(
             .transition_opacity_motion(INSTANT, rune::Curve::tween(crate::working::STATUS_EXIT, rune::Easing::EXIT))
     }
     .child(status_pair)
+    .children(speed)
     .children(hint)
     .pin(Some(0.0), None, Some(0.0), Some(LANE - ROW_TOP - H));
     status = status.ride_bottom(ROW_TOP);

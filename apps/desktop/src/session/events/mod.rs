@@ -256,6 +256,12 @@ impl App {
         let sid = data["sessionID"].as_str().unwrap_or("");
         let now = *self.now_ms;
         if matches!(ty, "session.text.delta" | "session.reasoning.delta" | "session.tool.progress") {
+            // The text streaming in is what the speed beside Working is estimated from (Cengokill's fork).
+            if ty != "session.tool.progress" && self.settings.width_extra.live_speed
+                && let Some(delta) = data["delta"].as_str()
+            {
+                self.timeline_fx.working.speed.feed(sid, delta, now);
+            }
             let (transcript, child_summary) = self.apply_transcript_event(ty, data, sid, now);
             return Done { transcript, child_summary, ..Done::default() };
         }

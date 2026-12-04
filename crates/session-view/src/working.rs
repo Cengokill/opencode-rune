@@ -16,6 +16,7 @@ pub(crate) const STATUS_EXIT: f32 = fade::FADE_OUT;
 mod handoff;
 mod landings;
 mod heading;
+pub(crate) mod speed;
 mod steady;
 mod sweep;
 pub use fade::{Fade, Fades};
@@ -86,6 +87,8 @@ pub struct Working {
     /// Cached `Steady::due(timing)` app-clock deadline kept in sync by `step_steady` and
     /// `sync_knobs_version`, letting `has_due_timer`, `idle_tick`, and `arm` read in O(1).
     steady_due: std::cell::Cell<Option<f64>>,
+    /// The live speed beside Working (`speed.rs`).
+    pub speed: speed::Speed,
 }
 
 #[derive(Clone, Copy)]
@@ -526,13 +529,13 @@ pub fn idle_tick<S: TimelineHost>(s: &S, tx: &mut rune::Tx) -> bool {
 }
 
 /// Like [`sync`], when the host already verified that no tracked session's liveness changed.
-pub fn sync_active<S: TimelineHost>(s: &mut S, tx: &mut rune::Tx) -> bool { sync_with(s, tx, false) }
+pub fn sync_active<S: TimelineHost>(s: &mut S, tx: &mut rune::Tx) -> bool { sync_with(s, tx, false) | speed::tick(s, tx) }
 
 /// After the frame's events: starts the clock of each run that began and drops those that
 /// ended, and ends a pass a new label interrupted once it's over. True when what's drawn
 /// changed. It asks `tx` to wake when a fade finishes leaving, a finishing pass ends, or the
 /// status line's waiting activity may show, so none waits on input that never comes.
-pub fn sync<S: TimelineHost>(s: &mut S, tx: &mut rune::Tx) -> bool { sync_with(s, tx, true) }
+pub fn sync<S: TimelineHost>(s: &mut S, tx: &mut rune::Tx) -> bool { sync_with(s, tx, true) | speed::tick(s, tx) }
 
 fn session_live<S: TimelineHost>(s: &S, active_sid: Option<&str>, active_live: bool, id: &str) -> bool {
     if active_sid == Some(id) { active_live } else { s.is_session_live(id) }

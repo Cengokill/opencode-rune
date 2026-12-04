@@ -22,6 +22,7 @@ pub(crate) mod rows;
 use rows::{block_transition, tab_transition};
 pub(crate) mod sections;
 pub(crate) mod selection;
+mod skills;
 pub(crate) mod tab_groups;
 pub(crate) mod state;
 
@@ -402,6 +403,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
         }))
         .children(selection::bar(s, p))
         .children(crate::plugin_host::sidebar_items(s, p))
+        .child(skills::button(p))
 }
 
 /// Native sidebar header row (macOS/Linux side tabs), isolated in its own `"sidebar-header"`

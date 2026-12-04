@@ -83,6 +83,9 @@ pub(crate) const PREFERENCES: &[PreferenceRow] = &[
     timeline_switch("settings-wide-tables", "wide-tables-switch", key!("rune.settings.timeline.row.wideTables.title"), key!("rune.settings.timeline.row.wideTables.description"), |s| s.width_extra.auto_tables, |x, on| x.width_extra.auto_tables = on)
         .keywords("wide tables fold sidebar auto width")
         .label_static(),
+    timeline_switch("settings-live-speed", "live-speed-switch", key!("rune.settings.timeline.row.liveSpeed.title"), key!("rune.settings.timeline.row.liveSpeed.description"), |s| s.width_extra.live_speed, |x, on| x.width_extra.live_speed = on)
+        .keywords("speed tokens per second streaming rate working")
+        .label_static(),
     PreferenceRow::choice::<BackgroundActivity>(
         PreferencePage::General,
         PreferenceKey::new("settings-background-activity", "settings-background-activity-select"),
