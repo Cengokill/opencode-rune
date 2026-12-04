@@ -72,7 +72,7 @@ pub(super) fn list(s: &App, p: &Pal, lead: Option<El>) -> El {
                     .key(format!("sec-block-{}", section.id))
                     .w_full()
                     .mt(above)
-                    .radius(6.0)
+                    .radius(opencode_ui::style::r(6.0))
                     .fill(p.bg_deep)
                     .motion(GLIDE)
                     .child(header::header(s, p, section, tabs));
@@ -90,7 +90,7 @@ pub(super) fn list(s: &App, p: &Pal, lead: Option<El>) -> El {
                     below = Some(REACH);
                 }
                 block = match carried_sec {
-                    Some(dy) => block.radius(6.0).elevate(p.floating).raise().offset(0.0, dy).offset_motion(rune::Anim::INSTANT),
+                    Some(dy) => block.radius(opencode_ui::style::r(6.0)).elevate(p.floating).raise().offset(0.0, dy).offset_motion(rune::Anim::INSTANT),
                     None => {
                         let b = block.offset(0.0, st.drag.block_shift(&section.id));
                         if raised_sec { b.raise() } else { b }

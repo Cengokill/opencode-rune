@@ -294,7 +294,7 @@ fn new_session_button(p: &Pal) -> El {
         .px(8.0)
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .hover(p.hover)
         .press(p.pressed)
         .on_press_tx(|s: &mut App, tx: &mut Tx| s.new_session(tx))
@@ -328,7 +328,7 @@ fn empty(p: &Pal, can_create: bool) -> El {
                 .px(11.0)
                 .gap(6.0)
                 .center_y()
-                .radius(6.0)
+                .radius(opencode_ui::style::r(6.0))
                 .fill(p.q.neutral)
                 .box_shadow(Pal::ring_out(p.q.neutral_ring))
                 .shadow(1.0, 1.5, p.q.neutral_shadow)
@@ -367,7 +367,7 @@ fn placeholder_rows(p: &Pal, tier: Tier, show_project: bool) -> El {
     const WIDTHS: [f32; 6] = [56.0, 38.0, 66.0, 46.0, 30.0, 52.0];
     let mut rows = col().key("home-session-skeleton").w_full().pt(if tier == Tier::Narrow { 4.0 } else { 12.0 }).pr(12.0).child(el().h(28.0)).child(el().h(if tier == Tier::Narrow { 8.0 } else { 16.0 }));
     for (i, width) in WIDTHS.iter().enumerate() {
-        let bar = row().key("bar").grow(1.0).shrink().min_w(0.0).child(el().w_frac(width / 100.0).h(8.0).radius(4.0).fill(p.layer2));
+        let bar = row().key("bar").grow(1.0).shrink().min_w(0.0).child(el().w_frac(width / 100.0).h(8.0).radius(opencode_ui::style::r(4.0)).fill(p.layer2));
         rows = rows.child(
             row()
                 .key(format!("placeholder-{i}"))
@@ -378,9 +378,9 @@ fn placeholder_rows(p: &Pal, tier: Tier, show_project: bool) -> El {
                 .gap(if tier == Tier::Narrow { 8.0 } else { 6.0 })
                 .mb(1.0)
                 .center_y()
-                .child(el().size(16.0, 16.0).radius(4.0).fill(p.layer2))
+                .child(el().size(16.0, 16.0).radius(opencode_ui::style::r(4.0)).fill(p.layer2))
                 .child(bar)
-                .children(show_project.then(|| el().w(64.0).h(8.0).radius(4.0).fill(p.layer1))),
+                .children(show_project.then(|| el().w(64.0).h(8.0).radius(opencode_ui::style::r(4.0)).fill(p.layer1))),
         );
     }
     rows
@@ -418,7 +418,7 @@ fn list_row(s: &App, p: &Pal, ses: &SessionInfo, nav_ids: &std::rc::Rc<Vec<Strin
         .pr(12.0)
         .gap(ROW_GAP)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .hover_group()
         .hover(p.hover)
@@ -634,7 +634,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
         .pr(6.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_base)
         .box_shadow(Pal::ring_out(p.ring))
         .child(text(SERVE_CMD).font(CODE).color(p.text).grow(1.0).shrink().truncate_fade())
@@ -646,7 +646,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
                 .help(t!("rune.home.noServer.copyCommand"))
                 .size(24.0, 24.0)
                 .center()
-                .radius(4.0)
+                .radius(opencode_ui::style::r(4.0))
                 .hover(p.hover)
                 .press(p.pressed)
                 .hover_motion(INSTANT, INSTANT)
@@ -664,7 +664,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
         .h(30.0)
         .px(12.0)
         .center()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_base)
         .box_shadow(Pal::ring_out(p.ring))
         .hover(if checking { p.bg_base } else { p.hover })
@@ -680,7 +680,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
         .max_w(460.0)
         .padding(20.0)
         .gap(14.0)
-        .radius(10.0)
+        .radius(opencode_ui::style::r(10.0))
         .fill(p.layer2)
         .box_shadow(Pal::ring_out(p.ring))
         .child(
@@ -742,7 +742,7 @@ mod no_server_story {
             .key("story-no-server")
             .w(760.0)
             .h(440.0)
-            .radius(10.0)
+            .radius(opencode_ui::style::r(10.0))
             .fill(p.bg_base)
             .box_shadow(Pal::ring_out(p.ring))
             .clip_soft(0.0)

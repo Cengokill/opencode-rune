@@ -179,7 +179,7 @@ fn view(s: &App, p: &Pal) -> El {
         .pl(INSET_START)
         .pr(INSET_END)
         .pb(10.0)
-        .radius(10.0)
+        .radius(opencode_ui::style::r(10.0))
         .fill(p.bg_deep)
         .box_shadow(Pal::ring_out(p.ring))
         .clip_soft(0.0)

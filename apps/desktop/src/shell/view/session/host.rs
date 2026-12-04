@@ -96,7 +96,7 @@ impl session_view::TimelineHost for App {
         }
     }
     fn content_width(&self) -> f32 {
-        narrow::content_width(self).unwrap_or_else(|| self.settings.timeline_width.width().content())
+        narrow::content_width(self).unwrap_or_else(|| crate::shell::view::width::content(self))
     }
     fn timeline_frame(&self) -> Option<&'static str> {
         Some("session")

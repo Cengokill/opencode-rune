@@ -115,7 +115,7 @@ pub(super) fn controls(s: &App, p: &Pal) -> El {
         .pr(4.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(if st.filter.focused { p.layer2 } else { p.layer1 })
         .hover(p.layer2)
         .child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(p.icon_muted))
@@ -313,7 +313,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
             }),
         None => text(g.name.clone()).font(CHIP).color(ink.fg).shrink().truncate().dir(rune::Direction::Auto),
     };
-    let chip = row().key("chip").h(20.0).px(7.5).radius(5.0).fill(ink.bg).border(1.0, ink.border).center_y().shrink().min_w(0.0).child(label_el);
+    let chip = row().key("chip").h(20.0).px(7.5).radius(opencode_ui::style::r(5.0)).fill(ink.bg).border(1.0, ink.border).center_y().shrink().min_w(0.0).child(label_el);
     let count = g.all.len();
     let collapsed = g.collapsed;
     let chevron = icon(&ic::CHEVRON_DOWN, 16.0).key("chevron").color(p.icon_muted).rotate(if collapsed { -std::f32::consts::FRAC_PI_2 } else { 0.0 }).mirror_in_rtl();
@@ -330,7 +330,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         .h_full()
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .on_press_tx(move |s: &mut App, tx: &mut Tx| tg::header_press(s, &press_key, tx))
         .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| header_drag(s, &drag_key, d, tx))
@@ -352,7 +352,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         .pr(4.0)
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .hover_group()
         .on_layout_tx(move |s: &mut App, r: [f32; 4], tx: &mut Tx| {
             tx.live_only();
@@ -436,7 +436,7 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         .absolute(0.0, 0.0)
         .size(20.0, 20.0)
         .center()
-        .radius(4.0)
+        .radius(opencode_ui::style::r(4.0))
         .focus_inset(p)
         .hover(p.hover)
         .press(p.pressed)
@@ -487,7 +487,7 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         .pr(4.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .fill(if active || dragging.is_some() { p.pressed } else if marked { p.hover } else { Color::TRANSPARENT })
         .hover(if active || dragging.is_some() || marked { Color::TRANSPARENT } else { p.hover })
@@ -518,6 +518,9 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         .children(more)
         .child(tail);
 
+    if active && dragging.is_none() {
+        slot = opencode_ui::style::glass_halo(opencode_ui::style::capsule_glass(slot, true), &format!("tg-glass-{uid}"), opencode_ui::style::r(6.0));
+    }
     if let Some((color, _)) = combine {
         let c = tint(color, p.dark);
         slot = slot.fill(c.bg).box_shadow(Pal::ring_in(c.rail));
@@ -541,13 +544,12 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
 fn open_group_menu(s: &mut App, key: &str, at: rune::PopupAnchor, tx: &mut Tx) {
     let items = tg::metas(s);
     let Some(g) = tg::groups(s, &items).into_iter().flatten().find(|g| g.key == key) else { return };
-    let colors = tg::model::AUTO_COLORS.into_iter().fold(Menu::new(t!("tabs.groups.color")), |m, c| {
-        m.item(Item::new(format!("color:{}", c.name()), color_label(c)).checked(c == g.color))
-    });
-    let mut menu = Menu::new(g.name.clone())
-        .min_width(192.0)
-        .item(Item::new("rename", t!("common.rename")))
-        .submenu("color", t!("tabs.groups.color"), colors);
+    let mut menu = Menu::new(g.name.clone()).min_width(192.0).item(Item::new("rename", t!("common.rename"))).separator();
+    // The colours as one horizontal row of round swatches, as the Electron app's group menu has them.
+    for c in tg::model::AUTO_COLORS {
+        let (light, dark) = (tint(c, false).rail, tint(c, true).rail);
+        menu = menu.item(Item::new(format!("color:{}", c.name()), color_label(c)).swatch([light, light], [dark, dark]).radio(c == g.color).inline());
+    }
     if g.manual_id().is_some() || !g.all.is_empty() {
         menu = menu.separator();
     }

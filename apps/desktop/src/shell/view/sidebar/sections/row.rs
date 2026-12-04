@@ -111,7 +111,7 @@ pub(super) fn tab_row(s: &App, p: &Pal, t: &crate::tabs::Tab, index: usize, nav_
                 .absolute(0.0, 0.0)
                 .size(SLOT, SLOT)
                 .center()
-                .radius(4.0)
+                .radius(opencode_ui::style::r(4.0))
                 .focus_inset(p)
                 .hover(p.hover)
                 .press(p.pressed)
@@ -151,7 +151,7 @@ pub(super) fn tab_row(s: &App, p: &Pal, t: &crate::tabs::Tab, index: usize, nav_
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .fill(p.bg_deep)
         .hover(if picked || active || lifted || marked || is_editing { Color::TRANSPARENT } else { p.hover })
@@ -162,7 +162,7 @@ pub(super) fn tab_row(s: &App, p: &Pal, t: &crate::tabs::Tab, index: usize, nav_
             tx.live_only();
             s.kernel.slots.untracked(&LIVE).rects.borrow_mut().insert(layout_key.clone(), r);
         })
-        .child(el().key("wash").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(6.0).fill(fill).motion(super::GLIDE).a11y_hidden())
+        .child(el().key("wash").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(opencode_ui::style::r(6.0)).fill(fill).motion(super::GLIDE).a11y_hidden())
         .child(el().size(16.0, 16.0).center().a11y_hidden().child(avatar))
         .child(title)
         .children(tail);
@@ -193,7 +193,7 @@ pub(super) fn tab_row(s: &App, p: &Pal, t: &crate::tabs::Tab, index: usize, nav_
         el().key("stack")
             .pin(Some(3.0), Some(super::REACH + 3.0), Some(3.0), None)
             .h(28.0)
-            .radius(6.0)
+            .radius(opencode_ui::style::r(6.0))
             .fill(p.bg_deep)
             .box_shadow(Pal::ring_in(p.accent.alpha(0.32)))
             .a11y_hidden()

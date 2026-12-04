@@ -230,7 +230,7 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_hin
         .pr(4.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .fill(if d.active { p.pressed } else if marked { p.hover } else { Color::TRANSPARENT })
         .hover(if d.active || marked { Color::TRANSPARENT } else { p.hover })
@@ -280,7 +280,7 @@ fn horizontal_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_h
         .focus_selected(d.active)
         .size(28.0, 28.0)
         .center()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .fill(if d.active { p.pressed } else if marked { p.hover } else { Color::TRANSPARENT })
         .hover(if d.active || marked { Color::TRANSPARENT } else { p.hover })
@@ -353,7 +353,7 @@ fn vertical_group(s: &App, p: &Pal, g: &PinGroup, nav_order: &[String], show_hin
         .pr(32.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         // Commit without `tx.instant()` so the chevron rotates smoothly over 150 ms (`CHEVRON`,
         // `packages/app/src/shell/titlebar/pinned-area.tsx:376`, `opencode#66265`).
@@ -367,7 +367,7 @@ fn vertical_group(s: &App, p: &Pal, g: &PinGroup, nav_order: &[String], show_hin
         // not the keyboard's focus, which draws the ring alone. It is a layer of the row's
         // group: a hover colour on the toggle itself would make the toggle the group of what
         // it holds.
-        .child(el().key("hover").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(6.0).fill(p.hover).group_opacity(0.0, 1.0).a11y_hidden())
+        .child(el().key("hover").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(opencode_ui::style::r(6.0)).fill(p.hover).group_opacity(0.0, 1.0).a11y_hidden())
         .child(marker)
         .child(label_el)
         .child(group_chevron(p, open, &toggle_key));
@@ -416,7 +416,7 @@ fn horizontal_group(s: &App, p: &Pal, g: &PinGroup, nav_order: &[String], show_h
         .expanded(open)
         .size(28.0, 28.0)
         .center()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .hover(if menu_open { Color::TRANSPARENT } else { p.hover })
         // Commit without `tx.instant()` so the chevron rotates smoothly over 150 ms (`CHEVRON`,
@@ -432,7 +432,7 @@ fn horizontal_group(s: &App, p: &Pal, g: &PinGroup, nav_order: &[String], show_h
     let mut r = row()
         .key(format!("pin-group-h-{}", g.id))
         .center_y()
-        .radius(8.0)
+        .radius(opencode_ui::style::r(8.0))
         .box_shadow(Pal::ring_in(outline))
         .child(trigger);
     for ses in pins::visible_in_group(s, g) {
@@ -514,7 +514,7 @@ fn open_group_menu(s: &mut App, group_id: &str, at: rune::PopupAnchor, align: ru
             .into_iter()
             .fold(menu, |m, c| {
                 let ((lf, le, _), (df, de, _)) = (group_colors(c, false), group_colors(c, true));
-                m.item(Item::new(format!("color:{}", c.name()), c.label()).swatch([lf, le], [df, de]).radio(Some(c) == current))
+                m.item(Item::new(format!("color:{}", c.name()), c.label()).swatch([lf, le], [df, de]).radio(Some(c) == current).inline())
             })
             .separator()
             .item(Item::new("ungroup", t!("tabs.groups.ungroup")))

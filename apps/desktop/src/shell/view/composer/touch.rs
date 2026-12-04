@@ -67,13 +67,13 @@ pub(in crate::shell::view) fn bar(s: &App, p: &Pal) -> Option<El> {
         } else { (Delivery::Send, None) };
     bar = bar.child(spacer().min_w(0.0));
     if let Some(alt) = alternate {
-        bar = bar.child(control(p, "alternate", alt.label()).radius(12.0).px(16.0).fill(p.layer1)
+        bar = bar.child(control(p, "alternate", alt.label()).radius(opencode_ui::style::r(12.0)).px(16.0).fill(p.layer1)
             .on_press_tx(|s: &mut App, tx| {
                 session_view::composer::record_send_click(s);
                 s.submit(true, tx);
             }).child(text(alt.label()).font(LABEL).color(p.text)));
     }
-    let submit = control(p, "touch-submit", action.label()).radius(12.0).px(16.0).gap(6.0);
+    let submit = control(p, "touch-submit", action.label()).radius(opencode_ui::style::r(12.0)).px(16.0).gap(6.0);
     let stop = matches!(action, Delivery::Stop);
     let ink = if stop { p.text } else { p.q.submit_text };
     let submit = if stop { submit.fill(p.layer1) } else { session_view::composer::submit_surface(submit, p, sendable) };
@@ -95,6 +95,6 @@ pub(in crate::shell::view) fn bar(s: &App, p: &Pal) -> Option<El> {
 }
 
 fn control(p: &Pal, key: &'static str, label: &'static str) -> El {
-    row().key(key).role("button").label(label).h(44.0).min_w(44.0).center().radius(8.0)
+    row().key(key).role("button").label(label).h(44.0).min_w(44.0).center().radius(opencode_ui::style::r(8.0))
         .preserve_focus_on_press(true).hover(p.hover).press(p.pressed)
 }

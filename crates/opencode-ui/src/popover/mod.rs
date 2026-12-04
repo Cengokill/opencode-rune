@@ -187,7 +187,7 @@ pub fn search_row(p: &Pal, key: &str, field: El, trailing: Vec<El>) -> El {
 /// `icon.tsx:59`): a muted 16 pt icon on the hover and pressed overlays, its name in a tooltip.
 pub fn search_button<S: 'static>(p: &Pal, key: &str, glyph: &'static rune::Icon, label: &str, press: impl Fn(&mut S, &mut Tx) + 'static) -> El {
     row().key(key.to_owned()).role("button").label(label.to_owned()).help(label.to_owned())
-        .size(24.0, 24.0).center().radius(6.0).hover(p.hover).press(p.pressed)
+        .size(24.0, 24.0).center().radius(crate::style::r(6.0)).hover(p.hover).press(p.pressed)
         .on_press_tx(press)
         .child(icon(glyph, SLOT).color(p.icon_muted))
 }

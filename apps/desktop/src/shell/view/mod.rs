@@ -37,6 +37,7 @@ pub(crate) mod sidebar;
 pub(crate) mod tab_strip;
 pub(crate) mod tab_preview;
 mod titlebar;
+pub(crate) mod width;
 
 pub(crate) use chrome::*;
 pub(crate) use tab_strip::tab_strip;
@@ -95,6 +96,7 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
     // Cengokill's fork: liquid glass, unless the system asks for solid surfaces or the contrast
     // theme is on (`glass.css`'s `prefers-reduced-transparency` and `forced-colors`).
     let contrast = opencode_ui::themes::all().get(opencode_ui::themes::active()).is_some_and(|t| t.id == opencode_ui::themes::CONTRAST);
+    session_view::style::set_compositor(opencode_ui::themes::all().get(opencode_ui::themes::active()).is_some_and(|t| t.id == opencode_ui::themes::COMPOSITOR), p.dark);
     session_view::style::set_glass(s.settings.liquid_glass && !cx.system_reduced_transparency() && !contrast);
     // Timeline width sets the session column for everything this frame builds.
     session_view::style::set_content_w(session_view::TimelineHost::content_width(s));
@@ -267,7 +269,7 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
     // side insets the frame reaches the screen's edge and the page (`panel`) sits inside them.
     let surface = |frame: El| {
         let frame = frame.grow(1.0).shrink().ml(inset).mt(chrome().top()).mr(inset).mb(8.0 + bottom_reserve + chrome().foot())
-            .radius(10.0).fill(p.bg_base).elevate(p.raised).clip_soft(0.0);
+            .radius(opencode_ui::style::r(10.0)).fill(p.bg_base).elevate(p.raised).clip_soft(0.0);
         if switching { frame.motion(GLIDE).raise() } else { frame.motion(crate::panels::view::SIDE_SPRING).motion_snaps() }
     };
     let page = col()

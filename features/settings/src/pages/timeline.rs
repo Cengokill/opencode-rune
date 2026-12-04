@@ -52,7 +52,11 @@ impl Advanced {
 }
 
 fn pick_width(s: &mut dyn SettingsHost, id: &str, _tx: &mut Tx) {
-    change_settings(s, |x| x.timeline_width = TimelineWidth::parse(Some(id)));
+    // Choosing a preset gives the slider's width up.
+    change_settings(s, |x| {
+        x.timeline_width = TimelineWidth::parse(Some(id));
+        x.width_extra.custom = None;
+    });
 }
 
 fn pick_background_activity(s: &mut dyn SettingsHost, id: &str, _tx: &mut Tx) {
@@ -70,6 +74,10 @@ fn toggle_fold_user(s: &mut dyn SettingsHost) {
 
 fn toggle_turn_diffs(s: &mut dyn SettingsHost) {
     change_settings(s, |x| x.turn_diffs = !x.turn_diffs);
+}
+
+fn toggle_wide_tables(s: &mut dyn SettingsHost) {
+    change_settings(s, |x| x.width_extra.auto_tables = !x.width_extra.auto_tables);
 }
 
 fn toggle_wrap_code_blocks(s: &mut dyn SettingsHost) {
@@ -144,6 +152,18 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 t!("settings.timeline.row.width.title"),
                 t!("settings.timeline.row.width.description"),
                 choice(s, p, "settings-timeline-width-select", t!("settings.timeline.row.width.title"), st.timeline_width, pick_width),
+            ),
+        ),
+        (
+            "settings-wide-tables",
+            setting(
+                p,
+                "settings-wide-tables",
+                t!("rune.settings.timeline.row.wideTables.title"),
+                t!("rune.settings.timeline.row.wideTables.description"),
+                switch(p, "wide-tables-switch", st.width_extra.auto_tables)
+                    .label_static(t!("rune.settings.timeline.row.wideTables.title"))
+                    .on_press(|s: &mut H| toggle_wide_tables(s)),
             ),
         ),
         (

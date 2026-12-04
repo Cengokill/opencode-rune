@@ -257,7 +257,7 @@ fn option(p: &Pal, key: String, label: String, active: bool) -> El {
         .h(32.0)
         .px(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .hover(if active { rune::Color::TRANSPARENT } else { p.hover })
         .child(text(label).font(UI).color(p.text).truncate());
     if active {
@@ -330,7 +330,7 @@ pub(crate) fn view(s: &App, p: &Pal, cx: &rune::Cx<App>) -> Vec<El> {
         .key("browse-query");
     let viewport = col().w_full().min_h(0.0).shrink().clip_soft(0.0);
     let scroll = session_view::scroller::scroller("browse-projects-scroll").build::<App>(p, viewport, list.label(hint));
-    let card = col().role("dialog").label_static(t!("project.browse.title")).padding(16.0).gap(10.0).radius(8.0).fill(p.layer1).elevate(p.overlay)
+    let card = col().role("dialog").label_static(t!("project.browse.title")).padding(16.0).gap(10.0).radius(opencode_ui::style::r(8.0)).fill(p.layer1).elevate(p.overlay)
         .modal_tx(true, close)
         .child(text(t!("project.browse.title")).font(UI_MED).color(p.text)).child(field).child(scroll);
     widgets::sized_modal("browse-projects", p, widgets::DialogSize::Normal, widgets::Fit::Anchored, widgets::dialog_window(cx, *s.zoom), card)

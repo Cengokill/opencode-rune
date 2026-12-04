@@ -151,7 +151,7 @@ fn card<S: ToastHost>(s: &S, p: &Pal, entry: &Entry<S::CustomAction>, content_sh
         .label_static(opencode_i18n::t!("ui.common.dismiss"))
         .help(opencode_i18n::t!("ui.common.dismiss"))
         .size(20.0, 20.0)
-        .radius(4.0)
+        .radius(crate::style::r(4.0))
         .center()
         .hover(p.hover)
         .press(p.pressed)
@@ -234,7 +234,7 @@ fn frame<S: ToastHost>(p: &Pal, entry: &Entry<S::CustomAction>, body: El) -> El 
     let card = col()
         .role("group")
         .label(entry.title.clone())
-        .radius(8.0)
+        .radius(crate::style::r(8.0))
         .fill(p.layer1)
         .elevate(p.floating)
         .transition(Transition::none())
@@ -261,7 +261,7 @@ fn action_button<S: ToastHost>(s: &S, p: &Pal, id: u64, action: &ToastAction<S::
         .label(label.clone())
         .h(24.0)
         .px(9.0)
-        .radius(4.0)
+        .radius(crate::style::r(4.0))
         .center()
         .fill(neutral_fill(p))
         .elevate(neutral_lift(p))
@@ -287,7 +287,7 @@ fn extra_button<S: ToastHost>(p: &Pal, id: u64, i: usize, button: &ToastButton<S
     let key = button.key.map(str::to_owned).unwrap_or_else(|| format!("toast-action-{i}"));
     let label = button.label.clone();
     let action = button.action.clone();
-    let base = row().key(key).role("button").label(label.clone()).h(24.0).px(9.0).radius(4.0).center();
+    let base = row().key(key).role("button").label(label.clone()).h(24.0).px(9.0).radius(crate::style::r(4.0)).center();
     let styled = if button.secondary { base } else { base.fill(neutral_fill(p)).elevate(neutral_lift(p)) };
     styled
         .hover(p.hover)

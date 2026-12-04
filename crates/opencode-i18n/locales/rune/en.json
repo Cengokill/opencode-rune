@@ -501,5 +501,8 @@
   "rune.sync.review.unreadable": "{{count}} file(s) could not be read",
   "rune.sync.review.import": "Import {{count}}",
   "rune.sync.messages": "{{count}} messages",
-  "rune.sync.messages.grew": "{{from}} → {{to}} messages"
+  "rune.sync.messages.grew": "{{from}} → {{to}} messages",
+  "rune.session.width": "Conversation width",
+  "rune.settings.timeline.row.wideTables.title": "Widen for wide tables",
+  "rune.settings.timeline.row.wideTables.description": "When a reply has a table wider than the column, the side panel folds away and the column widens to fit it."
 }

@@ -68,7 +68,7 @@ impl SettingsScreen {
     }
 }
 
-pub use prefs::{question_composer_available, set_fold_user, set_liquid_glass, set_show_agent};
+pub use prefs::{WidthExtra, question_composer_available, set_fold_user, set_liquid_glass, set_show_agent};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -176,7 +176,7 @@ pub struct Settings {
     /// column (`timelineWidth`), where background work shows (`backgroundActivity`) and
     /// whether a finished turn lists its changed files (`showTurnDiffs`).
     pub timeline_detail: opencode_runtime::detail::Detail,
-    pub timeline_width: TimelineWidth,
+    pub timeline_width: TimelineWidth, pub width_extra: prefs::WidthExtra,
     pub background_activity: BackgroundActivity,
     pub turn_diffs: bool,
     pub wrap_code_blocks: bool,
@@ -197,7 +197,7 @@ impl Default for Settings {
             notify: NotifyKinds::default(),
             auto_accept: false,
             project_auto_accept: BTreeMap::new(),
-            theme: opencode_ui::themes::DEFAULT.into(),
+            theme: "compositor".into(),
             reduce_motion: ReduceMotion::default(),
             text_renderer: TextRenderer::default(),
             terminal_font: 3,
@@ -238,7 +238,7 @@ impl Default for Settings {
             keybinds: BTreeMap::new(),
             keep_screen_active: false,
             timeline_detail: opencode_runtime::detail::Detail::default(),
-            timeline_width: TimelineWidth::default(),
+            timeline_width: TimelineWidth::default(), width_extra: Default::default(),
             background_activity: BackgroundActivity::default(),
             turn_diffs: false,
             wrap_code_blocks: false,
@@ -313,7 +313,7 @@ impl Settings {
             "keybinds": self.keybinds,
             "keepScreenActive": self.keep_screen_active,
             "timelineDetail": self.timeline_detail.to_json(),
-            "timelineWidth": self.timeline_width.name(),
+            "timelineWidth": self.timeline_width.name(), "timelineExtra": self.width_extra.to_json(),
             "backgroundActivity": self.background_activity.name(),
             "showTurnDiffs": self.turn_diffs,
             "wrapCodeBlocks": self.wrap_code_blocks,
@@ -411,7 +411,7 @@ impl Settings {
                 .unwrap_or_default(),
             keep_screen_active: v["keepScreenActive"].as_bool().unwrap_or(false),
             timeline_detail: opencode_runtime::detail::Detail::from_json(&v["timelineDetail"]),
-            timeline_width: TimelineWidth::parse(v["timelineWidth"].as_str()),
+            timeline_width: TimelineWidth::parse(v["timelineWidth"].as_str()), width_extra: prefs::WidthExtra::from_json(&v["timelineExtra"]),
             background_activity: BackgroundActivity::parse(v["backgroundActivity"].as_str()),
             turn_diffs: v["showTurnDiffs"].as_bool().unwrap_or(false),
             wrap_code_blocks: v["wrapCodeBlocks"].as_bool().unwrap_or(false),

@@ -53,7 +53,7 @@ pub(super) fn session_row(s: &App, p: &Pal, key: String, r: SessionRow) -> El {
         .pr(4.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .hover(if r.active { Color::TRANSPARENT } else { p.hover })
         .on_press_tx(move |s: &mut App, tx: &mut Tx| s.open(&open, tx));
@@ -70,7 +70,7 @@ pub(super) fn session_row(s: &App, p: &Pal, key: String, r: SessionRow) -> El {
         row = row.child(el().key("avatar").pin(Some(8.0), None, None, None).size(16.0, 16.0).center().child(crate::icons::badge(s, p, Some(proj), &proj.name)));
     }
     if r.active {
-        row = row.fill(p.pressed);
+        row = opencode_ui::style::glass_halo(opencode_ui::style::capsule_glass(row.fill(p.pressed), true), &format!("{}-glass", r.session.id), opencode_ui::style::r(6.0));
     }
     crate::session_menu::on_dialog(row, target)
 }
@@ -106,7 +106,7 @@ pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lea
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .on_press_tx(move |s: &mut App, tx: &mut Tx| {
             tx.instant();
@@ -132,7 +132,7 @@ pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lea
             });
         end = end.child(b.group_opacity(0.0, 1.0));
     }
-    let r = row().key(format!("head-{key}")).w_full().pr(4.0).center_y().radius(6.0).hover_group().child(button).child(end);
+    let r = row().key(format!("head-{key}")).w_full().pr(4.0).center_y().radius(opencode_ui::style::r(6.0)).hover_group().child(button).child(end);
     if section {
         r.h(24.0).mt(if first { 0.0 } else { 8.0 })
     } else {
@@ -154,7 +154,7 @@ pub(super) fn ghost_button(p: &Pal, key: &str, label: &str, small: bool) -> El {
         .label(label.to_owned())
         .px(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .hover(p.hover)
         .press(p.pressed)

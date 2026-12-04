@@ -313,6 +313,30 @@ pub fn set_show_agent(host: &mut dyn crate::SettingsHost, on: bool) {
     crate::change_settings(host, |s| s.show_agent = on);
 }
 
+/// Rune's own, beside the three timeline widths: the column's width in points as the slider in a conversation
+/// sets it (over the preset while it is set), and whether a table wider than the column widens it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WidthExtra {
+    pub custom: Option<f32>,
+    pub auto_tables: bool,
+}
+
+impl Default for WidthExtra {
+    fn default() -> Self {
+        Self { custom: None, auto_tables: true }
+    }
+}
+
+impl WidthExtra {
+    pub fn to_json(self) -> serde_json::Value {
+        serde_json::json!({ "width": self.custom, "autoTables": self.auto_tables })
+    }
+
+    pub fn from_json(v: &serde_json::Value) -> Self {
+        Self { custom: v["width"].as_f64().map(|w| w as f32).filter(|w| w.is_finite() && *w > 0.0), auto_tables: v["autoTables"].as_bool().unwrap_or(true) }
+    }
+}
+
 pub fn set_fold_user(host: &mut dyn crate::SettingsHost, on: bool) {
     crate::change_settings(host, |s| s.fold_user = on);
 }

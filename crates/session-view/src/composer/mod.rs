@@ -121,7 +121,7 @@ pub fn ghost_with(p: &Pal, key: &str, label: El, chevron: bool, open: bool) -> E
         .pr(if chevron { 7.0 } else { 11.0 })
         .gap(4.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .hover(p.hover)
         .press(p.pressed)
         .focus_inset(p)
@@ -149,7 +149,7 @@ pub fn attach_button<S: ComposerHost>(p: &Pal) -> El {
         .help(format!("{} {}", opencode_i18n::t!("ui.promptInput.add"), crate::keymap::Bind::Attach.label()))
         .size(28.0, 28.0)
         .mr(2.0)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .center()
         .hover(p.hover)
         .press(p.pressed)
@@ -454,11 +454,25 @@ pub fn submit_or_stop<S: ComposerHost>(s: &mut S, tx: &mut Tx) {
 /// lay `--submit-hover` and `overlay-contrast-pressed` over it. Without anything to send it
 /// is disabled: the same button at 40% (`submit.css:74-80`), with no hover.
 pub fn submit_button(p: &Pal, live: bool) -> El {
-    submit_surface(el().key("submit").role("button").size(28.0, 28.0).radius(6.0).center(), p, live)
+    submit_surface(el().key("submit").role("button").size(28.0, 28.0).radius(opencode_ui::style::r(6.0)).center(), p, live)
 }
 
 /// Button-v2 submit elevation, including the disabled ink, for icon and labelled buttons.
 pub fn submit_surface(base: El, p: &Pal, live: bool) -> El {
+    if opencode_ui::style::compositor() {
+        // Compositor's primary capsule (`Create canvas`): the accent blue with a top-lit sheen and a light rim.
+        let b = base
+            .fill(p.bg_accent)
+            .radius(999.0)
+            .gradient(Color::WHITE.alpha(0.28), Color::WHITE.alpha(0.0))
+            .border_gradient(1.0, Color::WHITE.alpha(0.42), Color::WHITE.alpha(0.10))
+            .motion(Spring::NONE)
+            .motion_intent(MotionIntent::CUT);
+        if !live {
+            return b.opacity(0.4).disabled(true).focusable(false).hit().cursor(rune::Cursor::NotAllowed);
+        }
+        return b.hover(Color::WHITE.alpha(0.10)).press(Color::BLACK.alpha(0.18)).focus_default(p);
+    }
     let shadow = |y: f32, blur: f32, spread: f32, color: Color, inset: bool| Shadow { y, blur, spread, color, inset, ..Shadow::default() };
     let (white, black) = (Color::WHITE, Color::BLACK);
     let elevation = if p.dark {
@@ -510,7 +524,7 @@ pub fn request_dock<S: ComposerHost>(s: &S, p: &Pal) -> Option<El> {
         .role("form")
         .w_full()
         .max_w(crate::style::dock_w())
-        .corners([RADIUS; 4]);
+        .corners([opencode_ui::style::r(RADIUS); 4]);
     let box_el = if s.composer_face_bare() {
         box_el
     } else {
@@ -544,7 +558,12 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
     let submit = (!docked).then(|| {
         let live = ready || stop || s.composer_dictating();
         let label = if stop { opencode_i18n::t!("ui.promptInput.stop") } else { opencode_i18n::t!("ui.promptInput.send") };
-        let b = submit_button(p, live).label(label).child(glyph.color(p.q.submit_text).transition(stop_glyph_swap()));
+        let compositor = opencode_ui::style::compositor();
+        let ink = if compositor { if stop { p.text } else { Color::WHITE } } else { p.q.submit_text };
+        let b = submit_button(p, live).label(label).child(glyph.color(ink).transition(stop_glyph_swap()));
+        // Compositor: Stop is the neutral glass capsule, Send the blue one; both light up under the pointer.
+        let b = if compositor && stop { opencode_ui::style::capsule_glass(b, true) } else { b };
+        let b = opencode_ui::style::glass_halo(b, "submit", 999.0);
         // Official `<Tooltip placement="top" inactive={!stopping && disabled}>` and
         // `tabIndex={mode === "normal" ? undefined : -1}` (`editor.tsx:1546-1569`).
         if live {
@@ -583,7 +602,7 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
         .max_w(crate::style::dock_w())
         .min_h(if docked && s.composer_shell_mode() { 44.0 } else { 88.0 })
         // `rounded-xl` (`editor.tsx:254`): the app's `--radius-xl` is 0.625rem (`theme.css:50`).
-        .corners([RADIUS; 4])
+        .corners([opencode_ui::style::r(RADIUS); 4])
         .on_hover_change(|s: &mut S, inside, tx: &mut Tx| {
             s.composer_set_hovered(inside);
             tx.instant();
@@ -661,7 +680,7 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
                                             .pin(None, None, Some(12.0), Some(4.0))
                                             .max_w(320.0)
                                             .px(4.0)
-                                            .radius(4.0)
+                                            .radius(opencode_ui::style::r(4.0))
                                             .fill(composer_fill(p).alpha(0.92))
                                             .child(text(gt.to_owned()).font(TextStyle::new(12.0, 440.0).lh(18.0)).color(ghost_color(kind)).truncate())
                                     });
