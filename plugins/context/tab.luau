@@ -6,6 +6,7 @@
 
 local ui = require("@opencode/ui")
 local json = require("./json")
+local overview = require("./overview")
 
 local tab = {}
 
@@ -27,6 +28,12 @@ export type State = {
     parsed: { [string]: { key: string, raws: { Raw } } },
     -- Each page of messages read, by its path: split once per answer.
     pages: { [string]: { generation: number, raws: { Raw }, next: string? } },
+    -- The compaction share each session picked, shown until the server's answer reflects it.
+    compact: { [string]: { choice: string, buffer: string? }? }?,
+    -- Moves after each write of the share, so the usage is read again.
+    compactTick: number?,
+    -- Each session's last context usage answer, shown while the next one loads.
+    usage: { [string]: any }?,
 }
 
 export type Env = {
@@ -37,6 +44,8 @@ export type Env = {
     Theme: ThemeService,
     Toast: ToastService,
     Workspace: WorkspaceService,
+    Diff: DiffService,
+    Layout: LayoutService,
     refresh: () -> (),
     state: State,
 }
@@ -126,10 +135,11 @@ local RAW_ROW_NEXT = table.freeze({
     align = "center",
     border = "border-base",
     borderSides = { 0, 1, 1, 1 },
+    direction = "row",
     fill = "bg-base",
     hover = "surface-hover",
     hoverTransition = "instant",
-} :: UiBoxProps)
+} :: UiFrameProps)
 -- By whether the row starts the list, then whether it ends it shut: its corners.
 local RAW_CORNERS = table.freeze({
     [0] = table.freeze({ [0] = table.freeze({ 0, 0, 0, 0 }), [1] = table.freeze({ 0, 0, 8, 8 }) }),
@@ -229,8 +239,12 @@ local function stats(env: Env, session: Session?, sid: string, raws: { Raw }?, w
     local providerName = if provider then (if catalog then catalog.providerName else nil) or provider else DASH
     local modelName = if model then (if catalog then catalog.modelName else nil) or model else DASH
     local title = if session then session.title elseif sid == "" then DASH else sid
+    -- Hovering a figure explains what it measures (`hint.` + its name).
     local function stat(name: string, value: string): ui.Node
-        return ui.col(STAT, { ui.text(I18n:T(name), STAT_NAME), ui.text(value, STAT_VALUE) })
+        return ui.col(STAT, { help = I18n:T(`hint.{name}`), helpSide = "bottom" }, {
+            ui.text(I18n:T(name), STAT_NAME),
+            ui.text(value, STAT_VALUE),
+        })
     end
     -- `tab.tsx`: omit Total Cost when no session is selected, or when spend is zero on OpenCode Go.
     local costProvider: string? = if session and session.modelId and session.modelId ~= ""
@@ -265,7 +279,7 @@ local function stats(env: Env, session: Session?, sid: string, raws: { Raw }?, w
         stat("stats.inputTokens", num(tokens and tokens.input)),
         stat("stats.outputTokens", num(tokens and tokens.output)),
         stat("stats.reasoningTokens", num(tokens and tokens.reasoning)),
-        ui.col(STAT, {
+        ui.col(STAT, { help = I18n:T("hint.stats.cacheTokens"), helpSide = "bottom" }, {
             ui.text(I18n:T("stats.cacheTokens"), STAT_NAME),
             ui.text("{1} / {2}", STAT_VALUE, num(tokens and tokens.read), num(tokens and tokens.write)),
         }),
@@ -395,7 +409,9 @@ local function rawMessages(
         local id, kind, isOpen = m.id, m.kind, opened[i]
         local last = i == #raws
         local created = m.created
-        local header = ui.row(if i == 1 then RAW_ROW else RAW_ROW_NEXT, {
+        -- `borderSides` belongs to `ui.frame`, not `ui.row`.
+        local make = if i == 1 then ui.row else ui.frame
+        local header = make(if i == 1 then RAW_ROW else RAW_ROW_NEXT, {
             key = `raw-{id}`,
             label = `{kind} {id}`,
             corners = RAW_CORNERS[if i == 1 then 1 else 0][if last and not isOpen then 1 else 0],
@@ -588,12 +604,15 @@ function tab.panel(env: Env, view: View, props: PanelProps): ui.Node?
     local exporting = export.kind == "exporting" and export.sessionId == sid
     local look = `{env.Theme:Current().id}:{env.Theme:IsDark()}:{env.I18n:Locale().id}`
     local version =
-        `{session and session.version}:{generation}:{env.state.toggles}:{exporting}:{wide}:{math.round(props.width)}:{props.placement}:{look}`
+        `{session and session.version}:{env.state.compactTick}:{overview.version(env, sid, session)}:{generation}:{env.state.toggles}:{exporting}:{wide}:{math.round(props.width)}:{props.placement}:{look}`
     return view:Memo(`panel-{sid}`, version, function()
         -- The figures move only with the session and its messages: a rebuild for a raw message
         -- opening or an export reuses them.
         local figures = `{session and session.version}:{generation}:{wide}:{look}`
         local content = ui.col(CONTENT, {
+            view:Memo(`overview-{sid}`, `{session and session.version}:{env.state.compactTick}:{look}:{wide}:{overview.version(env, sid, session)}`, function()
+                return overview.build(env, view, sid, session, props.width)
+            end),
             view:Memo(`stats-{sid}`, figures, function()
                 return stats(env, session, sid, raws, wide)
             end),
