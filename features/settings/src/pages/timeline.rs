@@ -80,6 +80,10 @@ fn toggle_wide_tables(s: &mut dyn SettingsHost) {
     change_settings(s, |x| x.width_extra.auto_tables = !x.width_extra.auto_tables);
 }
 
+fn toggle_live_speed(s: &mut dyn SettingsHost) {
+    change_settings(s, |x| x.width_extra.live_speed = !x.width_extra.live_speed);
+}
+
 fn toggle_wrap_code_blocks(s: &mut dyn SettingsHost) {
     change_settings(s, |x| x.wrap_code_blocks = !x.wrap_code_blocks);
 }
@@ -164,6 +168,18 @@ pub fn section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 switch(p, "wide-tables-switch", st.width_extra.auto_tables)
                     .label_static(t!("rune.settings.timeline.row.wideTables.title"))
                     .on_press(|s: &mut H| toggle_wide_tables(s)),
+            ),
+        ),
+        (
+            "settings-live-speed",
+            setting(
+                p,
+                "settings-live-speed",
+                t!("rune.settings.timeline.row.liveSpeed.title"),
+                t!("rune.settings.timeline.row.liveSpeed.description"),
+                switch(p, "live-speed-switch", st.width_extra.live_speed)
+                    .label_static(t!("rune.settings.timeline.row.liveSpeed.title"))
+                    .on_press(|s: &mut H| toggle_live_speed(s)),
             ),
         ),
         (

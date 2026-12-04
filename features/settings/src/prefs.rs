@@ -314,26 +314,28 @@ pub fn set_show_agent(host: &mut dyn crate::SettingsHost, on: bool) {
 }
 
 /// Rune's own, beside the three timeline widths: the column's width in points as the slider in a conversation
-/// sets it (over the preset while it is set), and whether a table wider than the column widens it.
+/// sets it (over the preset while it is set), whether a table wider than the column widens it, and whether
+/// a running turn shows its live speed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WidthExtra {
     pub custom: Option<f32>,
     pub auto_tables: bool,
+    pub live_speed: bool,
 }
 
 impl Default for WidthExtra {
     fn default() -> Self {
-        Self { custom: None, auto_tables: true }
+        Self { custom: None, auto_tables: true, live_speed: true }
     }
 }
 
 impl WidthExtra {
     pub fn to_json(self) -> serde_json::Value {
-        serde_json::json!({ "width": self.custom, "autoTables": self.auto_tables })
+        serde_json::json!({ "width": self.custom, "autoTables": self.auto_tables, "liveSpeed": self.live_speed })
     }
 
     pub fn from_json(v: &serde_json::Value) -> Self {
-        Self { custom: v["width"].as_f64().map(|w| w as f32).filter(|w| w.is_finite() && *w > 0.0), auto_tables: v["autoTables"].as_bool().unwrap_or(true) }
+        Self { custom: v["width"].as_f64().map(|w| w as f32).filter(|w| w.is_finite() && *w > 0.0), auto_tables: v["autoTables"].as_bool().unwrap_or(true), live_speed: v["liveSpeed"].as_bool().unwrap_or(true) }
     }
 }
 

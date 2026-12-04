@@ -504,5 +504,12 @@
   "rune.sync.messages.grew": "{{from}} → {{to}} messages",
   "rune.session.width": "Conversation width",
   "rune.settings.timeline.row.wideTables.title": "Widen for wide tables",
-  "rune.settings.timeline.row.wideTables.description": "When a reply has a table wider than the column, the side panel folds away and the column widens to fit it."
+  "rune.settings.timeline.row.wideTables.description": "When a reply has a table wider than the column, the side panel folds away and the column widens to fit it.",
+  "rune.settings.timeline.row.liveSpeed.title": "Show live speed",
+  "rune.settings.timeline.row.liveSpeed.description": "While the agent writes or thinks, shows an estimated tokens-per-second rate beside Working.",
+  "rune.session.speed": "~{{rate}} tok/s",
+  "rune.session.speed.help": "Estimated from the text received; the provider's own figure replaces it once the step ends.",
+  "rune.skills.title": "My skills",
+  "rune.skills.subtitle": "Open the skills folder",
+  "rune.skills.failed": "Couldn't open the skills folder"
 }

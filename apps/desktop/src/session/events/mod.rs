@@ -375,6 +375,12 @@ impl App {
         if ty == "session.usage.updated" {
             done.info |= self.usage_updated(&sid, data["cost"].as_f64());
         }
+        // The text streaming in is what the speed beside Working is estimated from.
+        if matches!(ty, "session.text.delta" | "session.reasoning.delta") && self.settings.width_extra.live_speed
+            && let Some(delta) = data["delta"].as_str()
+        {
+            self.timeline_fx.working.speeds.feed(&sid, delta, now);
+        }
         let len = self.transcripts.get(&sid).map_or(0, |t| t.messages.len());
         if let Some(t) = self.transcript_edits.get_mut(&mut self.transcripts, &sid) {
             let (changed, reread) = if self.kernel.slots.untracked(&STREAM_GAPS).0.contains_key(&sid) {

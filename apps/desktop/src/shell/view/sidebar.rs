@@ -16,6 +16,7 @@ pub(crate) mod recent_view;
 pub(crate) mod pins;
 pub(super) mod rows;
 mod sections;
+mod skills;
 mod tab_groups;
 pub(crate) mod state;
 
@@ -293,6 +294,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool) -> El {
         .child(if crate::tabs::groups::on(s) { tab_groups::controls(s, p) } else { el().key("tabs-gap").w_full().h(16.0) })
         .child(list(s, p))
         .children(crate::plugin_host::sidebar_items(s, p))
+        .child(skills::button(p))
 }
 
 /// Home, Search sessions and New session; Customize trades Home for Settings at the end;
