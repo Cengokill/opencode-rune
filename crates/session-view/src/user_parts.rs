@@ -348,7 +348,7 @@ pub fn url_ranges(text: &str) -> Vec<Range<usize>> {
     let mut from = 0;
     while let Some(at) = text[from..].find("http").map(|i| i + from) {
         let rest = &text[at..];
-        let scheme = ["https://", "http://"].into_iter().find(|s| rest.len() > s.len() && rest[..s.len()].eq_ignore_ascii_case(s));
+        let scheme = ["https://", "http://"].into_iter().find(|s| rest.len() > s.len() && rest.get(..s.len()).is_some_and(|head| head.eq_ignore_ascii_case(s)));
         let glued = text[..at].chars().next_back().is_some_and(char::is_alphanumeric);
         let Some(scheme) = scheme.filter(|_| !glued) else {
             from = at + 4;

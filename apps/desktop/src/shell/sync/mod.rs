@@ -162,6 +162,10 @@ pub(crate) fn pick_folder(s: &mut App, tx: &mut Tx) {
 }
 
 fn read(s: &mut App, choice: Vec<PathBuf>) {
+    // The picker answers later: another run may have started while it was open.
+    if !idle(s) {
+        return;
+    }
     let Some(server) = server(s) else { return fail(s, t!("rune.sync.import.failed"), t!("rune.sync.noServer")) };
     set(s, Phase::Reading);
     let deliver = s.deliverer();
@@ -174,7 +178,8 @@ fn read(s: &mut App, choice: Vec<PathBuf>) {
                 Err(why) => unreadable.push(why),
             }
         }
-        let items = plan::classify(&server, docs);
+        let (items, failed) = plan::classify(&server, docs);
+        unreadable.extend(failed);
         deliver(Box::new(move |s: &mut App, _: &mut Tx| read_done(s, items, unreadable)));
     });
     if let Err(e) = spawned {
@@ -183,17 +188,13 @@ fn read(s: &mut App, choice: Vec<PathBuf>) {
     }
 }
 
-fn read_done(s: &mut App, items: Result<Vec<Item>, String>, unreadable: Vec<String>) {
+fn read_done(s: &mut App, items: Vec<Item>, unreadable: Vec<String>) {
     match items {
-        Err(why) => {
-            set(s, Phase::Idle);
-            fail(s, t!("rune.sync.import.failed"), &why);
-        }
-        Ok(items) if items.is_empty() => {
+        items if items.is_empty() => {
             set(s, Phase::Idle);
             fail(s, t!("rune.sync.import.none"), unreadable.first().map_or(t!("rune.sync.import.noneHint"), String::as_str));
         }
-        Ok(items) => set(s, Phase::Review(Review { items, unreadable })),
+        items => set(s, Phase::Review(Review { items, unreadable })),
     }
 }
 

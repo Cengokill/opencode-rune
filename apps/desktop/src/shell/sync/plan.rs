@@ -31,17 +31,30 @@ pub(super) struct Item {
     pub backup: Option<Value>,
 }
 
-/// Compares every file's session with the server's.
-pub(super) fn classify(server: &Server, docs: Vec<Doc>) -> Result<Vec<Item>, String> {
+/// Compares every file's session with the server's. A file the server cannot be asked about is
+/// returned in the second list, with its reason, and the others carry on.
+pub(super) fn classify(server: &Server, docs: Vec<Doc>) -> (Vec<Item>, Vec<String>) {
     let mut items = Vec::with_capacity(docs.len());
+    let mut failed = Vec::new();
     for doc in docs {
-        let theirs = server.session_transfer(&doc.id).map_err(|e| e.to_string())?;
+        let theirs = match server.session_transfer(&doc.id) {
+            Ok(theirs) => theirs,
+            Err(e) => {
+                failed.push(format!("{}: {e}", doc.title));
+                continue;
+            }
+        };
         let ids: HashSet<&str> = theirs.as_ref().and_then(|t| t["messages"].as_array()).into_iter().flatten().filter_map(|m| m["id"].as_str()).collect();
         let on_server = ids.len();
+        let in_file: HashSet<&str> = doc.messages.iter().map(String::as_str).collect();
+        // Replacing deletes the server's copy, so only a file that holds every message the server has
+        // continues it. A copy with messages of its own on each side is left alone (listed as unchanged)
+        // rather than losing the server's.
         let kind = match &theirs {
             None => Kind::New,
-            Some(_) if doc.messages.iter().all(|m| ids.contains(m.as_str())) => Kind::Same,
-            Some(_) => Kind::Continued,
+            Some(_) if in_file.iter().all(|m| ids.contains(m)) => Kind::Same,
+            Some(_) if ids.iter().all(|m| in_file.contains(m)) => Kind::Continued,
+            Some(_) => Kind::Same,
         };
         items.push(Item {
             checked: kind != Kind::Same,
@@ -55,7 +68,7 @@ pub(super) fn classify(server: &Server, docs: Vec<Doc>) -> Result<Vec<Item>, Str
             backup: theirs.filter(|_| kind == Kind::Continued),
         });
     }
-    Ok(items)
+    (items, failed)
 }
 
 /// Parents before their children, the order the server needs.
@@ -103,11 +116,9 @@ fn import_one(server: &Server, item: &Item) -> Result<(), String> {
     server.delete_session(&item.id).map_err(|e| e.to_string())?;
     match server.import_session(&item.body) {
         Ok(()) => Ok(()),
-        Err(e) => {
-            if let Some(old) = &item.backup {
-                let _ = server.import_session(old);
-            }
-            Err(e.to_string())
-        }
+        Err(e) => match item.backup.as_ref().map(|old| server.import_session(old)) {
+            Some(Err(lost)) => Err(format!("{e}; the server's copy could not be put back: {lost}")),
+            _ => Err(e.to_string()),
+        },
     }
 }

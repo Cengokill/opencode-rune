@@ -33,11 +33,6 @@ impl Speeds {
         }
     }
 
-    /// Forgets `session`'s samples: its run ended.
-    pub fn clear(&mut self, session: &str) {
-        self.0.remove(session);
-    }
-
     /// Whether `session` has samples to age out, so a poll is worth waking for.
     pub fn live(&self, session: &str) -> bool {
         self.0.contains_key(session)
