@@ -340,3 +340,44 @@ pub fn quotes_on_message<S: TimelineHost>(s: &S, p: &Pal, id: &str, body: &str, 
     }
     Some(c)
 }
+
+/// The web addresses typed in `text`: `http://` and `https://` up to the next space, without the
+/// punctuation a sentence puts after one (a full stop, a comma, a closing bracket nothing opened).
+pub fn url_ranges(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(at) = text[from..].find("http").map(|i| i + from) {
+        let rest = &text[at..];
+        let scheme = ["https://", "http://"].into_iter().find(|s| rest.len() > s.len() && rest[..s.len()].eq_ignore_ascii_case(s));
+        let glued = text[..at].chars().next_back().is_some_and(char::is_alphanumeric);
+        let Some(scheme) = scheme.filter(|_| !glued) else {
+            from = at + 4;
+            continue;
+        };
+        let mut end = at + rest.find(char::is_whitespace).unwrap_or(rest.len());
+        while let Some(last) = text[at..end].chars().next_back() {
+            let unopened = match last {
+                ')' => text[at..end].matches('(').count() < text[at..end].matches(')').count(),
+                ']' => text[at..end].matches('[').count() < text[at..end].matches(']').count(),
+                '}' => text[at..end].matches('{').count() < text[at..end].matches('}').count(),
+                '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '"' | '>' => true,
+                _ => false,
+            };
+            if !unopened {
+                break;
+            }
+            end -= last.len_utf8();
+        }
+        if end > at + scheme.len() {
+            out.push(at..end);
+        }
+        from = end.max(at + 4);
+    }
+    out
+}
+
+/// Whether a link's destination is a web address (what [`url_ranges`] finds), not a session chip.
+pub fn is_web_address(link: &str) -> bool {
+    let l = link.to_ascii_lowercase();
+    l.starts_with("http://") || l.starts_with("https://")
+}

@@ -141,7 +141,17 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     }
     let ink = if pending { p.muted } else { p.text };
     // Mentions read as badges; a badge copies as its text.
-    let (shown, badges, links, paths) = crate::user_parts::bubble_badges(s, p, id, body);
+    let (shown, badges, mut links, paths) = crate::user_parts::bubble_badges(s, p, id, body);
+    // A web address typed in the prompt reads as a link in a reply's look and opens in the default browser.
+    let urls: Vec<_> = crate::user_parts::url_ranges(&shown)
+        .into_iter()
+        .filter(|u| !badges.iter().any(|(r, _)| r.start < u.end && u.start < r.end))
+        .collect();
+    let url_spans: Vec<_> = urls.iter().map(|u| rune::Span::new(u.start, u.end).color(p.accent).underline(p.accent.alpha(0.4))).collect();
+    links.extend(urls.iter().map(|u| {
+        let hover = rune::LinkPaint::new().color(p.accent_hover).underline(p.accent_hover);
+        rune::Link::new(u.clone(), &shown[u.clone()]).href(&shown[u.clone()]).hover(hover)
+    }));
     let highlights = if !pending { s.find_text_highlights(p, &format!("u-{id}")) } else { Vec::new() };
     // File and folder badges, and (when the prompt contains RTL text) the paths, calls, flags
     // and file names typed around them, each keep their own left-to-right order in the line.
@@ -155,7 +165,7 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     } else {
         Vec::new()
     };
-    let mut words = text(shown.clone()).key(format!("text-{id}")).font(BUBBLE).color(ink).wrap_anywhere().pills(badges).text_highlights(highlights);
+    let mut words = text(shown.clone()).key(format!("text-{id}")).font(BUBBLE).color(ink).wrap_anywhere().pills(badges).spans(url_spans).text_highlights(highlights);
     for r in paths.into_iter().chain(units) {
         words = words.isolate(r, rune::Direction::Ltr);
     }
@@ -165,6 +175,10 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
         }
         words = words
             .on_link(|s: &mut S, link: &str, tx: &mut Tx| {
+                if crate::user_parts::is_web_address(link) {
+                    s.open_external(link, tx);
+                    return;
+                }
                 // A chip, not an address: a middle click on it does nothing.
                 if tx.button() == rune::PointerButton::Middle {
                     return;
@@ -176,6 +190,8 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
             .on_link_secondary(|s: &mut S, link: &str, press, tx: &mut Tx| {
                 if let Some(sid) = crate::user_parts::session_of_link(link) {
                     s.session_chip_menu(sid, press, tx);
+                } else if crate::user_parts::is_web_address(link) {
+                    s.reply_link_menu(link, press, tx);
                 }
             });
     }

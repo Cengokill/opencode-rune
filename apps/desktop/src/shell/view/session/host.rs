@@ -225,6 +225,9 @@ impl session_view::TimelineHost for App {
         };
         crate::files::click_reply_link(self, url, click, tx);
     }
+    fn open_external(&mut self, url: &str, tx: &mut Tx) {
+        crate::open_in::open_external(tx, url);
+    }
     fn open_file(&mut self, path: std::path::PathBuf) {
         crate::open_in::reveal_abs(self, path.to_string_lossy().into_owned());
     }
