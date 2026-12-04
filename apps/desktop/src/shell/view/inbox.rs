@@ -442,7 +442,7 @@ fn toggle_header(s: &App, p: &Pal, g: Group, open: bool, shimmer: bool, on_toggl
     let chevron = icon(&ic::FILL_TRIANGLE_DOWN, 14.0).key("chevron").color(p.muted).group_color(p.text)
         .icon_rotation(if open { 0.0 } else { -std::f32::consts::FRAC_PI_2 }).mirror_in_rtl().motion(TURN);
     row().key(format!("inbox-{}-header", group_id(g))).role("button").label_static(group_label(g)).expanded(open)
-        .h(24.0).w_full().px(8.0).gap(6.0).center_y().radius(6.0).focus_inset(p).hover_group()
+        .h(24.0).w_full().px(8.0).gap(6.0).center_y().radius(opencode_ui::style::r(6.0)).focus_inset(p).hover_group()
         .on_press(move |s: &mut App, tx: &mut Tx| {
             if !tx.by_keys() { s.inbox_focus.note_pointer(); }
             tx.instant();
@@ -453,7 +453,7 @@ fn toggle_header(s: &App, p: &Pal, g: Group, open: bool, shimmer: bool, on_toggl
 
 /// A ghost-muted, full-width Button with its label at the start (`w-full justify-start px-2`).
 fn ghost_button(p: &Pal, key: &str, label: &str) -> El {
-    row().key(key).role("button").label(label).h(28.0).w_full().px(8.0).gap(6.0).center_y().radius(6.0)
+    row().key(key).role("button").label(label).h(28.0).w_full().px(8.0).gap(6.0).center_y().radius(opencode_ui::style::r(6.0))
         .focus_inset(p).hover(p.hover).press(p.pressed)
         .child(text(label).font(BUTTON).color(p.muted))
 }
@@ -469,7 +469,7 @@ fn inbox_card_base(s: &App, p: &Pal, key: String, title: String, project: Option
         .child(el().key("avatar").size(16.0, 16.0).center().child(crate::icons::badge(s, p, project, name)))
         .child(text(title.clone()).font(TITLE).color(p.text).grow(1.0).shrink().min_w(0.0).truncate().dir(rune::Direction::Auto))
         .children(pin);
-    let card = col().key(key).role("button").label(title).w_full().h(CARD_H).padding(8.0).gap(6.0).radius(6.0)
+    let card = col().key(key).role("button").label(title).w_full().h(CARD_H).padding(8.0).gap(6.0).radius(opencode_ui::style::r(6.0))
         .focus_inset(p).focusable(true).focus_selected(selected).child(head).child(sub);
     if highlighted { card.fill(p.pressed) } else { card.hover(p.hover) }
 }

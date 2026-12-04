@@ -123,7 +123,7 @@ pub fn ghost_with(p: &Pal, key: &str, label: El, chevron: bool, open: bool) -> E
         .pr(if room { 7.0 } else { 11.0 })
         .gap(4.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .hover(p.hover)
         .press(p.pressed)
         .hover_motion(crate::style::INSTANT, crate::style::INSTANT)
@@ -153,7 +153,7 @@ pub fn attach_button<S: ComposerHost>(p: &Pal) -> El {
         .help_keys(crate::keymap::Bind::Attach.keycaps())
         .size(28.0, 28.0)
         .mr(2.0)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .center()
         .hover(p.hover)
         .press(p.pressed)
@@ -381,7 +381,7 @@ pub fn stop_from_click<S: ComposerHost>(s: &mut S, surface: u64, tx: &mut Tx) {
 /// lay `--submit-hover` and `overlay-contrast-pressed` over it. Without anything to send it
 /// is disabled: the same button at 40% (`submit.css:74-80`), with no hover.
 pub fn submit_button(p: &Pal, live: bool) -> El {
-    submit_surface(el().key("submit").role("button").size(28.0, 28.0).radius(6.0).center(), p, live)
+    submit_surface(el().key("submit").role("button").size(28.0, 28.0).radius(opencode_ui::style::r(6.0)).center(), p, live)
 }
 
 /// Foreground ink for [`submit_button`] / [`submit_surface`] against `surface`: blends to 40%
@@ -392,6 +392,20 @@ pub fn submit_ink(p: &Pal, surface: Color, live: bool) -> Color {
 
 /// Button-v2 submit elevation, including the disabled 40% alpha colors, for icon and labelled buttons.
 pub fn submit_surface(base: El, p: &Pal, live: bool) -> El {
+    if opencode_ui::style::compositor() {
+        // Compositor's primary capsule (`Create canvas`): the accent blue with a top-lit sheen and a light rim.
+        let b = base
+            .fill(p.bg_accent)
+            .radius(999.0)
+            .gradient(Color::WHITE.alpha(0.28), Color::WHITE.alpha(0.0))
+            .border_gradient(1.0, Color::WHITE.alpha(0.42), Color::WHITE.alpha(0.10))
+            .motion(Spring::NONE)
+            .motion_intent(MotionIntent::CUT);
+        if !live {
+            return b.opacity(0.4).disabled(true).focusable(false).hit().cursor(rune::Cursor::NotAllowed);
+        }
+        return b.hover(Color::WHITE.alpha(0.10)).press(Color::BLACK.alpha(0.18)).focus_default(p);
+    }
     let a = if live { 1.0 } else { 0.4 };
     let dim = |c: Color| c.alpha(c.a * a);
     let shadow = |y: f32, blur: f32, spread: f32, color: Color, inset: bool| Shadow { y, blur, spread, color: dim(color), inset, ..Shadow::default() };

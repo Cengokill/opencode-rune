@@ -56,7 +56,7 @@ impl SettingsScreen {
     pub fn set_open(&mut self, open: bool) { *self = if open { Self::Open } else { Self::Closed }; }
 }
 
-pub use prefs::{question_composer_available, set_liquid_glass};
+pub use prefs::{WidthExtra, question_composer_available, set_liquid_glass};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -195,7 +195,7 @@ pub struct Settings {
     /// column (`timelineWidth`), where background work shows (`backgroundActivity`) and
     /// whether a finished turn lists its changed files (`showTurnDiffs`).
     pub timeline_detail: opencode_runtime::detail::Detail,
-    pub timeline_width: TimelineWidth,
+    pub timeline_width: TimelineWidth, pub width_extra: prefs::WidthExtra,
     pub background_activity: BackgroundActivity,
     pub turn_diffs: bool,
     pub wrap_code_blocks: bool,
@@ -220,7 +220,7 @@ impl Default for Settings {
             notify: NotifyKinds::default(),
             auto_accept: false,
             project_auto_accept: BTreeMap::new(),
-            theme: opencode_ui::themes::DEFAULT.into(),
+            theme: "compositor".into(),
             reduce_motion: ReduceMotion::default(),
             text_renderer: TextRenderer::default(),
             renderer: Renderer::default(),
@@ -273,7 +273,7 @@ impl Default for Settings {
             keybinds: BTreeMap::new(),
             keep_screen_active: false,
             timeline_detail: opencode_runtime::detail::Detail::default(),
-            timeline_width: TimelineWidth::default(),
+            timeline_width: TimelineWidth::default(), width_extra: Default::default(),
             background_activity: BackgroundActivity::default(),
             turn_diffs: false,
             wrap_code_blocks: false,
@@ -321,7 +321,7 @@ impl Settings {
     }
 
     fn to_json_base(&self) -> Value {
-        let mut m = Map::with_capacity(43);
+        let mut m = Map::with_capacity(44);
         m.insert("showAgentPicker".into(), json!(self.show_agent));
         m.insert("appearance".into(), json!(self.scheme.name()));
         m.insert("foldUserMessages".into(), json!(self.fold_user));
@@ -360,6 +360,7 @@ impl Settings {
         m.insert("keepScreenActive".into(), json!(self.keep_screen_active));
         m.insert("timelineDetail".into(), self.timeline_detail.to_json());
         m.insert("timelineWidth".into(), json!(self.timeline_width.name()));
+        m.insert("timelineExtra".into(), json!(self.width_extra.to_json()));
         m.insert("backgroundActivity".into(), json!(self.background_activity.name()));
         m.insert("showTurnDiffs".into(), json!(self.turn_diffs));
         m.insert("wrapCodeBlocks".into(), json!(self.wrap_code_blocks));
@@ -459,7 +460,7 @@ impl Settings {
             keybinds: v["keybinds"].as_object().map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect()).unwrap_or_default(),
             keep_screen_active: v["keepScreenActive"].as_bool().unwrap_or(false),
             timeline_detail: opencode_runtime::detail::Detail::from_json(&v["timelineDetail"]),
-            timeline_width: TimelineWidth::parse(v["timelineWidth"].as_str()),
+            timeline_width: TimelineWidth::parse(v["timelineWidth"].as_str()), width_extra: prefs::WidthExtra::from_json(&v["timelineExtra"]),
             background_activity: BackgroundActivity::parse(v["backgroundActivity"].as_str()),
             turn_diffs: v["showTurnDiffs"].as_bool().unwrap_or(false),
             wrap_code_blocks: v["wrapCodeBlocks"].as_bool().unwrap_or(false),

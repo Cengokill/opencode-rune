@@ -55,7 +55,7 @@ pub(super) fn card_body(content: &CardContent, p: &Pal) -> El {
         .a11y_hidden()
         .padding(PAD)
         .gap(GAP)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_base)
         .transition(rune::Transition::none())
         .motion(Spring::NONE)

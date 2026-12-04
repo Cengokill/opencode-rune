@@ -60,7 +60,7 @@ pub fn request_dock<S: ComposerHost>(s: &S, p: &Pal) -> Option<El> {
         .role("form")
         .w_full()
         .max_w(crate::style::dock_w())
-        .corners([RADIUS; 4]);
+        .corners([opencode_ui::style::r(RADIUS); 4]);
     Some(apply_card_surface(s, p, box_el, true).children(face))
 }
 
@@ -89,11 +89,16 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
         } else {
             opencode_i18n::t!("ui.promptInput.send")
         };
-        let b = submit_button(p, live).label_static(label).child(
-            glyph
-                .color(submit_ink(p, composer_fill(p), live))
-                .transition(stop_glyph_swap()),
-        );
+        let compositor = opencode_ui::style::compositor();
+        let ink = if compositor {
+            if stop { p.text } else { rune::Color::WHITE }
+        } else {
+            submit_ink(p, composer_fill(p), live)
+        };
+        let b = submit_button(p, live).label_static(label).child(glyph.color(ink).transition(stop_glyph_swap()));
+        // Compositor: Stop is the neutral glass capsule, Send the blue one; both light up under the pointer.
+        let b = if compositor && stop { opencode_ui::style::capsule_glass(b, true) } else { b };
+        let b = opencode_ui::style::glass_halo(b, "submit", 999.0);
         // Official `<Tooltip placement="top" inactive={!stopping && disabled}>` and
         // `tabIndex={mode === "normal" ? undefined : -1}` (`editor.tsx:1546-1569`).
         if live {
@@ -129,7 +134,7 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
         .max_w(crate::style::dock_w())
         .min_h(if docked && s.composer_shell_mode() { 44.0 } else { 88.0 })
         // `rounded-xl` (`editor.tsx:254`): the app's `--radius-xl` is 0.625rem (`theme.css:50`).
-        .corners([RADIUS; 4])
+        .corners([opencode_ui::style::r(RADIUS); 4])
         // Never call window-wide `tx.instant()` here: when a multi-line composer shrinks on
         // submit out from under a still pointer, `on_hover_change(false)` would wipe scroll
         // `Slack` and snap the in-flight `SLIDE` launch; `effort-slot` already sets `INSTANT`.
@@ -232,7 +237,7 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
                                         .pin(None, None, Some(12.0), Some(4.0))
                                         .max_w(320.0)
                                         .px(4.0)
-                                        .radius(4.0)
+                                        .radius(opencode_ui::style::r(4.0))
                                         .fill(composer_fill(p).alpha(0.92))
                                         .child(
                                             rune::text(gt)

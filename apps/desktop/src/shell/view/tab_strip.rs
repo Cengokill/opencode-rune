@@ -623,7 +623,7 @@ pub(crate) fn more_button(p: &Pal, target: &Target, uid: &str, open: bool) -> El
         .label_static(opencode_i18n::t!("common.moreOptions"))
         .expanded(open)
         .size(20.0, 20.0)
-        .radius(4.0)
+        .radius(opencode_ui::style::r(4.0))
         .center()
         .focus_inset(p)
         .menu_button(key, move |s: &mut App, tx: &mut Tx| crate::session_menu::open(s, menu_target.clone(), anchor.as_str(), tx))

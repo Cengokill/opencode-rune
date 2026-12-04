@@ -151,7 +151,7 @@ pub(super) fn tab_row(
             .absolute(0.0, 0.0)
             .size(20.0, 20.0)
             .center()
-            .radius(4.0)
+            .radius(opencode_ui::style::r(4.0))
             .focus_inset(p)
             .hover(p.hover)
             .press(p.pressed)
@@ -203,7 +203,7 @@ pub(super) fn tab_row(
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .fill(if highlighted || dragging.is_some() { p.pressed } else if marked { p.hover } else { Color::TRANSPARENT })
         .hover(if highlighted || dragging.is_some() || marked { Color::TRANSPARENT } else { p.hover })
@@ -242,6 +242,10 @@ pub(super) fn tab_row(
     if let Some((color, _)) = combine {
         let c = tint(color, p.dark);
         slot = slot.fill(c.bg).box_shadow(Pal::ring_in(c.rail));
+    }
+    // Cengokill's fork: the active tab is a glass capsule with a halo while liquid glass is on.
+    if active && dragging.is_none() {
+        slot = opencode_ui::style::glass_halo(opencode_ui::style::capsule_glass(slot, true), &format!("tg-glass-{uid}"), opencode_ui::style::r(6.0));
     }
     if let Some((dy, lane)) = dragging {
         slot = if preview::has_overlay_box(s) {

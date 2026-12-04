@@ -141,7 +141,7 @@ pub enum DialogKind { Form, List }
 
 pub fn dialog_card(p: &Pal, kind: DialogKind) -> El {
     let fill = match kind { DialogKind::Form => p.layer1, DialogKind::List => p.bg_base };
-    col().role("dialog").radius(12.0).fill(fill).elevate(p.overlay)
+    col().role("dialog").radius(crate::style::r(12.0)).fill(fill).elevate(p.overlay)
         .motion(rune::Spring::NONE)
 }
 

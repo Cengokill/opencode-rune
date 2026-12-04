@@ -43,6 +43,7 @@ pub(crate) mod tab_strip;
 pub(crate) mod tab_preview;
 mod titlebar;
 mod window_slots;
+pub(crate) mod width;
 
 pub(crate) use chrome::*;
 pub(crate) use palette_sync::{WindowPalette, sync_window_palette};
@@ -189,6 +190,7 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
     // Cengokill's fork: liquid glass, unless the system asks for solid surfaces or the contrast
     // theme is on (`glass.css`'s `prefers-reduced-transparency` and `forced-colors`).
     let contrast = opencode_ui::themes::all().get(opencode_ui::themes::active()).is_some_and(|t| t.id == opencode_ui::themes::CONTRAST);
+    session_view::style::set_compositor(opencode_ui::themes::all().get(opencode_ui::themes::active()).is_some_and(|t| t.id == opencode_ui::themes::COMPOSITOR), p.dark);
     session_view::style::set_glass(s.settings.liquid_glass && !cx.system_reduced_transparency() && !contrast);
     // Timeline width sets the session column for everything this frame builds.
     session_view::style::set_content_w(session_view::TimelineHost::content_width(s));
@@ -495,7 +497,7 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
     let surface = |frame: El| {
         let frame = frame.grow(1.0).shrink().min_w(0.0).min_h(0.0).ml(sb.panel_inset_x).mt(chrome().top()).mr(sb.panel_inset_x).mb(sb.panel_mb)
             .fill(p.bg_base).elevate(p.raised);
-        let frame = if sb.narrow_bleed_x { frame.corners([10.0, 10.0, 0.0, 0.0]) } else { frame.radius(10.0) };
+        let frame = if sb.narrow_bleed_x { frame.corners([10.0, 10.0, 0.0, 0.0]) } else { frame.radius(opencode_ui::style::r(10.0)) };
         if switching { frame.motion(GLIDE).raise() } else { frame.motion(crate::panels::view::SIDE_SPRING).motion_snaps() }
     };
     let top_r = if !s.narrow() && !s.settings_open() && session::pose::timeline_owns_pose(s).is_some() { 0.0 } else { 10.0 };

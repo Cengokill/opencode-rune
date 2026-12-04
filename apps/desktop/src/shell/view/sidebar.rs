@@ -64,7 +64,7 @@ pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, 
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .hover_group_focus()
         .hover(if pressed { Color::TRANSPARENT } else { p.hover })

@@ -16,7 +16,7 @@ pub(super) fn filter(s: &App, p: &Pal, input: El, tail: Vec<El>) -> El {
         .pr(4.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(fill)
         .hover(p.layer2)
         .child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(p.icon_muted))
@@ -102,7 +102,7 @@ pub(super) fn label(_s: &App, p: &Pal, g: &Group) -> Label {
 /// The group's name in its tinted pill.
 pub(super) fn chip(l: &Label, label_el: El) -> El {
     let (bg, border) = l.chip;
-    row().key("chip").h(20.0).center_y().shrink().min_w(0.0).px(7.5).radius(5.0).fill(bg).border(1.0, border).child(label_el)
+    row().key("chip").h(20.0).center_y().shrink().min_w(0.0).px(7.5).radius(opencode_ui::style::r(5.0)).fill(bg).border(1.0, border).child(label_el)
 }
 
 /// A red drop on a dark tile, for the stories' image icons.

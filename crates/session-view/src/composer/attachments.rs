@@ -433,9 +433,9 @@ pub fn chips<S: ComposerHost>(s: &S, p: &Pal) -> Option<El> {
         let store = s.media_store();
         let (w, body) = match store.image_sized(f, 160.0).filter(|img| img.error().is_none()) {
             Some(img) => {
-                let mut thumb = el().key("attachment-thumb").size(THUMB.0, THUMB.1).radius(6.0).fill(p.layer2).pixels_fit(img.pixels(), SurfaceFit::Fill);
+                let mut thumb = el().key("attachment-thumb").size(THUMB.0, THUMB.1).radius(opencode_ui::style::r(6.0)).fill(p.layer2).pixels_fit(img.pixels(), SurfaceFit::Fill);
                 if !active {
-                    thumb = thumb.child(el().key("thumb-ring").absolute(0.0, 0.0).size(THUMB.0, THUMB.1).radius(6.0).box_shadow(Pal::ring_in(p.border)));
+                    thumb = thumb.child(el().key("thumb-ring").absolute(0.0, 0.0).size(THUMB.0, THUMB.1).radius(opencode_ui::style::r(6.0)).box_shadow(Pal::ring_in(p.border)));
                 }
                 let inner = if alt_held {
                     with_alt_mention::<S>(thumb, true, &att_key)
@@ -527,7 +527,7 @@ pub fn remove_button<S: 'static>(
         .label_static(opencode_i18n::t!("ui.promptInput.removeAttachment"))
         .absolute(w - 12.0, -4.0)
         .size(16.0, 16.0)
-        .radius(8.0)
+        .radius(opencode_ui::style::r(8.0))
         .center()
         .focus_default(p)
         .fill(p.icon_muted)
@@ -543,7 +543,7 @@ pub fn remove_button<S: 'static>(
 fn thumb_flight(att_epoch: u64, id: &str) -> El {
     el().key("thumb-flight")
         .size(THUMB.0, THUMB.1)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .matched(format!("composer-att-{att_epoch}-{id}"))
         .matched_motion(opencode_ui::roll::SLIDE)
 }
@@ -570,7 +570,7 @@ fn attachment_chip(
     let mut chip = el()
         .key(key)
         .self_start()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .opacity(if dimmed { 0.55 } else { 1.0 })
         .opacity_motion(chip_fade)
         .hover_group_focus()
@@ -587,7 +587,7 @@ fn card_frame(p: &Pal, fill: rune::Color, title: &str, subtitle: El) -> El {
         .w(160.0)
         .padding(8.0)
         .gap(6.0)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(fill)
         .box_shadow(Pal::ring_in(p.border))
         .child(text(title.to_owned()).font(CARD_TITLE).color(p.text).truncate_fade().w_full())

@@ -144,7 +144,7 @@ fn build_pill(
         None => {
             let close_uid = uid.clone();
             let close = row().key(format!("sec-close-{uid}")).role("button").label_static(t!("common.closeTab")).focusable(true)
-                .absolute(0.0, 0.0).size(SLOT, SLOT).center().radius(4.0).focus_inset(p).hover(p.hover).press(p.pressed)
+                .absolute(0.0, 0.0).size(SLOT, SLOT).center().radius(opencode_ui::style::r(4.0)).focus_inset(p).hover(p.hover).press(p.pressed)
                 .on_press(move |s: &mut App, tx: &mut Tx| s.close_tab_animated(&close_uid, tx))
                 .child(icon(&ic::XMARK_SMALL, 14.0).color(p.icon_muted));
             Some(cut(tail_box().children(status.map(|m| in_slot(m).group_opacity(1.0, 0.0))).child(session_view::style::hover_reveal(close).instant_changes())))
@@ -166,7 +166,7 @@ fn build_pill(
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_deep)
         .child(super::look::wash(fill))
         .child(el().size(16.0, 16.0).center().a11y_hidden().child(avatar))
@@ -207,7 +207,7 @@ pub(super) fn preview_tab(
         el().key("stack")
             .pin(Some(3.0), Some(3.0), Some(3.0), None)
             .h(super::ROW_H)
-            .radius(6.0)
+            .radius(opencode_ui::style::r(6.0))
             .fill(p.bg_deep)
             .box_shadow(Pal::ring_in(built.selection_ring))
             .a11y_hidden()

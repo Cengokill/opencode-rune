@@ -310,7 +310,7 @@ fn saved_url(key: &ServerKey) -> Option<String> {
 /// `SessionNotFoundPanel`: the server's name and the session's id, and Close tab (or Main session for a child route).
 pub fn not_found(p: &Pal, server: &ServerKey, id: &str, dismiss: Dismiss<'_>) -> El {
     let ident = col().items_center().gap(4.0).child(text(runtime::label(server)).font(BODY).color(p.text))
-        .child(text(id.to_owned()).font(ID).color(p.v1_text_base).fill(p.text.alpha(0.08)).radius(4.0).px(4.0).py(2.0));
+        .child(text(id.to_owned()).font(ID).color(p.v1_text_base).fill(p.text.alpha(0.08)).radius(opencode_ui::style::r(4.0)).px(4.0).py(2.0));
     let heading = heading(p, t!("session.error.notFound").to_owned(), t!("session.error.notFound.description").to_owned());
     frame("session-not-found", vec![heading, ident, dismiss_button(p, dismiss)])
 }

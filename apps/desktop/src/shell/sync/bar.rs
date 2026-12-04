@@ -24,17 +24,18 @@ pub(crate) fn bar(s: &App, p: &Pal) -> El {
 
 fn button(p: &Pal, key: &'static str, glyph: &'static rune::Icon, label: &str, busy: bool) -> El {
     let ink = if busy { p.faint } else { p.muted };
-    row()
+    let b = row()
         .key(key)
         .role("button")
         .label(label.to_owned())
         .h(28.0)
-        .px(8.0)
+        .px(if opencode_ui::style::compositor() { 12.0 } else { 8.0 })
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(if opencode_ui::style::compositor() { 14.0 } else { 6.0 })
         .hover(p.hover)
         .press(p.pressed)
         .child(icon(glyph, 16.0).color(ink))
-        .child(text(label.to_owned()).font(LABEL).color(ink))
+        .child(text(label.to_owned()).font(LABEL).color(ink));
+    opencode_ui::style::glass_halo(opencode_ui::style::capsule_glass(b, false), key, 14.0)
 }

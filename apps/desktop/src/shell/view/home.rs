@@ -342,7 +342,7 @@ fn sessions_column(s: &App, p: &Pal, selected: Option<&model::Project>, tier: Ti
 }
 
 fn new_session_row(p: &Pal, key: &'static str, px: f32, icon_color: Color, label_color: Color, label_font: TextStyle) -> El {
-    row().key(key).role("button").label_static(t!("command.session.new")).h(28.0).px(px).gap(6.0).center_y().radius(6.0)
+    row().key(key).role("button").label_static(t!("command.session.new")).h(28.0).px(px).gap(6.0).center_y().radius(opencode_ui::style::r(6.0))
         .hover(p.hover).press(p.pressed).preserve_focus_on_press(true).on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx))
         .child(icon(&ic::EDIT, 16.0).color(icon_color))
         .child(text(t!("command.session.new")).font(label_font).color(label_color))
@@ -396,12 +396,12 @@ fn placeholder_rows(p: &Pal, tier: Tier, show_project: bool) -> El {
     const WIDTHS: [f32; 6] = [56.0, 38.0, 66.0, 46.0, 30.0, 52.0];
     let mut rows = col().key("home-session-skeleton").w_full().pt(tier.pick(4.0, 12.0)).pr(12.0).child(el().h(28.0)).child(el().h(tier.pick(8.0, 16.0)));
     for (i, width) in WIDTHS.iter().enumerate() {
-        let bar = row().key("bar").grow(1.0).shrink().min_w(0.0).child(el().w_frac(width / 100.0).h(8.0).radius(4.0).fill(p.layer2));
+        let bar = row().key("bar").grow(1.0).shrink().min_w(0.0).child(el().w_frac(width / 100.0).h(8.0).radius(opencode_ui::style::r(4.0)).fill(p.layer2));
         rows = rows.child(
             row().key(format!("placeholder-{i}")).w_full().h(if tier == Tier::Narrow && show_project { 48.0 } else { 40.0 })
                 .pl(tier.pick(6.0, 12.0)).pr(tier.pick(12.0, 40.0)).gap(tier.pick(8.0, 6.0)).mb(1.0).center_y()
-                .child(el().size(16.0, 16.0).radius(4.0).fill(p.layer2)).child(bar)
-                .children(show_project.then(|| el().w(64.0).h(8.0).radius(4.0).fill(p.layer1))),
+                .child(el().size(16.0, 16.0).radius(opencode_ui::style::r(4.0)).fill(p.layer2)).child(bar)
+                .children(show_project.then(|| el().w(64.0).h(8.0).radius(opencode_ui::style::r(4.0)).fill(p.layer1))),
         );
     }
     rows
@@ -429,7 +429,7 @@ fn list_row(s: &App, p: &Pal, ses: &SessionInfo, nav_ids: &std::rc::Rc<Vec<Strin
     let parts = Parts::of(s, p, ses, labels_w, show_project, stacked, ROW_GAP);
     let mut r = row()
         .key(format!("r-{}", ses.id)).role("button").label(title_of(ses)).focusable(true).focus_selected(index == 0)
-        .w_full().h(if stacked { 48.0 } else { 40.0 }).pl(tier.pick(6.0, 12.0)).pr(12.0).gap(ROW_GAP).center_y().radius(6.0)
+        .w_full().h(if stacked { 48.0 } else { 40.0 }).pl(tier.pick(6.0, 12.0)).pr(12.0).gap(ROW_GAP).center_y().radius(opencode_ui::style::r(6.0))
         .focus_inset(p).hover_group().hover(p.hover).press(p.pressed)
         .on_hover_change(move |s: &mut App, inside, tx: &mut Tx| {
             if hover_session(s, &hover_id, inside, tx) {
@@ -624,7 +624,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
         .pr(6.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_base)
         .box_shadow(Pal::ring_out(p.ring))
         .child(text(SERVE_CMD).font(CODE).color(p.text).grow(1.0).shrink().truncate_fade())
@@ -636,7 +636,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
                 .help(t!("rune.home.noServer.copyCommand"))
                 .size(24.0, 24.0)
                 .center()
-                .radius(4.0)
+                .radius(opencode_ui::style::r(4.0))
                 .hover(p.hover)
                 .press(p.pressed)
                 .hover_motion(INSTANT, INSTANT)
@@ -657,7 +657,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
         .h(30.0)
         .px(12.0)
         .center()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_base)
         .box_shadow(Pal::ring_out(p.ring))
         .hover(if checking { p.bg_base } else { p.hover })
@@ -688,7 +688,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
         .max_w(460.0)
         .padding(20.0)
         .gap(14.0)
-        .radius(10.0)
+        .radius(opencode_ui::style::r(10.0))
         .fill(p.layer2)
         .box_shadow(Pal::ring_out(p.ring))
         .child(
@@ -733,7 +733,7 @@ fn no_servers_connected_home(p: &Pal) -> El {
         .max_w(460.0)
         .padding(20.0)
         .gap(14.0)
-        .radius(10.0)
+        .radius(opencode_ui::style::r(10.0))
         .fill(p.layer2)
         .box_shadow(Pal::ring_out(p.ring))
         .child(
@@ -788,7 +788,7 @@ mod no_server_story {
             .key("story-no-server")
             .w(760.0)
             .h(440.0)
-            .radius(10.0)
+            .radius(opencode_ui::style::r(10.0))
             .fill(p.bg_base)
             .box_shadow(Pal::ring_out(p.ring))
             .clip_soft(0.0)

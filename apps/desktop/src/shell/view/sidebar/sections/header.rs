@@ -95,7 +95,7 @@ pub(super) fn preview_header(s: &App, p: &Pal, section: &Section, tabs: &[usize]
     let label = text(section.name.clone()).key("name").font(LABEL).color(if lifted { p.text } else { p.faint })
         .grow(1.0).shrink().min_w(0.0).truncate().dir(rune::Direction::Auto);
     let (beside, slot) = collapsed_tail(s, p, tabs, collapsed, false);
-    row().key("head").w_full().h(H).pl(8.0).pr(4.0).gap(8.0).center_y().radius(6.0).motion(super::GLIDE)
+    row().key("head").w_full().h(H).pl(8.0).pr(4.0).gap(8.0).center_y().radius(opencode_ui::style::r(6.0)).motion(super::GLIDE)
         .child(disclosure).child(label).child(row().key("tail").gap(3.0).center_y().children(beside).child(slot))
 }
 
@@ -142,7 +142,7 @@ pub(super) fn header(s: &App, p: &Pal, section: &Section, tabs: &[usize], hidden
     let (beside, slot) = collapsed_tail(s, p, tabs, collapsed, true);
     let id = section.id.clone();
     let remove = row().key("remove").role("button").label_static(t!("rune.sections.remove")).help(t!("rune.sections.remove"))
-        .absolute(0.0, 0.0).size(super::row::SLOT, super::row::SLOT).center().radius(4.0)
+        .absolute(0.0, 0.0).size(super::row::SLOT, super::row::SLOT).center().radius(opencode_ui::style::r(4.0))
         .focus_inset(p).hover(p.hover).press(p.pressed)
         .on_press(move |s: &mut App, tx: &mut Tx| sec::remove_section(s, &id, tx))
         .child(icon(&ic::XMARK_SMALL, 14.0).color(p.icon_muted));

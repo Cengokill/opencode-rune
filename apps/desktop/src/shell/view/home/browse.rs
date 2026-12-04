@@ -263,7 +263,7 @@ fn option(p: &Pal, key: String, label: String, active: bool) -> El {
         .h(32.0)
         .px(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .hover(if active { rune::Color::TRANSPARENT } else { p.hover })
         .child(text(label).font(UI).color(p.text).truncate());
     if active {

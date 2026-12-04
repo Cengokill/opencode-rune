@@ -392,7 +392,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
     let composer_hash = composer_dock_hash(s, p, composer_surfaces_ver, pill_tip_ver, Some((id, session_chrome_id)));
     // Unconditional `.shrink().min_h(0.0)` keeps the flex spine above `scroll-{id}` definite under
     // Flexbox §4.5 so Rune's bounded `CommitKind::Remount` validates 100% of timeline scrollports.
-    let page = col()
+    let mut page = col()
         .key(page_key)
         .transition(rune::Transition::none())
         .grow(1.0)
@@ -408,6 +408,10 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         })
         .child(content)
         .child(composer_dock_with(s, p, composer_hash));
+    // Cengokill's fork (`width.rs`): the conversation-width control rides over a session's page.
+    if !s.narrow() && s.session_untracked(id).is_some() {
+        page = page.child(super::width::control(s, p));
+    }
     if *s.diag.debug {
         col()
             .key("session-debug-wrap")

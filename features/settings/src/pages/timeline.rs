@@ -72,10 +72,17 @@ pub(crate) const PREFERENCES: &[PreferenceRow] = &[
         key!("settings.timeline.row.width.title"),
         RowDescription::Static(key!("settings.timeline.row.width.description")),
         |s| s.timeline_width.name(),
-        |x, id| x.timeline_width = TimelineWidth::parse(Some(id)),
+        // Choosing a preset gives the slider's width up (Cengokill's fork).
+        |x, id| {
+            x.timeline_width = TimelineWidth::parse(Some(id));
+            x.width_extra.custom = None;
+        },
     )
     .section(TIMELINE)
     .keywords("column line length measure narrow focused comfortable wide readability"),
+    timeline_switch("settings-wide-tables", "wide-tables-switch", key!("rune.settings.timeline.row.wideTables.title"), key!("rune.settings.timeline.row.wideTables.description"), |s| s.width_extra.auto_tables, |x, on| x.width_extra.auto_tables = on)
+        .keywords("wide tables fold sidebar auto width")
+        .label_static(),
     PreferenceRow::choice::<BackgroundActivity>(
         PreferencePage::General,
         PreferenceKey::new("settings-background-activity", "settings-background-activity-select"),

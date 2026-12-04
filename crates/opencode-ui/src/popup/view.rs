@@ -195,6 +195,42 @@ fn build<S: PopupHost + 'static>(
     let item_look = menu.item_look();
     for (n, entry) in menu.entries.iter().enumerate() {
         match entry {
+            // A group's colours: round swatches in one horizontal row, drawn once for the run.
+            Entry::Item(i) if i.inline => {
+                if matches!(n.checked_sub(1).and_then(|b| menu.entries.get(b)), Some(Entry::Item(prev)) if prev.inline) {
+                    continue;
+                }
+                let mut swatches = row().key(format!("popup-swatches-{n}")).w_full().h(32.0).px(item_look.pad_l).gap(6.0).center_y();
+                let mut at = n;
+                while let Some(Entry::Item(it)) = menu.entries.get(at) {
+                    if !it.inline {
+                        break;
+                    }
+                    let [fill, edge] = match it.glyph {
+                        Some(Glyph::Swatch(light, dark)) => if p.dark { dark } else { light },
+                        _ => [p.icon_muted; 2],
+                    };
+                    let dot = el().size(14.0, 14.0).radius(7.0).fill(fill).box_shadow(Pal::ring_in(edge)).a11y_hidden();
+                    let (m, lvl) = (at, if nested { level } else { 0 });
+                    let ring = if it.checked { p.text } else if active == Some(at) { p.q.border_strong } else { rune::Color::TRANSPARENT };
+                    let button = row()
+                        .key(row_key(&it.id))
+                        .role("menuitemradio")
+                        .label(it.title.clone())
+                        .help(it.title.clone())
+                        .size(22.0, 22.0)
+                        .radius(11.0)
+                        .center()
+                        .border(1.5, ring)
+                        .hover(p.hover)
+                        .on_hover_change(move |s: &mut S, inside: bool, tx: &mut Tx| hover_row(s, lvl, m, inside, tx))
+                        .on_press_tx(move |s: &mut S, tx: &mut Tx| if nested { choose_at(s, lvl, m, tx) } else { choose(s, m, tx) })
+                        .child(dot);
+                    swatches = swatches.child(takes_focus(button));
+                    at += 1;
+                }
+                list.other(swatches, 32.0);
+            }
             Entry::Item(i) if i.detail => list.other(detail_row(p, item_look, &row_key(&i.id), i), item_look.row_h_for_pointer()),
             Entry::Item(i) => {
                 let o = Opt::new(row_key(&i.id), i.title.clone())

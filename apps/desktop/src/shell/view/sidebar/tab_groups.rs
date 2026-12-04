@@ -315,7 +315,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         .h_full()
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .on_press(move |s: &mut App, tx: &mut Tx| tg::header_press(s, &press_key, tx))
         .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| header_drag(s, &drag_key, d, tx))
@@ -337,7 +337,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         .pr(4.0)
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .hover_group()
         .on_layout_tx(move |s: &mut App, r: [f32; 4], tx: &mut Tx| record_rect(s, &layout_key, r, tx))
         .on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| open_group_menu(s, &ctx_key, press.into(), tx))
@@ -384,13 +384,12 @@ fn scroll_fades(key: u64) -> [rune::Live<f32>; 2] {
 fn open_group_menu(s: &mut App, key: &str, at: rune::PopupAnchor, tx: &mut Tx) {
     let items = tg::metas(s);
     let Some(g) = tg::groups(s, &items).into_iter().flatten().find(|g| g.key == key) else { return };
-    let colors = tg::model::AUTO_COLORS.into_iter().fold(Menu::new(t!("tabs.groups.color")), |m, c| {
-        m.item(Item::new(format!("color:{}", c.name()), color_label(c)).checked(c == g.color))
-    });
-    let mut menu = Menu::new(g.name.clone())
-        .min_width(192.0)
-        .item(Item::new("rename", t!("common.rename")))
-        .submenu("color", t!("tabs.groups.color"), colors);
+    let mut menu = Menu::new(g.name.clone()).min_width(192.0).item(Item::new("rename", t!("common.rename"))).separator();
+    // The colours as one horizontal row of round swatches, as the Electron app's group menu has them.
+    for c in tg::model::AUTO_COLORS {
+        let (light, dark) = (tint(c, false).rail, tint(c, true).rail);
+        menu = menu.item(Item::new(format!("color:{}", c.name()), color_label(c)).swatch([light, light], [dark, dark]).radio(c == g.color).inline());
+    }
     if g.manual_id().is_some() || !g.all.is_empty() {
         menu = menu.separator();
     }

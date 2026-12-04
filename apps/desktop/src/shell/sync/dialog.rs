@@ -25,7 +25,7 @@ pub(super) fn view(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
 }
 
 fn shell(p: &Pal, key: &'static str, label: &str) -> El {
-    col().key(key).role("dialog").label(label.to_owned()).radius(8.0).fill(p.layer1).elevate(p.overlay).clip_soft(0.0)
+    col().key(key).role("dialog").label(label.to_owned()).radius(opencode_ui::style::r(8.0)).fill(p.layer1).elevate(p.overlay).clip_soft(0.0)
 }
 
 fn progress_card(s: &App, p: &Pal, cx: &Cx<App>, done: usize, total: usize) -> Vec<El> {
@@ -78,9 +78,9 @@ fn item_row(p: &Pal, item: &Item) -> El {
         Kind::Same => t!("rune.sync.messages", count = item.on_server),
         Kind::Continued => t!("rune.sync.messages.grew", from = item.on_server, to = item.in_file),
     };
-    let mark = el().key("mark").size(16.0, 16.0).radius(4.0).border(1.0, p.border).fill(if item.checked { p.interactive } else { p.layer1 });
+    let mark = el().key("mark").size(16.0, 16.0).radius(opencode_ui::style::r(4.0)).border(1.0, p.border).fill(if item.checked { p.interactive } else { p.layer1 });
     let mark = if item.checked { mark.child(icon(&ic::CHECK, 12.0).color(p.layer1)) } else { mark };
-    let r = row().key(format!("sync-{}", item.id)).role("checkbox").label(item.title.clone()).w_full().px(4.0).py(4.0).gap(8.0).center_y().radius(6.0);
+    let r = row().key(format!("sync-{}", item.id)).role("checkbox").label(item.title.clone()).w_full().px(4.0).py(4.0).gap(8.0).center_y().radius(opencode_ui::style::r(6.0));
     let r = if same { r } else { r.hover(p.hover).on_press_tx(move |s: &mut App, _: &mut Tx| super::toggle(s, &id)) };
     r.child(if same { el().size(16.0, 16.0) } else { mark })
         .child(text(item.title.clone()).font(ROW).color(if same { p.muted } else { p.text }).truncate().grow(1.0).shrink().min_w(0.0))

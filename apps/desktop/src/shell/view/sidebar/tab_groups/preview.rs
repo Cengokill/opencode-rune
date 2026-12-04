@@ -124,7 +124,7 @@ fn preview_tab(s: &App, p: &Pal, t: &crate::tabs::Tab, nav_order: &[String], sho
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(fill)
         .transition(rune::Transition::none())
         .motion(Spring::NONE)
@@ -167,12 +167,12 @@ fn preview_group(s: &App, p: &Pal, g: &Group, nav_order: &[String], show_hints: 
         .pr(4.0)
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_deep)
         .elevate(p.floating)
         .child(toggle);
     let grouped = g.kind != Kind::Ungrouped;
-    let c = col().w_full().gap(2.0).radius(6.0).fill(p.bg_deep).transition(rune::Transition::none()).motion(Spring::NONE);
+    let c = col().w_full().gap(2.0).radius(opencode_ui::style::r(6.0)).fill(p.bg_deep).transition(rune::Transition::none()).motion(Spring::NONE);
     let c = c.children(grouped.then_some(head));
     if g.visible.is_empty() {
         return c;

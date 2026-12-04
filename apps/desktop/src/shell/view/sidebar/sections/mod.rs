@@ -103,7 +103,7 @@ pub(super) fn list(s: &App, p: &Pal, lead: Option<El>) -> El {
                     .key(format!("sec-block-{}", section.id))
                     .w_full()
                     .mt(above)
-                    .radius(6.0)
+                    .radius(opencode_ui::style::r(6.0))
                     .motion(GLIDE)
                     .transition(block_transition(*s.appearance_state.reduced_motion))
                     .child(header::header(s, p, section, tabs, hidden_sec));
