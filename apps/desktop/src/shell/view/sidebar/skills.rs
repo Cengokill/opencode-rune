@@ -2,10 +2,13 @@
 
 use super::*;
 
-/// The folder OpenCode reads its skills from: `skills` in the user's config folder.
+/// The folder OpenCode reads its skills from: `skills` in the config folder (`XDG_CONFIG_HOME`, else `~/.config`).
 fn skills_dir() -> Option<std::path::PathBuf> {
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
-    Some(std::path::Path::new(&home).join(".config").join("opencode").join("skills"))
+    let config = match std::env::var_os("XDG_CONFIG_HOME").filter(|d| !d.is_empty()) {
+        Some(dir) => std::path::PathBuf::from(dir),
+        None => std::path::Path::new(&std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?).join(".config"),
+    };
+    Some(config.join("opencode").join("skills"))
 }
 
 /// Opens the folder itself (Reveal would open its parent with the folder selected). The path is
