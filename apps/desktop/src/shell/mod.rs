@@ -10,5 +10,6 @@ pub mod narrow;
 pub mod nav;
 pub mod overlays;
 pub mod panels;
+pub mod sync;
 pub mod tabs;
 pub mod view;

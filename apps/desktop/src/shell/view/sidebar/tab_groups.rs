@@ -139,6 +139,11 @@ pub(super) fn controls(s: &App, p: &Pal) -> El {
 }
 
 fn open_grouping_menu(s: &mut App, tx: &mut Tx) {
+    open_grouping_menu_at(s, MENU_TRIGGER.to_owned(), tx);
+}
+
+/// The grouping menu, drawn from the control `anchor` (the filter's sliders, or a group header's).
+fn open_grouping_menu_at(s: &mut App, anchor: String, tx: &mut Tx) {
     let mode = tg::state(s).doc.mode;
     let label = |m: Mode| match m {
         Mode::None => t!("tabs.groups.mode.none"),
@@ -153,7 +158,7 @@ fn open_grouping_menu(s: &mut App, tx: &mut Tx) {
         menu = menu.separator().item(Item::new("new", t!("tabs.groups.new")).icon(&ic::PLUS));
     }
     tx.instant();
-    popup::open_drawn(s, menu, MENU_TRIGGER.to_owned(), tx, |s: &mut App, picked, tx| {
+    popup::open_drawn(s, menu, anchor, tx, |s: &mut App, picked, tx| {
         tx.instant();
         match picked {
             Some("new") => tg::create(s, None),
@@ -355,6 +360,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         })
         .on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| open_group_menu(s, &ctx_key, press.into(), tx))
         .child(toggle)
+        .children(view_and_new(s, p, g))
         .child(if open { dots } else { session_view::style::hover_reveal(dots) });
     if joining {
         head = head.fill(ink.bg).box_shadow(Pal::ring_in(ink.rail));
@@ -364,6 +370,32 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         head = head.offset(0.0, shift);
     }
     head
+}
+
+/// Cengokill's fork (`tab-groups-ui.tsx`, `TabGroupHeader`): on hover a group header also offers the
+/// grouping menu (sliders, kept shown while it is open) and, for a project's group, a new session in
+/// that project on its server.
+fn view_and_new(s: &App, p: &Pal, g: &Group) -> Vec<El> {
+    let view_key = format!("tg-view-{}", g.key);
+    let view_open = s.popup.open_at(&view_key);
+    let anchor = view_key.clone();
+    let view = super::super::home::projects::icon_button(p, &view_key, t!("tabs.groups.menu"), &ic::OUTLINE_SLIDERS, view_open)
+        .menu_button(view_key.clone(), move |s: &mut App, tx: &mut Tx| open_grouping_menu_at(s, anchor.clone(), tx));
+    let mut out = vec![if view_open { view } else { session_view::style::hover_reveal(view.help(t!("tabs.groups.menu"))) }];
+    let project = (g.kind == Kind::Project).then(|| g.all.first().and_then(|&i| s.tabs.get(i))).flatten();
+    if let Some(t) = project.filter(|t| !t.directory.is_empty()) {
+        let (dir, server) = (t.directory.clone(), t.server.clone());
+        let new = super::super::home::projects::icon_button(p, &format!("tg-new-{}", g.key), t!("command.session.new"), &ic::PLUS, false)
+            .help(t!("command.session.new"))
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                if server != *crate::servers::runtime::active(s) {
+                    crate::servers::runtime::switch(s, &server);
+                }
+                s.new_session_in(&dir, tx)
+            });
+        out.push(session_view::style::hover_reveal(new));
+    }
+    out
 }
 
 fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, nav_order: &[String], show_hints: bool) -> El {
@@ -392,6 +424,9 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         Some(TabItemStatus::Failed) if !active => Some(el().key("failed").size(7.0, 7.0).radius(3.5).fill(p.danger).a11y_hidden()),
         _ => None,
     };
+    // Cengokill's fork (`tab-nav.tsx`, `tab-more`): ⋯ before the close button, the tab's menu.
+    let more = (crate::session_menu_view::field(s, p, &target, UI_MED).is_none() && !session_view::style::touch_controls())
+        .then(|| crate::view::tab_strip::more_button(p, &target, &uid, marked));
     let close_uid = uid.clone();
     let close_btn = row()
         .key(format!("tg-close-{uid}"))
@@ -480,6 +515,7 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         })
         .child(el().size(16.0, 16.0).center().child(avatar))
         .child(title_el)
+        .children(more)
         .child(tail);
 
     if let Some((color, _)) = combine {

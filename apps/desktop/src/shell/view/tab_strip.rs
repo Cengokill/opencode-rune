@@ -6,6 +6,7 @@
 use rune_kit::shell::{TabBreak, TabItem, TabItemStatus, TabOrientation, TabSlot, TabStrip, TearOutSpec};
 
 use super::*;
+use crate::popup::MenuButton as _;
 use crate::session_menu::{Spot, Target};
 
 /// The matched-flight prefix every tab shares across layouts.
@@ -103,7 +104,7 @@ fn strip(s: &App, p: &Pal, key: &str, orientation: TabOrientation, viewport: Opt
     let mut strip = TabStrip::new(key, orientation)
         .words(tab_words())
         .lazy_tabs(slots, move |index| {
-            item(s, p, built_tabs[index], built_uids[index].clone(), index, nav_ids.clone(), hide_avatars || bare.get(index).copied().unwrap_or(false), shortcuts[index], show_hints)
+            item(s, p, built_tabs[index], built_uids[index].clone(), index, nav_ids.clone(), hide_avatars || bare.get(index).copied().unwrap_or(false), shortcuts[index], show_hints, vertical)
         })
         .active(current.as_deref())
         .viewport_width(viewport)
@@ -169,6 +170,7 @@ fn item<'a>(
     hide_avatar: bool,
     shortcut: Option<usize>,
     show_hints: bool,
+    vertical: bool,
 ) -> TabItem<'a, App> {
     let draft = t.is_draft();
     let face = face(s, t);
@@ -190,7 +192,11 @@ fn item<'a>(
         (false, true) => item.avatar(el().size(16.0, 16.0)),
         (false, false) => item.avatar(crate::icons::tab_badge(s, p, face.project, &project_or_dir(face.project, face.dir), shortcut, show_hints)),
     };
-    if let Some(field) = crate::session_menu_view::field(s, p, &target, UI_MED) {
+    let editing = crate::session_menu_view::field(s, p, &target, UI_MED);
+    // Cengokill's fork (`tab-nav.tsx`, `tab-more`): a side tab shows ⋯ before its close button while
+    // hovered, or while its menu is open; it opens the same menu as a right-click.
+    let more = (vertical && editing.is_none() && !session_view::style::touch_controls()).then(|| el().pin(None, Some(0.0), Some(4.0), Some(0.0)).w(20.0).center().child(more_button(p, &target, &id, marked)));
+    if let Some(field) = editing {
         item = item.editor(field);
     }
     let switching = s.switching_layout();
@@ -200,6 +206,12 @@ fn item<'a>(
     let bell = muted.then(|| super::sidebar::pins::muted_mark(p));
     item.decorate(move |slot, _| {
         let slot = if let Some(bell_el) = bell { super::sidebar::pins::marked_slot(slot, bell_el, mark) } else { slot };
+        let slot = match more {
+            // At the row's end, in room the title and close button give up, as a muted tab's bell is
+            // (`pins::marked_slot`); the fork's fade widens the same way (`--tab-title-fade-offset`).
+            Some(more) => slot.pr(22.0).child(more),
+            None => slot,
+        };
         // The arrows open the tab they reach as they pass it; its menu on a right-click.
         let slot = slot.on_key(move |s: &mut App, ev, _: &mut Tx| s.prefetch_navigation(&nav_ids, index, ev));
         // A layout switch flies the tab between the titlebar and the sidebar on GLIDE.
@@ -213,6 +225,27 @@ fn item<'a>(
         };
         crate::session_menu::on(slot, target)
     })
+}
+
+/// The side tab's ⋯ (Cengokill's fork, `tab-nav.css`'s `[data-slot="tab-more"]`): 20 × 20, just before
+/// the close button, hidden until the row is hovered and kept shown with its pressed wash while its
+/// menu is open.
+pub(crate) fn more_button(p: &Pal, target: &Target, uid: &str, open: bool) -> El {
+    let key = format!("tab-more-{uid}");
+    let menu_target = target.clone();
+    let anchor = key.clone();
+    let b = el()
+        .key(key.clone())
+        .role("button")
+        .label_static(opencode_i18n::t!("common.moreOptions"))
+        .expanded(open)
+        .size(20.0, 20.0)
+        .radius(4.0)
+        .center()
+        .focus_inset(p)
+        .menu_button(key, move |s: &mut App, tx: &mut Tx| crate::session_menu::open(s, menu_target.clone(), anchor.as_str(), tx))
+        .child(icon(&ic::OUTLINE_DOTS, 14.0).color(if open { p.icon } else { p.icon_muted }));
+    if open { b.fill(p.pressed) } else { session_view::style::hover_reveal(b.hover(p.hover).press(p.pressed)) }
 }
 
 /// A draft tab's 16×16 leading face (`DraftTabItem` in `tab-nav.tsx`, #63089): the pencil icon

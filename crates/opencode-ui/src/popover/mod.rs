@@ -89,7 +89,7 @@ pub fn lit(p: &Pal, on: bool) -> Color {
 /// The surface: fill, Desktop's floating elevation (`menu-v2`'s `box-shadow`) and corners. It takes presses on its own
 /// empty space, so they don't reach the dismiss layer under it.
 pub fn surface<S: 'static>(p: &Pal, look: Look, key: impl Into<String>, label: impl Into<String>) -> El {
-    col()
+    let e = col()
         .key(key)
         .role("menu")
         .label(label)
@@ -101,7 +101,8 @@ pub fn surface<S: 'static>(p: &Pal, look: Look, key: impl Into<String>, label: i
         // with it, in commits that play its entrance or exit.
         .motion(rune::Spring::NONE)
         .instant_changes()
-        .on_press(|_: &mut S| {})
+        .on_press(|_: &mut S| {});
+    crate::style::glass_surface(e, p.layer1, crate::style::GLASS_FILL)
 }
 
 /// Puts `surface` on `side` of the element keyed `anchor`, `gap` away. It flips when it doesn't

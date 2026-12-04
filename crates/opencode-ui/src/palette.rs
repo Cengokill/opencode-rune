@@ -648,9 +648,9 @@ pub fn pal(dark: bool) -> &'static Pal {
 /// The one rune-kit Kit, for markdown, code, diffs and the odometer: OpenCode's kit, its
 /// colours taken from `p` in a chosen theme so it follows the theme (the default keeps it as is). Built once per theme, appearance and blend.
 pub fn kit(p: &Pal) -> &'static Kit {
-    type KitKey = (usize, u64, bool, bool);
+    type KitKey = (usize, u64, bool, bool, bool);
     static KITS: Mutex<Vec<(KitKey, &'static Kit)>> = Mutex::new(Vec::new());
-    let key = (p.theme, p.generation, p.dark, rune::theme::blends_srgb());
+    let key = (p.theme, p.generation, p.dark, rune::theme::blends_srgb(), crate::style::glass());
     let mut kits = KITS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, k)) = kits.iter().find(|(k, _)| *k == key) {
         return k;
@@ -672,6 +672,10 @@ fn kit_from(p: &Pal) -> Kit {
     // The kit's controls ring in the app's `border-focus` (`assets/theme.json`), the same as
     // `crate::focus`, in the default theme too.
     k.c.border_focus = p.v2.border_focus;
+    // Cengokill's fork (`glass.css`): the kit's own popups (selects, hover cards) frost too.
+    if crate::style::glass() {
+        k.metrics.popup_backdrop = Some(rune_kit::PopupBackdrop::frosted(22.0, crate::style::GLASS_FILL));
+    }
     if p.theme == 0 {
         return k;
     }

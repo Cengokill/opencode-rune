@@ -214,6 +214,7 @@ fn result_row(s: &App, p: &Pal, ses: &SessionInfo, selected: bool, show_project:
         })
         .child(parts.avatar)
         .child(parts.labels)
+        .child(parts.time)
         .children(parts.ring);
     if selected {
         r = r.fill(p.hover);

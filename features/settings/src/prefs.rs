@@ -308,3 +308,15 @@ choice! {
     /// Where a narrow window keeps its titlebar and view switcher (`general.mobileTitlebarPosition`).
     TitlebarPosition { Top => "top", "settings.general.row.mobileTitlebarBottom.title", Bottom => "bottom", "settings.general.row.mobileTitlebarBottom.title" } default Top
 }
+
+pub fn set_show_agent(host: &mut dyn crate::SettingsHost, on: bool) {
+    crate::change_settings(host, |s| s.show_agent = on);
+}
+
+pub fn set_fold_user(host: &mut dyn crate::SettingsHost, on: bool) {
+    crate::change_settings(host, |s| s.fold_user = on);
+}
+
+pub fn set_liquid_glass(host: &mut dyn crate::SettingsHost, on: bool) {
+    crate::change_settings(host, |s| s.liquid_glass = on);
+}

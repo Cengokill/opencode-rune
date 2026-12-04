@@ -231,7 +231,7 @@ fn card<S: ToastHost>(s: &S, p: &Pal, entry: &Entry<S::CustomAction>, content_sh
 fn frame<S: ToastHost>(p: &Pal, entry: &Entry<S::CustomAction>, body: El) -> El {
     // A group named by its title: what it says reaches a reader once, through the announcement
     // `show` makes, not as a live region that also reads its buttons as part of the message.
-    col()
+    let card = col()
         .role("group")
         .label(entry.title.clone())
         .radius(8.0)
@@ -240,7 +240,9 @@ fn frame<S: ToastHost>(p: &Pal, entry: &Entry<S::CustomAction>, body: El) -> El 
         .transition(Transition::none())
         .motion(Spring::NONE)
         .on_press(|_: &mut S| {})
-        .child(body)
+        .child(body);
+    // Cengokill's fork (`glass.css`'s `.toast-v2`).
+    crate::style::glass_surface(card, p.layer1, crate::style::GLASS_FILL)
 }
 
 fn action_button<S: ToastHost>(s: &S, p: &Pal, id: u64, action: &ToastAction<S::CustomAction>) -> El {

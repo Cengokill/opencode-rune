@@ -92,6 +92,10 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
     set_chrome(cx.chrome_insets(), *s.zoom, cx.env().scale, layout, narrow, s.settings.mobile_titlebar == crate::settings::TitlebarPosition::Bottom, safe[0] > 0.0);
     session_view::style::set_narrow(narrow);
     session_view::style::set_pointer(cx.hover_none(), cx.touch_controls());
+    // Cengokill's fork: liquid glass, unless the system asks for solid surfaces or the contrast
+    // theme is on (`glass.css`'s `prefers-reduced-transparency` and `forced-colors`).
+    let contrast = opencode_ui::themes::all().get(opencode_ui::themes::active()).is_some_and(|t| t.id == opencode_ui::themes::CONTRAST);
+    session_view::style::set_glass(s.settings.liquid_glass && !cx.system_reduced_transparency() && !contrast);
     // Timeline width sets the session column for everything this frame builds.
     session_view::style::set_content_w(session_view::TimelineHost::content_width(s));
     // The caption buttons line up with the titlebar row at every zoom; on macOS the traffic

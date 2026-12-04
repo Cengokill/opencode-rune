@@ -13,7 +13,7 @@ use opencode_ui::palette::Pal;
 use super::{BODY, header, page, select, select_some, text_field};
 use crate::host::SettingsHost;
 use crate::types::{CODE_FONTS, ReduceMotion, Scheme, TERMINAL_FONTS, TextRenderer, UI_FONTS, ZOOM_LEVELS};
-use crate::{Settings, list, setting, setting_with};
+use crate::{Settings, list, set_liquid_glass, setting, setting_with, switch};
 
 /// Desktop's defaults, shown as each field's placeholder (`sansDefault`, `monoDefault`,
 /// `terminalDefault`, `packages/app/src/settings/model.tsx:41-45`, `opencode#64797`).
@@ -203,6 +203,20 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                     pick_theme,
                 ),
                 true,
+            ),
+        ),
+        // Cengokill's fork (`appearance.tsx`, `settings-liquid-glass`): translucent, blurred floating surfaces.
+        (
+            "settings-liquid-glass",
+            setting(
+                p,
+                "settings-liquid-glass",
+                t!("settings.appearance.row.liquidGlass.title"),
+                t!("settings.appearance.row.liquidGlass.description"),
+                switch(p, "liquid-glass-switch", st.liquid_glass).label_static(t!("settings.appearance.row.liquidGlass.title")).on_press(|s: &mut H| {
+                    let next = !s.settings().liquid_glass;
+                    set_liquid_glass(s, next);
+                }),
             ),
         ),
         (

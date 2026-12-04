@@ -197,6 +197,30 @@ pub fn set_permanent_cpu_canvas(on: bool) { PERMANENT_CPU_CANVAS.set(on); }
 
 pub fn permanent_cpu_canvas() -> bool { PERMANENT_CPU_CANVAS.get() }
 
+thread_local! {
+    /// Cengokill's fork: liquid glass this frame (Settings › Appearance, unless the system asks for
+    /// reduced transparency or a contrast theme is on; the host decides).
+    static GLASS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Tells this frame's views whether floating surfaces are glass; the host calls it before building them.
+pub fn set_glass(on: bool) { GLASS.set(on); }
+
+/// Floating surfaces are glass this frame (never on the CPU canvas, which draws no blur).
+pub fn glass() -> bool { GLASS.get() && !permanent_cpu_canvas() }
+
+/// `glass.css`'s share of a floating surface's fill kept over the blur (`--glass-fill-strength`).
+pub const GLASS_FILL: f32 = 0.68;
+
+/// `e` as a glass surface (`glass.css`): `fill` at `strength` of its opacity over a 22 pt blur of
+/// what the window draws behind it (`--glass-blur`). Unchanged while glass is off.
+pub fn glass_surface(e: El, fill: Color, strength: f32) -> El {
+    if !glass() {
+        return e;
+    }
+    e.fill(fill.alpha(fill.a * strength)).backdrop_blur(22.0)
+}
+
 /// The window keeps its content clear of these and lets its surfaces (the shell's panel, a
 /// sheet, the touch bar) run under them to the screen's edge. Zero off a phone.
 pub fn safe_area() -> [f32; 4] { SAFE_AREA.get() }
