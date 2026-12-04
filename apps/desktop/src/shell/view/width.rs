@@ -166,12 +166,15 @@ pub fn control(s: &App, p: &Pal) -> El {
             }
         })
         .build(kit(p));
+    // Left of the header's actions (the context ring, its count, the panel toggle), whatever they are now:
+    // the header ends 10 from the page's edge, and the pill stands 10 short of the actions.
+    let right = 10.0 + rune::memo::layout_with("header-actions", |r| r[2]).unwrap_or(112.0) + 10.0;
     let pill = row()
         .key("conversation-width")
         .role("group")
         .label(opencode_i18n::t!("rune.session.width"))
         .help(opencode_i18n::t!("rune.session.width"))
-        .pin(None, Some(9.0), Some(132.0), None)
+        .pin(None, Some(9.0), Some(right), None)
         .h(30.0)
         .px(10.0)
         .gap(8.0)
