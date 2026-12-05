@@ -78,7 +78,7 @@ function view.section(
 end
 
 -- What's New (Compositor Windows' window): the title, the app and its version, the notes in a
--- liquid glass card that scrolls, Don't show these in the future, and Continue. Several releases each start with their name.
+-- liquid glass card that scrolls, Don't show these in the future, and Close. Several releases each start with their name.
 function view.notes(i18n: I18n, v: View, input: { shown: whatsnew.Shown, version: string, close: () -> (), disable: () -> () }): UiNode
     local shown = input.shown
     local body: { UiNode } = {}
@@ -110,7 +110,7 @@ function view.notes(i18n: I18n, v: View, input: { shown: whatsnew.Shown, version
             -- Turns release notes off, as Desktop's What's New offers (`whats-new.tsx`); Last update still opens it.
             ui.button({ key = "release-hide", text = i18n:T("releaseNotes.action.hideFuture"), variant = "ghost", size = "small", onPress = v:Handler(input.disable) }),
             ui.spacer(),
-            ui.button({ key = "release-continue", text = i18n:T("whatsNew.continue"), variant = "primary", size = "large", autofocus = true, onPress = v:Handler(input.close) }),
+            ui.button({ key = "release-close", text = i18n:T("whatsNew.close"), variant = "primary", size = "large", autofocus = true, onPress = v:Handler(input.close) }),
         }),
     })
 end

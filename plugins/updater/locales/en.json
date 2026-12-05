@@ -52,7 +52,7 @@
   "whatsNew.description": "See the notes of the latest update",
   "whatsNew.open": "Show What's New",
   "whatsNew.command": "What's New in the Latest Update",
-  "whatsNew.continue": "Continue",
+  "whatsNew.close": "Close",
   "whatsNew.loading": "Loading the release notes…",
   "whatsNew.failed": "The release notes couldn't be loaded. Check your connection and try again."
 }
