@@ -138,6 +138,11 @@ fn frame<S: 'static>(a: &mut NodeArgs) -> Result<El, String> {
         let c = a.color("border").unwrap_or_else(|| p(a).border);
         out = out.border_sides([w(0), w(1), w(2), w(3)], c);
     }
+    if a.flag("glass") {
+        // The popovers' and toasts' glass (`opencode_ui::popover`, `toast::view`), for a surface inside a plugin's dialog.
+        let fill = p(a).layer1;
+        out = if opencode_ui::style::glass() { opencode_ui::style::glass_surface(out, fill, opencode_ui::style::GLASS_FILL) } else { out.fill(fill) };
+    }
     out = out.children(std::mem::take(&mut a.children));
     if a.flag("disabled") {
         out = out.disabled(true);
