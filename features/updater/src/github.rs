@@ -1,7 +1,7 @@
 //! The fork's updates: the latest published release of `Cengokill/opencode-rune` on GitHub.
 //!
 //! A build made for a release (`OPENCODE_RUNE_BUILD_CHANNEL` set to anything but `local`)
-//! reads `releases/latest` from GitHub's API. When its tag (`v2026.12.5`) names another version
+//! reads `releases/latest` from GitHub's API. When its tag (`v2026.12.5`) names a newer version
 //! than this build's (`OPENCODE_RUNE_VERSION`, with or without the `v`), it offers the release's
 //! page as a download (`Target::External`, `download-required`). It never downloads or installs
 //! anything itself: the fork's builds are not signed, so there is nothing to verify an update
@@ -11,8 +11,6 @@
 //! revalidates the last answer with `If-None-Match`, so an unchanged release costs a `304`. A
 //! check every ten minutes stays far below the 60 requests an hour GitHub allows without a token.
 
-use std::path::Path;
-use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -22,8 +20,8 @@ use super::platform::Platform;
 
 /// The fork's latest published release (not a draft, not a pre-release).
 const LATEST: &str = "https://api.github.com/repos/Cengokill/opencode-rune/releases/latest";
-/// Every release page of the fork starts with this; anything else is refused.
-const RELEASES: &str = "https://github.com/Cengokill/opencode-rune/releases/";
+/// A release page of the fork is this followed by its tag; anything else is refused.
+const RELEASE_PAGE: &str = "https://github.com/Cengokill/opencode-rune/releases/tag/";
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// A release's JSON with its notes and assets; far larger than any real one.
 const MAX_BYTES: u64 = 1024 * 1024;
@@ -79,16 +77,46 @@ fn parse(text: &str) -> Result<(String, String), String> {
     let json: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("malformed release: {e}"))?;
     let tag = json.get("tag_name").and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).ok_or("release without a tag")?;
     let url = json.get("html_url").and_then(|v| v.as_str()).map(str::trim).ok_or("release without a page")?;
-    if !url.starts_with(RELEASES) || !browser_policy::is_safe_os_external_url(url) {
+    if !is_release_page(url) {
         return Err(format!("refusing release page {url}"));
     }
     Ok((tag.to_owned(), url.to_owned()))
 }
 
-/// `v2026.12.5` and `2026.12.5` name the same version.
-fn same_version(a: &str, b: &str) -> bool {
-    let bare = |v: &str| v.trim().trim_start_matches(['v', 'V']).to_owned();
-    bare(a) == bare(b)
+/// `https://github.com/Cengokill/opencode-rune/releases/tag/<tag>`, the tag one plain path
+/// segment (letters, digits, `.`, `-`, `_`, not starting with `.`), so no `..`, query or
+/// fragment can lead the browser elsewhere.
+fn is_release_page(url: &str) -> bool {
+    url.strip_prefix(RELEASE_PAGE).is_some_and(|tag| !tag.is_empty() && !tag.starts_with('.') && tag.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')))
+        && browser_policy::is_safe_os_external_url(url)
+}
+
+/// A version's numbers (`v2026.12.5` and `2026.12.5` alike, build metadata after `+` ignored)
+/// and whether it is a pre-release (`0.0.0-test`); `None` when it isn't dotted numbers.
+fn version_parts(v: &str) -> Option<(Vec<u64>, bool)> {
+    let v = v.trim();
+    let v = v.strip_prefix(['v', 'V']).unwrap_or(v);
+    let v = v.split_once('+').map_or(v, |(v, _)| v);
+    let (core, pre) = v.split_once('-').map_or((v, false), |(core, _)| (core, true));
+    let numbers = core.split('.').map(|n| n.parse::<u64>().ok()).collect::<Option<Vec<_>>>()?;
+    Some((numbers, pre))
+}
+
+/// Whether the release `tag` is newer than the running `current` version: a higher number, or
+/// the same numbers released where the running build is a pre-release of them. A running
+/// version that isn't dotted numbers takes any other tag as newer.
+fn is_newer(tag: &str, current: &str) -> Result<bool, String> {
+    let (tag_numbers, tag_pre) = version_parts(tag).ok_or_else(|| format!("unreadable release tag {tag}"))?;
+    let Some((current_numbers, current_pre)) = version_parts(current) else {
+        return Ok(tag.trim().trim_start_matches(['v', 'V']) != current.trim().trim_start_matches(['v', 'V']));
+    };
+    let width = tag_numbers.len().max(current_numbers.len());
+    let padded = |n: &[u64]| n.iter().copied().chain(std::iter::repeat(0)).take(width).collect::<Vec<_>>();
+    Ok(match padded(&tag_numbers).cmp(&padded(&current_numbers)) {
+        std::cmp::Ordering::Greater => true,
+        std::cmp::Ordering::Less => false,
+        std::cmp::Ordering::Equal => current_pre && !tag_pre,
+    })
 }
 
 impl Platform for GitHub {
@@ -102,7 +130,7 @@ impl Platform for GitHub {
             opencode_i18n::t!("rune.updater.checkFailed").into()
         };
         let (tag, url) = self.fetch().and_then(|text| parse(&text)).map_err(|e| fail(&e))?;
-        if same_version(&tag, &self.version) {
+        if !is_newer(&tag, &self.version).map_err(|e| fail(&e))? {
             return Ok(None);
         }
         Ok(Some(Target::External { version: tag, url }))
@@ -122,32 +150,54 @@ impl Platform for GitHub {
 
     fn external_install(&self, url: &str) -> Result<(), String> {
         let url = url.trim();
-        if !url.starts_with(RELEASES) || !browser_policy::is_safe_os_external_url(url) {
+        if !is_release_page(url) {
             return Err("Refusing unsafe update URL".into());
         }
         if harness_log::record("openExternal", &[("url", url)]) {
             return Ok(());
         }
-        let status = opener(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
-        match status {
-            Ok(s) if s.success() => Ok(()),
-            Ok(s) => Err(format!("Could not open the release page ({s})")),
-            Err(e) => Err(format!("Could not open the release page: {e}")),
-        }
+        open(url)
     }
 }
 
-/// The system's own way to open a web page, with `url` as a single argument (no shell).
-fn opener(url: &str) -> Command {
-    let mut command = if cfg!(windows) {
-        let mut c = Command::new("rundll32.exe");
-        c.arg("url.dll,FileProtocolHandler");
-        c
-    } else if cfg!(target_os = "macos") {
-        Command::new("/usr/bin/open")
+/// Opens `url` with the shell's handler for web pages, which reports whether one opened it
+/// (`ShellExecuteExW`, as `open-in`'s `open_app_uri` does).
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn open(url: &str) -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::{SEE_MASK_FLAG_NO_UI, SHELLEXECUTEINFOW, ShellExecuteExW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let verb: Vec<u16> = OsStr::new("open").encode_wide().chain([0]).collect();
+    let target: Vec<u16> = OsStr::new(url).encode_wide().chain([0]).collect();
+    // SAFETY: zero-initialized `SHELLEXECUTEINFOW` with exact `cbSize`, valid NUL-terminated
+    // UTF-16 `verb` and `target` buffers live across the synchronous `ShellExecuteExW` call.
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.fMask = SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = verb.as_ptr();
+    info.lpFile = target.as_ptr();
+    info.nShow = SW_SHOWNORMAL;
+    // SAFETY: `info` is fully initialised above and its pointers outlive this synchronous call.
+    if unsafe { ShellExecuteExW(&mut info) } != 0 {
+        Ok(())
     } else {
-        Command::new(["/usr/bin/xdg-open", "/bin/xdg-open"].into_iter().find(|p| Path::new(p).is_file()).unwrap_or("xdg-open"))
-    };
-    command.arg(url);
-    command
+        Err(format!("Could not open the release page: {}", std::io::Error::last_os_error()))
+    }
+}
+
+/// Opens `url` with the system's opener, given as a single argument (no shell), by its full path.
+#[cfg(not(windows))]
+fn open(url: &str) -> Result<(), String> {
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+
+    let opener = if cfg!(target_os = "macos") { "/usr/bin/open" } else { ["/usr/bin/xdg-open", "/bin/xdg-open"].into_iter().find(|p| Path::new(p).is_file()).unwrap_or("xdg-open") };
+    match Command::new(opener).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status() {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!("Could not open the release page ({s})")),
+        Err(e) => Err(format!("Could not open the release page: {e}")),
+    }
 }

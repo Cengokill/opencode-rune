@@ -44,6 +44,21 @@ pub struct Linux {
     target: String,
 }
 
+/// Whether a build following the fork's GitHub releases (`github`) may offer them: only an
+/// AppImage, `.deb` or `.rpm` install, as [`platform`] decides. Snap, Flatpak, distro packages
+/// and bare binaries are updated outside the app. Clears an earlier update's stages.
+pub(crate) fn github_allowed(exe: &Path, updates: &Path) -> bool {
+    if feed::env("SNAP").is_some() || feed::env("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").exists() {
+        eprintln!("updater: linux packaged under Snap/Flatpak; updater disabled");
+        return false;
+    }
+    if detect_format(exe).is_none() {
+        return false;
+    }
+    sweep_old_stages(updates);
+    true
+}
+
 /// The updater for an AppImage, `.deb` or `.rpm` install on a release channel (or with a debug
 /// feed override). Snap, Flatpak, distro packages and bare binaries return `None` (`Disabled`).
 pub fn platform(exe: &Path, version: &str, build_channel: &str, updates: PathBuf) -> Option<Linux> {
