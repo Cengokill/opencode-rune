@@ -1,0 +1,39 @@
+# Cengokill/opencode-rune: a published release (not a pre-release or a draft) merges its tagged
+# commit into main with a merge commit. The release event runs the workflow file of the tagged
+# commit, so cut release branches from main to keep this file in them.
+name: release-merge-main
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-merge-main
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: github.repository == 'Cengokill/opencode-rune' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge the release into main
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          SOURCE: ${{ github.event.release.target_commitish }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          if git merge-base --is-ancestor "refs/tags/$TAG" HEAD; then
+            echo "main already contains $TAG"
+            exit 0
+          fi
+          git merge --no-ff --no-edit -m "Merge release $TAG ($SOURCE) into main" "refs/tags/$TAG"
+          git push origin HEAD:main
