@@ -17,8 +17,8 @@ whatsnew.RELEASES_URL = "https://api.github.com/repos/Cengokill/opencode-rune/re
 -- At most this many releases in one dialog, after skipping several versions.
 whatsnew.MAX_RELEASES = 5
 
--- One release's notes, in the interface's language.
-export type Release = { tag: string, title: string, body: string }
+-- One release's notes, in the interface's language, and its version as the app writes it.
+export type Release = { tag: string, version: string, title: string, body: string }
 
 export type Content = { version: string, releases: { Release } }
 
@@ -45,8 +45,41 @@ export type Effect =
     | { type: "mark-seen", version: string }
     | { type: "open", content: Content }
 
--- What the dialog shows: the notes loading (opened from the menu), the notes, or why there are none.
-export type Shown = { status: "loading" } | { status: "ready", content: Content } | { status: "failed" }
+-- The dialog (Last update and after an update): closed, the notes loading (opened from a menu),
+-- the notes, or why there are none. One request at a time: opening it again while the notes load
+-- waits for that request, and an answer that arrives once it is no longer loading is dropped.
+export type Shown = { status: "closed" } | { status: "loading" } | { status: "ready", content: Content } | { status: "failed" }
+
+export type ShownEvent =
+    { type: "requested" }
+    | { type: "notes.loaded", content: Content }
+    | { type: "notes.failed" }
+    | { type: "after-update", content: Content }
+    | { type: "closed" }
+
+export type ShownEffect = { type: "fetch-notes" } | { type: "open-dialog" } | { type: "redraw" }
+
+whatsnew.CLOSED = { status = "closed" } :: Shown
+
+function whatsnew.show(state: Shown, event: ShownEvent): (Shown, { ShownEffect })
+    if event.type == "closed" then
+        return whatsnew.CLOSED, { { type = "redraw" } }
+    elseif event.type == "after-update" then
+        return { status = "ready", content = event.content }, { { type = "open-dialog" }, { type = "redraw" } }
+    elseif event.type == "requested" then
+        if state.status == "loading" then
+            return state, { { type = "open-dialog" } }
+        end
+        return { status = "loading" }, { { type = "fetch-notes" }, { type = "open-dialog" }, { type = "redraw" } }
+    end
+    if state.status ~= "loading" then
+        return state, {}
+    end
+    if event.type == "notes.loaded" and #event.content.releases > 0 then
+        return { status = "ready", content = event.content }, { { type = "redraw" } }
+    end
+    return { status = "failed" }, { { type = "redraw" } }
+end
 
 local DONE: State = { status = "done" }
 
@@ -121,7 +154,8 @@ end
 
 -- The body's part in `locale`: the notes may hold one block per language, each opened by
 -- `<!-- lang:fr -->` or `<!-- lang:en -->` and running to the next one. French shows the `fr`
--- block; every other language shows `en`. A body without blocks shows whole.
+-- block; every other language shows `en`, or the first block when there is no `en`. A body
+-- without blocks shows whole; with blocks, text before the first one is not shown.
 function whatsnew.localized(body: string, locale: string): string
     local want = if string.sub(string.lower(locale), 1, 2) == "fr" then "fr" else "en"
     local blocks: { [string]: string } = {}
@@ -140,7 +174,12 @@ function whatsnew.localized(body: string, locale: string): string
     if not found then
         return body
     end
-    return blocks[want] or blocks.en or body
+    if blocks[want] or blocks.en then
+        return (blocks[want] or blocks.en) :: string
+    end
+    -- Only other languages: the first block, never the raw body with every language in it.
+    local first = string.match(body, "<!%-%-%s*lang:(%a+)%s*%-%->") :: string
+    return blocks[string.lower(first)] or body
 end
 
 -- The notes as the dialog draws them: without pictures (`<img>` tags, Markdown images) or HTML
@@ -178,7 +217,8 @@ function whatsnew.releases(json: any, current: string, previous: string?, locale
         if notes == "" then
             continue
         end
-        table.insert(list, { version = version, release = { tag = tag, title = text(item.name) or tag, body = notes } })
+        local plain = if string.sub(tag, 1, 1) == "v" or string.sub(tag, 1, 1) == "V" then string.sub(tag, 2) else tag
+        table.insert(list, { version = version, release = { tag = tag, version = plain, title = text(item.name) or tag, body = notes } })
     end
     table.sort(list, function(a, b)
         return whatsnew.compare(a.version, b.version) > 0

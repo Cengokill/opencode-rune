@@ -26,6 +26,7 @@ return plugin.defineWindow(function(ctx)
     local Contracts = ctx:GetService("Contracts")
     local App = ctx:GetService("App")
     local Http = ctx:GetService("Http")
+    local Theme = ctx:GetService("Theme")
     local releaseNotes = Store:Value("releaseNotes", { enabled = true }) :: StoreValue<ReleaseNotes>
     local installOnQuit = Store:Value("installOnQuit", { enabled = false }) :: StoreValue<InstallOnQuit>
     local seen = Store:Value("seen", {} :: Seen) :: StoreValue<Seen>
@@ -169,14 +170,6 @@ return plugin.defineWindow(function(ctx)
     table.insert(settingsEntries, { id = "settings-check-updates", title = I18n:T("check.title") })
     table.insert(settingsEntries, { id = "settings-whats-new", title = I18n:T("whatsNew.title") })
 
-    -- What's New: what the dialog shows, and the request a menu's opening makes.
-    local shown: whatsnew.Shown = { status = "loading" }
-    local manual = 0
-    local function show(next: whatsnew.Shown)
-        shown = next
-        changed:Fire()
-    end
-
     -- The fork's releases from `version` back to after `previous`, in the interface's language.
     local function fetchReleases(version: string, previous: string?, latest: boolean?): { whatsnew.Release }?
         local res = Http:FetchAsync({
@@ -190,25 +183,38 @@ return plugin.defineWindow(function(ctx)
         return whatsnew.releases(res.json, version, previous, I18n:Locale().id, latest)
     end
 
-    -- Last update (the palette, Settings > Updates): this version's notes, or the newest
-    -- release's for a build no release names. A later opening wins over one still loading.
+    -- What's New's dialog (`whatsnew.show`): opened from Last update (the palette, Settings >
+    -- Updates) with this version's notes, or the newest release's for a build no release names,
+    -- or by the startup machine after an update.
+    local shown = whatsnew.CLOSED
+    local dispatchShown: (event: whatsnew.ShownEvent) -> ()
+    local function runShown(effect: whatsnew.ShownEffect)
+        if effect.type == "redraw" then
+            changed:Fire()
+        elseif effect.type == "open-dialog" then
+            if not Dialog:IsOpen("release") then
+                Dialog:Open("release")
+            end
+        elseif effect.type == "fetch-notes" then
+            task.spawn(function()
+                local releases = fetchReleases(App.Version, nil, true)
+                if releases and #releases > 0 then
+                    dispatchShown({ type = "notes.loaded", content = { version = releases[1].version, releases = releases } })
+                else
+                    dispatchShown({ type = "notes.failed" })
+                end
+            end)
+        end
+    end
+    dispatchShown = function(event)
+        local next, effects = whatsnew.show(shown, event)
+        shown = next
+        for _, effect in effects do
+            runShown(effect)
+        end
+    end
     local function openNotes()
-        manual += 1
-        local request = manual
-        show({ status = "loading" })
-        Dialog:Open("release")
-        task.spawn(function()
-            local version = App.Version or ""
-            local releases = fetchReleases(version, nil, true)
-            if request ~= manual then
-                return
-            end
-            if releases and #releases > 0 then
-                show({ status = "ready", content = { version = version, releases = releases } })
-            else
-                show({ status = "failed" })
-            end
-        end)
+        dispatchShown({ type = "requested" })
     end
 
     ctx:AddSettingsPage({
@@ -297,19 +303,32 @@ return plugin.defineWindow(function(ctx)
     ctx:AddDialog({
         id = "release",
         size = "x-large",
+        onDismiss = function()
+            dispatchShown({ type = "closed" })
+        end,
         render = function(v)
-            local key = `{shown.status}:{changed:Version()}:{I18n:Locale().id}`
+            -- The glass card and the notes' colors are drawn for the theme and scheme in use.
+            local key = `{shown.status}:{changed:Version()}:{I18n:Locale().id}:{Theme:Current().id}:{Theme:IsDark()}`
             return v:Memo("release-dialog", key, function()
                 return view.notes(I18n, v, {
                     shown = shown,
-                    version = if shown.status == "ready" then shown.content.version else (App.Version or ""),
+                    version = if shown.status == "ready" then shown.content.version else App.Version,
                     close = function()
                         Dialog:Close()
+                        dispatchShown({ type = "closed" })
+                    end,
+                    disable = function()
+                        releaseNotes:Set({ enabled = false })
+                        Dialog:Close()
+                        dispatchShown({ type = "closed" })
                     end,
                 })
             end)
         end,
     })
+    Theme.Changed:Connect(function()
+        changed:Fire()
+    end)
 
     -- What's New after an update (`whats-new-machine.ts`).
     local previous = asTable(seen:Get())
@@ -331,8 +350,7 @@ return plugin.defineWindow(function(ctx)
                 timer = nil
             end
         elseif effect.type == "open" then
-            show({ status = "ready", content = effect.content })
-            Dialog:Open("release")
+            dispatchShown({ type = "after-update", content = effect.content })
         elseif effect.type == "load" then
             timer = task.delay(effect.timeout, function()
                 timer = nil
@@ -344,7 +362,7 @@ return plugin.defineWindow(function(ctx)
                     dispatchWhatsNew({ type = "load.failed" })
                     return
                 end
-                dispatchWhatsNew({ type = "loaded", content = { version = effect.version, releases = releases } })
+                dispatchWhatsNew({ type = "loaded", content = { version = if releases[1] then releases[1].version else effect.version, releases = releases } })
             end)
         end
     end
