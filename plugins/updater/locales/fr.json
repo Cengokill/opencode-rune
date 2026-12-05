@@ -46,7 +46,7 @@
   "whatsNew.description": "Voir les notes de la dernière mise à jour",
   "whatsNew.open": "Voir les nouveautés",
   "whatsNew.command": "Nouveautés de la dernière mise à jour",
-  "whatsNew.continue": "Continuer",
+  "whatsNew.close": "Fermer",
   "whatsNew.loading": "Chargement des notes de version…",
   "whatsNew.failed": "Impossible de charger les notes de version. Vérifiez votre connexion et réessayez."
 }
