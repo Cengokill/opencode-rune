@@ -104,7 +104,7 @@ pub(crate) fn header_in(s: &App, p: &Pal, info: Option<&SessionInfo>, _t: Option
                         .h(28.0)
                         .px(6.0)
                         .max_w(200.0)
-                        .radius(6.0)
+                        .radius(opencode_ui::style::r(6.0))
                         .shrink()
                         .min_w(0.0)
                         .center_y()
@@ -248,7 +248,7 @@ fn header_title(s: &App, p: &Pal, info: &SessionInfo) -> Vec<El> {
             // The title in its own direction (`session-identity-header.tsx:263`): the `h1` holds a
             // button that renames, a Tab stop with the shared ring (`message-timeline.tsx`,
             // `.session-title-rename > button`).
-            let b = row().key("title-button").role("button").dir(rune::Direction::Auto).label(title_of(info)).h(28.0).px(4.0).center_y().min_w(0.0).shrink().radius(6.0).focus_default(p).hover(p.hover).press(p.pressed).hover_motion(INSTANT, INSTANT)
+            let b = row().key("title-button").role("button").dir(rune::Direction::Auto).label(title_of(info)).h(28.0).px(4.0).center_y().min_w(0.0).shrink().radius(opencode_ui::style::r(6.0)).focus_default(p).hover(p.hover).press(p.pressed).hover_motion(INSTANT, INSTANT)
                 .on_press_tx(move |s: &mut App, tx: &mut Tx| {
                     tx.instant();
                     s.begin_rename(&begin);
@@ -265,7 +265,7 @@ fn header_title(s: &App, p: &Pal, info: &SessionInfo) -> Vec<El> {
     };
     // While its menu is open the `…` keeps its pressed wash and base ink (`[data-expanded]`,
     // `icon-button.css`), dropping hover; the title takes none.
-    let dots = el().key("header-more").role("button").label_static(t!("common.moreOptions")).expanded(marked).size(28.0, 28.0).radius(6.0).center().focus_default(p).hover_motion(INSTANT, INSTANT)
+    let dots = el().key("header-more").role("button").label_static(t!("common.moreOptions")).expanded(marked).size(28.0, 28.0).radius(opencode_ui::style::r(6.0)).center().focus_default(p).hover_motion(INSTANT, INSTANT)
         .menu_button("header-more", move |s: &mut App, tx: &mut Tx| crate::session_menu::open(s, dots_target.clone(), "header-more", tx))
         .child(icon(&ic::OUTLINE_DOTS, 16.0).color(if marked { p.icon } else { p.icon_muted }));
     let dots = if marked { dots.fill(p.pressed) } else { dots.hover(p.hover).press(p.pressed) };

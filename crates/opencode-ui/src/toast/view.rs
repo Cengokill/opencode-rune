@@ -151,7 +151,7 @@ fn card<S: ToastHost>(s: &S, p: &Pal, entry: &Entry<S::CustomAction>, content_sh
         .label_static(opencode_i18n::t!("ui.common.dismiss"))
         .help(opencode_i18n::t!("ui.common.dismiss"))
         .size(20.0, 20.0)
-        .radius(4.0)
+        .radius(crate::style::r(4.0))
         .center()
         .hover(p.hover)
         .press(p.pressed)
@@ -231,16 +231,18 @@ fn card<S: ToastHost>(s: &S, p: &Pal, entry: &Entry<S::CustomAction>, content_sh
 fn frame<S: ToastHost>(p: &Pal, entry: &Entry<S::CustomAction>, body: El) -> El {
     // A group named by its title: what it says reaches a reader once, through the announcement
     // `show` makes, not as a live region that also reads its buttons as part of the message.
-    col()
+    let card = col()
         .role("group")
         .label(entry.title.clone())
-        .radius(8.0)
+        .radius(crate::style::r(8.0))
         .fill(p.layer1)
         .elevate(p.floating)
         .transition(Transition::none())
         .motion(Spring::NONE)
         .on_press(|_: &mut S| {})
-        .child(body)
+        .child(body);
+    // Cengokill's fork (`glass.css`'s `.toast-v2`).
+    crate::style::glass_surface(card, p.layer1, crate::style::GLASS_FILL)
 }
 
 fn action_button<S: ToastHost>(s: &S, p: &Pal, id: u64, action: &ToastAction<S::CustomAction>) -> El {
@@ -259,7 +261,7 @@ fn action_button<S: ToastHost>(s: &S, p: &Pal, id: u64, action: &ToastAction<S::
         .label(label.clone())
         .h(24.0)
         .px(9.0)
-        .radius(4.0)
+        .radius(crate::style::r(4.0))
         .center()
         .fill(neutral_fill(p))
         .elevate(neutral_lift(p))
@@ -285,7 +287,7 @@ fn extra_button<S: ToastHost>(p: &Pal, id: u64, i: usize, button: &ToastButton<S
     let key = button.key.map(str::to_owned).unwrap_or_else(|| format!("toast-action-{i}"));
     let label = button.label.clone();
     let action = button.action.clone();
-    let base = row().key(key).role("button").label(label.clone()).h(24.0).px(9.0).radius(4.0).center();
+    let base = row().key(key).role("button").label(label.clone()).h(24.0).px(9.0).radius(crate::style::r(4.0)).center();
     let styled = if button.secondary { base } else { base.fill(neutral_fill(p)).elevate(neutral_lift(p)) };
     styled
         .hover(p.hover)

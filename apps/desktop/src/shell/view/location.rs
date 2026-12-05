@@ -38,7 +38,7 @@ pub fn trigger(s: &App, p: &Pal, project: Option<&opencode_kit::model::Project>,
         .px(6.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_default(p)
         .shrink()
         .min_w(0.0)

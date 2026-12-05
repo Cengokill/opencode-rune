@@ -122,6 +122,12 @@ pub fn sized(card: El, size: DialogSize, fit: Fit, win: [f32; 2]) -> El {
 /// edge kept where it fits its content and is large or anchored.
 pub fn sized_modal(key: &str, p: &Pal, size: DialogSize, fit: Fit, win: [f32; 2], card: El) -> Vec<El> {
     let kept = fit == Fit::Anchored || (fit == Fit::Content && size != DialogSize::Normal);
+    // Cengokill's fork (`glass.css`'s `dialog-container`): glass on the first layer, a larger
+    // dialog on the base colour.
+    let card = match size {
+        DialogSize::Normal => crate::style::glass_surface(card, p.layer1, 0.76),
+        _ => crate::style::glass_surface(card, p.bg_base, 0.78),
+    };
     modal(key, p, sized(card, size, fit, win), kept.then(|| size.top(win[1])))
 }
 
@@ -129,6 +135,8 @@ pub fn sized_modal(key: &str, p: &Pal, size: DialogSize, fit: Fit, win: [f32; 2]
 /// outside presses).
 pub fn modal(key: &str, p: &Pal, dialog: El, top: Option<f32>) -> Vec<El> {
     let scrim = el().key(format!("{key}-scrim")).absolute(0.0, 0.0).w_full().h_full().fill(p.scrim).transition(Transition::none());
+    // Cengokill's fork (`glass.css`'s `dialog-overlay`): the scrim softens what is behind it.
+    let scrim = if crate::style::glass() { scrim.backdrop_blur(6.0) } else { scrim };
     let mut layer = col().key(format!("{key}-modal")).absolute(0.0, 0.0).w_full().h_full().items_center().transition(Transition::none());
     layer = match top {
         Some(t) => layer.pt(t),

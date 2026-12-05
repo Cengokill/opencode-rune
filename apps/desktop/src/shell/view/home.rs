@@ -278,6 +278,7 @@ fn sessions_column(s: &App, p: &Pal, selected: Option<&model::Project>, tier: Ti
     let column = if tier == Tier::Wide { column.max_w(SESSIONS_MAX) } else { column };
     column
         .child(header)
+        .child(crate::shell::sync::bar(s, p))
         .children((!home_main.is_empty()).then(|| col().key("plugin-home-main").w_full().pb(12.0).gap(8.0).children(home_main)))
         .child(list)
         .scroll_bar_hover("home")
@@ -293,7 +294,7 @@ fn new_session_button(p: &Pal) -> El {
         .px(8.0)
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .hover(p.hover)
         .press(p.pressed)
         .on_press_tx(|s: &mut App, tx: &mut Tx| s.new_session(tx))
@@ -327,7 +328,7 @@ fn empty(p: &Pal, can_create: bool) -> El {
                 .px(11.0)
                 .gap(6.0)
                 .center_y()
-                .radius(6.0)
+                .radius(opencode_ui::style::r(6.0))
                 .fill(p.q.neutral)
                 .box_shadow(Pal::ring_out(p.q.neutral_ring))
                 .shadow(1.0, 1.5, p.q.neutral_shadow)
@@ -366,7 +367,7 @@ fn placeholder_rows(p: &Pal, tier: Tier, show_project: bool) -> El {
     const WIDTHS: [f32; 6] = [56.0, 38.0, 66.0, 46.0, 30.0, 52.0];
     let mut rows = col().key("home-session-skeleton").w_full().pt(if tier == Tier::Narrow { 4.0 } else { 12.0 }).pr(12.0).child(el().h(28.0)).child(el().h(if tier == Tier::Narrow { 8.0 } else { 16.0 }));
     for (i, width) in WIDTHS.iter().enumerate() {
-        let bar = row().key("bar").grow(1.0).shrink().min_w(0.0).child(el().w_frac(width / 100.0).h(8.0).radius(4.0).fill(p.layer2));
+        let bar = row().key("bar").grow(1.0).shrink().min_w(0.0).child(el().w_frac(width / 100.0).h(8.0).radius(opencode_ui::style::r(4.0)).fill(p.layer2));
         rows = rows.child(
             row()
                 .key(format!("placeholder-{i}"))
@@ -377,9 +378,9 @@ fn placeholder_rows(p: &Pal, tier: Tier, show_project: bool) -> El {
                 .gap(if tier == Tier::Narrow { 8.0 } else { 6.0 })
                 .mb(1.0)
                 .center_y()
-                .child(el().size(16.0, 16.0).radius(4.0).fill(p.layer2))
+                .child(el().size(16.0, 16.0).radius(opencode_ui::style::r(4.0)).fill(p.layer2))
                 .child(bar)
-                .children(show_project.then(|| el().w(64.0).h(8.0).radius(4.0).fill(p.layer1))),
+                .children(show_project.then(|| el().w(64.0).h(8.0).radius(opencode_ui::style::r(4.0)).fill(p.layer1))),
         );
     }
     rows
@@ -417,7 +418,7 @@ fn list_row(s: &App, p: &Pal, ses: &SessionInfo, nav_ids: &std::rc::Rc<Vec<Strin
         .pr(12.0)
         .gap(ROW_GAP)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .hover_group()
         .hover(p.hover)
@@ -449,7 +450,7 @@ fn list_row(s: &App, p: &Pal, ses: &SessionInfo, nav_ids: &std::rc::Rc<Vec<Strin
             parts.labels
         }
     };
-    crate::session_menu::on_home(r.child(labels).children(parts.ring), target)
+    crate::session_menu::on_home(r.child(labels).child(parts.time).children(parts.ring), target)
 }
 
 /// A middle click, or ⌘-click (Ctrl+click off macOS) without Shift or Alt, opens a session as a
@@ -522,6 +523,8 @@ pub(super) struct Parts {
     /// The project name alone, for the rename field to sit before.
     pub project: Option<El>,
     pub ring: Option<El>,
+    /// When the conversation last spoke, after the labels.
+    pub time: El,
 }
 
 impl Parts {
@@ -547,13 +550,13 @@ impl Parts {
         if stacked && show_project {
             // Official centres its 32 pt labels in the 48 pt row (`items-center`): 8 above them.
             let labels = col().key("labels").grow(1.0).shrink().min_w(0.0).self_start().mt(8.0).child(title).children(project_el.clone());
-            return Parts { avatar, labels, project: project_el, ring: busy.then(|| activity_ring(p).key("ring")) };
+            return Parts { avatar, labels, project: project_el, ring: busy.then(|| activity_ring(p).key("ring")), time: last_spoke(p, ses) };
         }
         let title = if show_project { title.max_w((labels_w * 0.7).min(480.0)) } else { title.grow(1.0) };
         let mut labels = row().key("labels").grow(1.0).shrink().min_w(0.0).gap(gap).center_y().child(title).children(project_el.clone());
         // The web app shows no worktree and branch on a row (`HomeSessionLocation`'s `!desktop`).
         if WEB {
-            return Parts { avatar, labels, project: project_el, ring: busy.then(|| activity_ring(p).key("ring")) };
+            return Parts { avatar, labels, project: project_el, ring: busy.then(|| activity_ring(p).key("ring")), time: last_spoke(p, ses) };
         }
         // Shown while the row is hovered or Alt is held; it hides at once when the pointer moves to another row.
         let hs = s.kernel.slots.get(&crate::home_search::HOME_SEARCH);
@@ -561,8 +564,17 @@ impl Parts {
         let show = hs.alt_held || hovered == Some(ses.id.as_str());
         let instant_hide = !hs.alt_held && hovered.is_some_and(|h| h != ses.id);
         labels = labels.child(location(s, p, ses, labels_w, show, instant_hide));
-        Parts { avatar, labels, project: project_el, ring: busy.then(|| activity_ring(p).key("ring")) }
+        Parts { avatar, labels, project: project_el, ring: busy.then(|| activity_ring(p).key("ring")), time: last_spoke(p, ses) }
     }
+}
+
+/// Cengokill's fork (`HomeSessionTime`, `home/sessions/view.tsx`): when the conversation last spoke, either
+/// way. `updated` moves when a prompt is admitted and `idle` when its reply lands, so neither alone is
+/// the last message. A fixed `dd/mm/yyyy hh:mm:ss` on a 24-hour clock keeps a column of them comparable.
+fn last_spoke(p: &Pal, ses: &SessionInfo) -> El {
+    let t = rune::LocalTime::at(ses.updated.max(ses.idle.unwrap_or(0)));
+    let at = format!("{:02}/{:02}/{} {:02}:{:02}:{:02}", t.day, t.month, t.year, t.hour, t.minute, t.second);
+    text(at).key("time").font(HOME.features("\"tnum\"")).color(p.muted).single_line()
 }
 
 /// `HomeSessionLocation`: the worktree's folder and its branch, each after its icon, `gap-1.5`,
@@ -622,7 +634,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
         .pr(6.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_base)
         .box_shadow(Pal::ring_out(p.ring))
         .child(text(SERVE_CMD).font(CODE).color(p.text).grow(1.0).shrink().truncate_fade())
@@ -634,7 +646,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
                 .help(t!("rune.home.noServer.copyCommand"))
                 .size(24.0, 24.0)
                 .center()
-                .radius(4.0)
+                .radius(opencode_ui::style::r(4.0))
                 .hover(p.hover)
                 .press(p.pressed)
                 .hover_motion(INSTANT, INSTANT)
@@ -652,7 +664,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
         .h(30.0)
         .px(12.0)
         .center()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_base)
         .box_shadow(Pal::ring_out(p.ring))
         .hover(if checking { p.bg_base } else { p.hover })
@@ -668,7 +680,7 @@ fn no_server_home(s: &App, p: &Pal) -> El {
         .max_w(460.0)
         .padding(20.0)
         .gap(14.0)
-        .radius(10.0)
+        .radius(opencode_ui::style::r(10.0))
         .fill(p.layer2)
         .box_shadow(Pal::ring_out(p.ring))
         .child(
@@ -730,7 +742,7 @@ mod no_server_story {
             .key("story-no-server")
             .w(760.0)
             .h(440.0)
-            .radius(10.0)
+            .radius(opencode_ui::style::r(10.0))
             .fill(p.bg_base)
             .box_shadow(Pal::ring_out(p.ring))
             .clip_soft(0.0)

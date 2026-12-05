@@ -770,5 +770,8 @@ impl Feature<App> for PanelsFeature {
         builder.schedule(crate::tick::stage::REACT_PANELS, "panels.poll", |s, _, tx| {
             s.poll_panels(tx)
         });
+        builder.schedule(crate::tick::stage::REACT_PANELS, "panels.fold_for_tables", |s, _, tx| {
+            crate::shell::view::width::auto_fold(s, tx)
+        });
     }
 }

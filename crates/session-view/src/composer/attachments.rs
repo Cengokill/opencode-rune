@@ -143,7 +143,7 @@ pub fn chips<S: ComposerHost>(s: &S, p: &Pal) -> Option<El> {
                 let thumb = el()
                     .key("attachment-thumb")
                     .size(THUMB.0, THUMB.1)
-                    .radius(6.0)
+                    .radius(opencode_ui::style::r(6.0))
                     .fill(p.layer2)
                     .pixels_fit(img.pixels(), SurfaceFit::Fill)
                     .child(
@@ -151,7 +151,7 @@ pub fn chips<S: ComposerHost>(s: &S, p: &Pal) -> Option<El> {
                             .key("thumb-ring")
                             .absolute(0.0, 0.0)
                             .size(THUMB.0, THUMB.1)
-                            .radius(6.0)
+                            .radius(opencode_ui::style::r(6.0))
                             .box_shadow(Pal::ring_in(p.border)),
                     );
                 let held = el().key("held").size(THUMB.0, THUMB.1);
@@ -235,7 +235,7 @@ pub fn remove_button<S: 'static>(
         .label_static(opencode_i18n::t!("ui.promptInput.removeAttachment"))
         .absolute(w - 12.0, -4.0)
         .size(16.0, 16.0)
-        .radius(8.0)
+        .radius(opencode_ui::style::r(8.0))
         .center()
         .focus_default(p)
         .fill(p.icon_muted)
@@ -257,7 +257,7 @@ pub fn card(p: &Pal, title: &str, subtitle: String) -> El {
         .w(160.0)
         .padding(8.0)
         .gap(6.0)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.hover)
         .box_shadow(Pal::ring_in(p.border))
         .child(text(title.to_owned()).font(CARD_TITLE).color(p.text).truncate_fade().w_full())
@@ -280,7 +280,7 @@ pub fn upload_card(p: &Pal, title: &str, percent: u32) -> El {
         .w(160.0)
         .padding(8.0)
         .gap(6.0)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.hover)
         .box_shadow(Pal::ring_in(p.border))
         .child(text(title.to_owned()).font(CARD_TITLE).color(p.text).truncate_fade().w_full())
@@ -328,7 +328,7 @@ pub fn context_card(p: &Pal, title: &str, icon: El, label: String) -> El {
         .w(160.0)
         .padding(8.0)
         .gap(6.0)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(if p.dark { p.hover } else { p.bg_base })
         .box_shadow(Pal::ring_in(p.border))
         .child(text(title.to_owned()).font(CARD_TITLE).color(p.text).truncate_fade().w_full())

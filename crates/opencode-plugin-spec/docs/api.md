@@ -2039,6 +2039,7 @@ Also takes every field of [`UiBoxProps`](#uiboxprops).
 | `keys` | `{ string }?` | Keys or modifier chords `onKey` takes while focus is on the frame or inside it, outside a text field: unmodified keys (`Enter`, `Escape`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Home`, `End`, `PageUp`, `PageDown`, `Delete`, `Backspace`) or modified chords (`alt+ArrowUp`, `shift+ArrowLeft`, `mod+Enter`, etc.). A key it takes does nothing else there. Since 1.7. |
 | `onKey` | `UiHandler?` | Runs as a key or chord `keys` names is pressed, with its name in `event.keyName`. Since 1.7. |
 | `onContextMenu` | `UiHandler?` | Runs on secondary click (right-click) with window coordinates `{ x, y }`. Since 1.15. |
+| `glass` | `boolean?` | A liquid glass surface: the layer-01 fill, translucent over a blur of what is behind it, while the Liquid glass setting is on; the plain layer-01 fill otherwise. Leave `fill` unset. Since 1.15. |
 
 ### UiTextProps
 

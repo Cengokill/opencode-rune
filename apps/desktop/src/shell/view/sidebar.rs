@@ -16,6 +16,7 @@ pub(crate) mod recent_view;
 pub(crate) mod pins;
 pub(super) mod rows;
 mod sections;
+mod skills;
 mod tab_groups;
 pub(crate) mod state;
 
@@ -72,7 +73,7 @@ pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, 
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .hover_group_focus()
         .hover(if pressed { Color::TRANSPARENT } else { p.hover })
@@ -293,6 +294,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool) -> El {
         .child(if crate::tabs::groups::on(s) { tab_groups::controls(s, p) } else { el().key("tabs-gap").w_full().h(16.0) })
         .child(list(s, p))
         .children(crate::plugin_host::sidebar_items(s, p))
+        .child(skills::button(p))
 }
 
 /// Home, Search sessions and New session; Customize trades Home for Settings at the end;
@@ -337,7 +339,11 @@ fn actions(s: &App, p: &Pal, home: bool, new: impl Fn() -> El) -> Vec<El> {
         out.push(automations());
         out.push(settings());
     } else {
-        out.push(home_row());
+        // Cengokill's fork (`titlebar.tsx`, `firstSidebarAction`): on Windows Home stays in the titlebar
+        // beside the sidebar toggle, so the side tabs' list doesn't repeat it.
+        if !cfg!(target_os = "windows") {
+            out.push(home_row());
+        }
         out.push(search());
         out.push(automations());
         out.push(new());
@@ -474,7 +480,7 @@ pub(super) fn toggle_button(s: &App, p: &Pal, open: bool) -> El {
         .label(if unread { t!("command.sidebar.toggle.unread") } else { t!("command.sidebar.toggle") })
         .help(t!("command.sidebar.toggle")).help_keys(crate::keymap::Bind::Sidebar.keycaps())
         .size(28.0, 28.0)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .center()
         .hover(p.hover)

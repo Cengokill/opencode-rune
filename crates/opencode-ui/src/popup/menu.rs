@@ -51,6 +51,8 @@ pub struct Item {
     pub(super) note: Option<String>,
     /// Medium-weight (530) label, as the session location card's project title uses.
     pub(super) medium: bool,
+    /// A round swatch in a horizontal row with the inline items next to it (a group's colours).
+    pub(super) inline: bool,
 }
 
 /// A row's icon, the same when it's the same icon.
@@ -110,6 +112,7 @@ impl Item {
             hint: None,
             note: None,
             medium: false,
+            inline: false,
         }
     }
 
@@ -167,6 +170,12 @@ impl Item {
     pub fn radio(mut self, on: bool) -> Item {
         self.radio = true;
         self.checked = on;
+        self
+    }
+
+    /// Drawn as a round swatch (see [`Item::swatch`]) beside the other inline items in one row, not as a row of its own.
+    pub fn inline(mut self) -> Item {
+        self.inline = true;
         self
     }
 

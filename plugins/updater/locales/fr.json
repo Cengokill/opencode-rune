@@ -15,7 +15,7 @@
   "releaseNotes.title": "Notes de version",
   "releaseNotes.description": "Afficher les fenêtres contextuelles « Quoi de neuf » après les mises à jour",
   "check.title": "Vérifier les mises à jour",
-  "check.description": "Rechercher manuellement les mises à jour et installer toute mise à jour disponible",
+  "check.description": "Rechercher manuellement une nouvelle version d'OpenCode",
   "menu.check": "Rechercher les mises à jour…",
   "dialog.checkFailed.message": "La recherche de mises à jour a échoué.",
   "dialog.checkFailed.title": "Erreur de mise à jour",
@@ -38,5 +38,15 @@
   "web.reload": "Recharger",
   "web.reset.title": "Recharger depuis le serveur",
   "web.reset.description": "Effacer la copie enregistrée de l’application et charger la version actuelle du serveur",
-  "web.reset.action": "Recharger depuis le serveur"
+  "web.reset.action": "Recharger depuis le serveur",
+  "dialog.available.title": "Mise à jour disponible",
+  "dialog.available.message": "OpenCode {{version}} est disponible au téléchargement.",
+  "whatsNew.title": "Nouveautés",
+  "whatsNew.subtitle": "OpenCode Rune {{version}}",
+  "whatsNew.description": "Voir les notes de la dernière mise à jour",
+  "whatsNew.open": "Voir les nouveautés",
+  "whatsNew.command": "Nouveautés de la dernière mise à jour",
+  "whatsNew.close": "Fermer",
+  "whatsNew.loading": "Chargement des notes de version…",
+  "whatsNew.failed": "Impossible de charger les notes de version. Vérifiez votre connexion et réessayez."
 }

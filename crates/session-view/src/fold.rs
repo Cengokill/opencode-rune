@@ -101,7 +101,36 @@ pub fn view<S: TimelineHost>(s: &S, p: &Pal, id: &str, shown: &str, words: El, f
     if !open {
         clip = clip.max_h(SHOW as f32 * BUBBLE.line_px()).clip_fade(0.0, 0.0, 0.0, FADE);
     }
-    vec![clip, toggle::<S>(p, id, open, fold.past)]
+    let bottom = toggle::<S>(p, id, open, fold.past);
+    if open {
+        return vec![collapse_top::<S>(p, id), clip, bottom];
+    }
+    vec![clip, bottom]
+}
+
+/// Cengokill's fork (`message-content.tsx`, `user-message-collapse`): an opened long prompt also folds
+/// from a chevron on its own row above the words, so a reader needn't scroll to the toggle under
+/// them. Pressed there, the prompt's top is on screen, so the row's top is what holds still.
+fn collapse_top<S: TimelineHost>(p: &Pal, id: &str) -> El {
+    let (id, label) = (id.to_owned(), opencode_i18n::t!("ui.message.collapse"));
+    row()
+        .key("fold-collapse")
+        .role("button")
+        .label(label)
+        .expanded(true)
+        .self_start()
+        .h(24.0)
+        .mb(2.0)
+        .center_y()
+        .radius(4.0)
+        .cursor(rune::Cursor::Pointer)
+        .focus_default(p)
+        .help(label)
+        .hover_group_focus()
+        .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
+        .instant_changes()
+        .on_press_tx(move |s: &mut S, tx: &mut Tx| flip(s, &id, false, tx))
+        .child(icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon_muted).group_color(p.text).rotate(std::f32::consts::PI))
 }
 
 fn toggle<S: TimelineHost>(p: &Pal, id: &str, open: bool, past: bool) -> El {

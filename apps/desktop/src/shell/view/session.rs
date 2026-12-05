@@ -127,6 +127,9 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page: El, with_header: bo
         // refusal contains real, selectable output and a working Copy preview action.
         .child(if s.opening.as_ref().is_some_and(|o| !o.loading()) { timeline.inert() } else { timeline })
         .child(composer_dock(s, p));
+    if !s.narrow() && info.is_some() {
+        page = page.child(super::width::control(s, p));
+    }
     page = page.children(s.diag.debug.then(|| status_bar(s, p, info)));
     page
 }

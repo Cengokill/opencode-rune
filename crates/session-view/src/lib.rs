@@ -284,6 +284,8 @@ pub trait TimelineHost: Sized + 'static {
     fn load_reply_video(&mut self, _url: &str, _tx: &mut Tx) -> Option<String> { None }
 
     fn open_link(&mut self, _url: &str, _tx: &mut Tx) {}
+    /// Opens a web address in the system's default browser, whatever the host's own routing of links.
+    fn open_external(&mut self, _url: &str, _tx: &mut Tx) {}
     /// A right-click in the timeline on `at`: a message, an image, or an image in a message.
     /// By default an image gets its own items (`images::menu`) and a message nothing.
     fn context_menu(&mut self, at: images::menu::MenuAt, press: rune::PointerPress, tx: &mut Tx) {

@@ -91,12 +91,11 @@ pub struct Doc {
     /// Default color remembered for each automatic group when it first appears (`colors`, #65165).
     pub colors: BTreeMap<String, Color>,
 }
-
 impl Default for Doc {
-    /// `DEFAULT_TAB_GROUPS_STATE`: grouped by server.
+    /// `DEFAULT_TAB_GROUPS_STATE` is grouped by server, which a single server leaves flat; here it is by project.
     fn default() -> Doc {
         Doc {
-            mode: Mode::Server,
+            mode: Mode::Project,
             group_order: Vec::new(),
             collapsed: BTreeMap::new(),
             overrides: BTreeMap::new(),

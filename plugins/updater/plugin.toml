@@ -2,8 +2,8 @@
 id = "updater"
 name = "Updater"
 version = "1.0.0"
-contract = "1.7"
-description = "Keeps OpenCode current: the titlebar's Update pill, Settings > Updates, Check for Updates…, and What's new after an update"
+contract = "1.15"
+description = "Keeps OpenCode current: the titlebar's Update pill, Settings > Updates, Check for Updates…, and What's New after an update or from Last update"
 app = "app.luau"
 
 # Whether What's New shows after an update.
@@ -35,3 +35,9 @@ id = "settings-check-updates"
 page = "general"
 title = "Check for updates"
 description = "Manually check for updates and install if available"
+
+[[settings_search]]
+id = "settings-whats-new"
+page = "general"
+title = "What's New"
+description = "See the notes of the latest update"

@@ -1,6 +1,5 @@
 --!strict
--- What the Updater plugin draws: Preferences > Updates (`section.tsx`) and the release
--- highlights after an update (`whats-new.tsx`).
+-- What the Updater plugin draws: Preferences > Updates (`section.tsx`) and What's New.
 
 local ui = require("@opencode/ui")
 local whatsnew = require("./whatsnew")
@@ -23,6 +22,7 @@ function view.section(
         toggle: (on: boolean) -> (),
         toggleInstallOnQuit: (on: boolean) -> (),
         run: () -> (),
+        openNotes: () -> (),
     }
 ): UiNode
     local rows: { UiNode } = {
@@ -67,83 +67,52 @@ function view.section(
             })
         )
     )
+    table.insert(
+        rows,
+        ui.settingsRow(
+            { id = "settings-whats-new", title = i18n:T("whatsNew.title"), description = i18n:T("whatsNew.description") },
+            ui.button({ key = "whats-new-button", text = i18n:T("whatsNew.open"), onPress = v:Handler(input.openNotes) })
+        )
+    )
     return ui.settingsList({ key = "settings-updates", title = i18n:T("section.title") }, rows)
 end
 
--- The release highlights after an update: one at a time, Next until the
--- last, then Get started; Don't show these in the future turns release notes off.
-function view.highlights(i18n: I18n, v: View, input: { highlights: { whatsnew.Highlight }, index: number, dark: boolean, go: (index: number) -> (), close: () -> (), disable: () -> () }): UiNode
-    local total = #input.highlights
-    local index = math.clamp(input.index, 1, math.max(1, total))
-    local feature = input.highlights[index]
-    local last = index >= total
-    local dots: { UiNode } = {}
-    -- `bg-icon-strong-base` and `bg-icon-weak-base`, Desktop's v1 icon tokens, which no semantic
-    -- token names: as its default theme resolves them in each scheme.
-    local strong = if input.dark then ui.hex("#ede8e4") else ui.hex("#1d1917")
-    local weak = if input.dark then ui.hex("#343434") else ui.hex("#c7c7c7")
-    if total > 1 then
-        for i = 1, total do
-            local current = i == index
-            table.insert(
-                dots,
-                ui.row({ key = `dot-{i}`, role = "button", label = `{i}`, w = if current then 32 else 12, h = 24, align = "center", onPress = v:Handler(function()
-                    input.go(i)
-                end) }, { ui.box({ w = "full", h = 2, radius = 1, fill = if current then strong else weak }) })
-            )
+-- What's New (Compositor Windows' window): the title, the app and its version, the notes in a
+-- liquid glass card that scrolls, Don't show these in the future, and Close. Several releases each start with their name.
+function view.notes(i18n: I18n, v: View, input: { shown: whatsnew.Shown, version: string, close: () -> (), disable: () -> () }): UiNode
+    local shown = input.shown
+    local body: { UiNode } = {}
+    if shown.status == "ready" then
+        local releases = shown.content.releases
+        for i, release in releases do
+            if #releases > 1 then
+                table.insert(body, ui.text(release.title, { key = `release-title-{i}`, size = 18, weight = 600, lineHeight = 26, color = "text-strong", wrap = true, mt = if i > 1 then 24 else 0 }))
+            end
+            table.insert(body, ui.markdown({ key = `release-notes-{i}`, source = release.body, size = 14, lineHeight = 24, selectable = true, w = "full" }))
         end
+    elseif shown.status == "loading" then
+        table.insert(body, ui.row({ key = "release-loading", gap = 10, align = "center" }, {
+            ui.loader({ size = 16 }),
+            ui.text(i18n:T("whatsNew.loading"), { size = 14, color = "text-weak" }),
+        }))
+    else
+        table.insert(body, ui.text(i18n:T("whatsNew.failed"), { key = "release-failed", size = 14, lineHeight = 22, color = "text-weak", wrap = true }))
     end
-    -- The feature's picture or video, edge to edge on the right (`whats-new.tsx` media): on the
-    -- faint surface tint, covering its box, its outer corners rounded 12.
-    local media: { UiNode } = {}
-    if feature and feature.media then
-        local m = feature.media
-        local label = m.alt or feature.title or i18n:T("releaseNotes.media.alt")
-        -- `bg-surface-base`: Desktop's `--surface-base`, 3.1 % black, or white in dark
-        -- (`theme.css:99`, `:370`), which no semantic token names.
-        local tint = if input.dark then ui.hex("#ffffff08") else ui.hex("#00000008")
-        media = {
-            ui.box({ key = `release-media-{index}`, grow = 1, minW = 0, h = "full", fill = tint, clip = true, corners = { 0, 12, 12, 0 } }, {
-                if m.type == "image"
-                    then ui.image({ key = "release-media-image", src = m.src, w = "full", h = "full", fit = "cover", label = label })
-                    else ui.video({ key = "release-media-video", src = m.src, w = "full", h = "full", fit = "cover", label = label }),
-            }),
-        }
-    end
-    -- `text-16-medium` and `text-14-regular`: 180 % line height.
-    local text = ui.col({ key = "release-text", grow = 1, minW = 0, h = "full", pad = 32 }, {
-        ui.col({ gap = 8, pt = 88 }, {
-            ui.text(if feature then feature.title else "", { size = 16, weight = 530, lineHeight = 28.8, color = "text-strong", wrap = true }),
-            ui.text(if feature then feature.description else "", { size = 14, weight = 440, lineHeight = 25.2, color = "text-base", wrap = true }),
+    return ui.col({ key = "release-notes", w = "full", h = "full", pad = 32, gap = 20 }, {
+        ui.col({ gap = 6 }, {
+            ui.text(i18n:T("whatsNew.title"), { size = 30, weight = 650, lineHeight = 38, color = "text-strong", tracking = -0.4 }),
+            ui.text(i18n:T("whatsNew.subtitle", { version = input.version }), { size = 14, lineHeight = 20, color = "text-weak" }),
         }),
-        ui.spacer(),
-        ui.col({ gap = 48 }, {
-            ui.col({ gap = 12, align = "start" }, {
-                -- One button that becomes Get started on the last page, so the focus it takes as
-                -- the dialog opens stays on it (`whats-new.tsx:239-247`, opencode#66340).
-                ui.button({
-                    key = "release-primary",
-                    text = i18n:T(if last then "releaseNotes.action.getStarted" else "releaseNotes.action.next"),
-                    variant = if last then "contrast" else nil,
-                    size = "large",
-                    autofocus = true,
-                    onPress = v:Handler(function()
-                        if last then
-                            input.close()
-                        else
-                            input.go(index + 1)
-                        end
-                    end),
-                }),
-                ui.button({ key = "release-hide", text = i18n:T("releaseNotes.action.hideFuture"), variant = "ghost", size = "small", onPress = v:Handler(input.disable) }),
-            }),
-            if #dots > 0 then ui.row({ gap = 6, my = -10, align = "center" }, dots) else nil,
+        ui.frame({ key = "release-card", glass = true, grow = 1, minH = 0, radius = 18, border = "border-weak", scrollY = true }, {
+            ui.col({ px = 28, py = 24, gap = 4, w = "full" }, body),
+        }),
+        ui.row({ align = "center", gap = 12 }, {
+            -- Turns release notes off, as Desktop's What's New offers (`whats-new.tsx`); Last update still opens it.
+            ui.button({ key = "release-hide", text = i18n:T("releaseNotes.action.hideFuture"), variant = "ghost", size = "small", onPress = v:Handler(input.disable) }),
+            ui.spacer(),
+            ui.button({ key = "release-close", text = i18n:T("whatsNew.close"), variant = "primary", size = "large", autofocus = true, onPress = v:Handler(input.close) }),
         }),
     })
-    table.insert(media, 1, text)
-    -- Desktop's dialog is `size="large"` (`whats-new.tsx`): the text and the picture share its
-    -- width (`flex-1 p-8` beside `flex-1`) and fill its height.
-    return ui.row({ key = "release-notes", w = "full", h = "full", clip = true }, media)
 end
 
 return view

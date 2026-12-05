@@ -20,6 +20,7 @@ return plugin.defineWindow(function(ctx)
         Theme = ctx:GetService("Theme"),
         Toast = ctx:GetService("Toast"),
         Workspace = ctx:GetService("Workspace"),
+        Diff = ctx:GetService("Diff"),
         Layout = ctx:GetService("Layout"),
         Popover = ctx:GetService("Popover"),
         state = state,

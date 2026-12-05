@@ -115,7 +115,7 @@ pub(super) fn controls(s: &App, p: &Pal) -> El {
         .pr(4.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(if st.filter.focused { p.layer2 } else { p.layer1 })
         .hover(p.layer2)
         .child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(p.icon_muted))
@@ -139,6 +139,11 @@ pub(super) fn controls(s: &App, p: &Pal) -> El {
 }
 
 fn open_grouping_menu(s: &mut App, tx: &mut Tx) {
+    open_grouping_menu_at(s, MENU_TRIGGER.to_owned(), tx);
+}
+
+/// The grouping menu, drawn from the control `anchor` (the filter's sliders, or a group header's).
+fn open_grouping_menu_at(s: &mut App, anchor: String, tx: &mut Tx) {
     let mode = tg::state(s).doc.mode;
     let label = |m: Mode| match m {
         Mode::None => t!("tabs.groups.mode.none"),
@@ -153,7 +158,7 @@ fn open_grouping_menu(s: &mut App, tx: &mut Tx) {
         menu = menu.separator().item(Item::new("new", t!("tabs.groups.new")).icon(&ic::PLUS));
     }
     tx.instant();
-    popup::open_drawn(s, menu, MENU_TRIGGER.to_owned(), tx, |s: &mut App, picked, tx| {
+    popup::open_drawn(s, menu, anchor, tx, |s: &mut App, picked, tx| {
         tx.instant();
         match picked {
             Some("new") => tg::create(s, None),
@@ -308,7 +313,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
             }),
         None => text(g.name.clone()).font(CHIP).color(ink.fg).shrink().truncate().dir(rune::Direction::Auto),
     };
-    let chip = row().key("chip").h(20.0).px(7.5).radius(5.0).fill(ink.bg).border(1.0, ink.border).center_y().shrink().min_w(0.0).child(label_el);
+    let chip = row().key("chip").h(20.0).px(7.5).radius(opencode_ui::style::r(5.0)).fill(ink.bg).border(1.0, ink.border).center_y().shrink().min_w(0.0).child(label_el);
     let count = g.all.len();
     let collapsed = g.collapsed;
     let chevron = icon(&ic::CHEVRON_DOWN, 16.0).key("chevron").color(p.icon_muted).rotate(if collapsed { -std::f32::consts::FRAC_PI_2 } else { 0.0 }).mirror_in_rtl();
@@ -325,7 +330,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         .h_full()
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .on_press_tx(move |s: &mut App, tx: &mut Tx| tg::header_press(s, &press_key, tx))
         .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| header_drag(s, &drag_key, d, tx))
@@ -347,7 +352,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         .pr(4.0)
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .hover_group()
         .on_layout_tx(move |s: &mut App, r: [f32; 4], tx: &mut Tx| {
             tx.live_only();
@@ -355,6 +360,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         })
         .on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| open_group_menu(s, &ctx_key, press.into(), tx))
         .child(toggle)
+        .children(view_and_new(s, p, g))
         .child(if open { dots } else { session_view::style::hover_reveal(dots) });
     if joining {
         head = head.fill(ink.bg).box_shadow(Pal::ring_in(ink.rail));
@@ -364,6 +370,32 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
         head = head.offset(0.0, shift);
     }
     head
+}
+
+/// Cengokill's fork (`tab-groups-ui.tsx`, `TabGroupHeader`): on hover a group header also offers the
+/// grouping menu (sliders, kept shown while it is open) and, for a project's group, a new session in
+/// that project on its server.
+fn view_and_new(s: &App, p: &Pal, g: &Group) -> Vec<El> {
+    let view_key = format!("tg-view-{}", g.key);
+    let view_open = s.popup.open_at(&view_key);
+    let anchor = view_key.clone();
+    let view = super::super::home::projects::icon_button(p, &view_key, t!("tabs.groups.menu"), &ic::OUTLINE_SLIDERS, view_open)
+        .menu_button(view_key.clone(), move |s: &mut App, tx: &mut Tx| open_grouping_menu_at(s, anchor.clone(), tx));
+    let mut out = vec![if view_open { view } else { session_view::style::hover_reveal(view.help(t!("tabs.groups.menu"))) }];
+    let project = (g.kind == Kind::Project).then(|| g.all.first().and_then(|&i| s.tabs.get(i))).flatten();
+    if let Some(t) = project.filter(|t| !t.directory.is_empty()) {
+        let (dir, server) = (t.directory.clone(), t.server.clone());
+        let new = super::super::home::projects::icon_button(p, &format!("tg-new-{}", g.key), t!("command.session.new"), &ic::PLUS, false)
+            .help(t!("command.session.new"))
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                if server != *crate::servers::runtime::active(s) {
+                    crate::servers::runtime::switch(s, &server);
+                }
+                s.new_session_in(&dir, tx)
+            });
+        out.push(session_view::style::hover_reveal(new));
+    }
+    out
 }
 
 fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, nav_order: &[String], show_hints: bool) -> El {
@@ -392,6 +424,9 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         Some(TabItemStatus::Failed) if !active => Some(el().key("failed").size(7.0, 7.0).radius(3.5).fill(p.danger).a11y_hidden()),
         _ => None,
     };
+    // Cengokill's fork (`tab-nav.tsx`, `tab-more`): ⋯ before the close button, the tab's menu.
+    let more = (crate::session_menu_view::field(s, p, &target, UI_MED).is_none() && !session_view::style::touch_controls())
+        .then(|| crate::view::tab_strip::more_button(p, &target, &uid, marked));
     let close_uid = uid.clone();
     let close_btn = row()
         .key(format!("tg-close-{uid}"))
@@ -401,7 +436,7 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         .absolute(0.0, 0.0)
         .size(20.0, 20.0)
         .center()
-        .radius(4.0)
+        .radius(opencode_ui::style::r(4.0))
         .focus_inset(p)
         .hover(p.hover)
         .press(p.pressed)
@@ -452,7 +487,7 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         .pr(4.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .focus_inset(p)
         .fill(if active || dragging.is_some() { p.pressed } else if marked { p.hover } else { Color::TRANSPARENT })
         .hover(if active || dragging.is_some() || marked { Color::TRANSPARENT } else { p.hover })
@@ -480,8 +515,12 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         })
         .child(el().size(16.0, 16.0).center().child(avatar))
         .child(title_el)
+        .children(more)
         .child(tail);
 
+    if active && dragging.is_none() {
+        slot = opencode_ui::style::glass_halo(opencode_ui::style::capsule_glass(slot, true), &format!("tg-glass-{uid}"), opencode_ui::style::r(6.0));
+    }
     if let Some((color, _)) = combine {
         let c = tint(color, p.dark);
         slot = slot.fill(c.bg).box_shadow(Pal::ring_in(c.rail));
@@ -505,13 +544,12 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
 fn open_group_menu(s: &mut App, key: &str, at: rune::PopupAnchor, tx: &mut Tx) {
     let items = tg::metas(s);
     let Some(g) = tg::groups(s, &items).into_iter().flatten().find(|g| g.key == key) else { return };
-    let colors = tg::model::AUTO_COLORS.into_iter().fold(Menu::new(t!("tabs.groups.color")), |m, c| {
-        m.item(Item::new(format!("color:{}", c.name()), color_label(c)).checked(c == g.color))
-    });
-    let mut menu = Menu::new(g.name.clone())
-        .min_width(192.0)
-        .item(Item::new("rename", t!("common.rename")))
-        .submenu("color", t!("tabs.groups.color"), colors);
+    let mut menu = Menu::new(g.name.clone()).min_width(192.0).item(Item::new("rename", t!("common.rename"))).separator();
+    // The colours as one horizontal row of round swatches, as the Electron app's group menu has them.
+    for c in tg::model::AUTO_COLORS {
+        let (light, dark) = (tint(c, false).rail, tint(c, true).rail);
+        menu = menu.item(Item::new(format!("color:{}", c.name()), color_label(c)).swatch([light, light], [dark, dark]).radio(c == g.color).inline());
+    }
     if g.manual_id().is_some() || !g.all.is_empty() {
         menu = menu.separator();
     }

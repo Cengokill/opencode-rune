@@ -297,7 +297,7 @@ fn group_header(
             .pr(32.0)
             .gap(4.0)
             .center_y()
-            .radius(6.0)
+            .radius(opencode_ui::style::r(6.0))
             .focus_inset(p)
             // Commit without `tx.instant()` so the chevron rotates smoothly over 150 ms (`CHEVRON`,
             // `recent-sessions.tsx:1222-1225`, `opencode#66265`).

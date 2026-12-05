@@ -318,7 +318,7 @@ pub fn view(s: &App, p: &Pal, cx: &rune::Cx<App>) -> Vec<El> {
     if error.is_none() {
         description = format!("{description} {}", reason_text(reason));
     }
-    let close = el().key("move-recovery-close").role("button").label_static(t!("common.close")).size(20.0, 20.0).mt(-2.0).mr(-2.0).radius(4.0).center()
+    let close = el().key("move-recovery-close").role("button").label_static(t!("common.close")).size(20.0, 20.0).mt(-2.0).mr(-2.0).radius(opencode_ui::style::r(4.0)).center()
         .hover(p.hover).press(p.pressed)
         .on_press_tx(keep)
         .child(icon(&widgets::DIALOG_CLOSE, 16.0).color(p.icon_muted));
@@ -354,7 +354,7 @@ pub fn view(s: &App, p: &Pal, cx: &rune::Cx<App>) -> Vec<El> {
             // `error-details-text`: a plain `overflow: auto` box's bar (`error-details.css:12-14`).
             .child(session_view::scroller::scroller("move-recovery-error-text").build::<App>(
                 p,
-                col().w_full().max_h(240.0).py(8.0).px(12.0).radius(6.0).fill(p.layer3),
+                col().w_full().max_h(240.0).py(8.0).px(12.0).radius(opencode_ui::style::r(6.0)).fill(p.layer3),
                 text(e).font(ERROR).color(p.text).wrap_anywhere().selectable(true).selection_style(p.field_selection),
             ))
             .child(actions),
@@ -364,7 +364,7 @@ pub fn view(s: &App, p: &Pal, cx: &rune::Cx<App>) -> Vec<El> {
         .key("move-recovery")
         .role("dialog")
         .label_static(t!("plugin.details.move.recovery.title"))
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.layer1)
         .clip_soft(0.0)
         .transition(Transition::none())
