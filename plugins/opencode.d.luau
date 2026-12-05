@@ -843,6 +843,8 @@ export type UiFrameProps = {
     onKey: UiHandler?,
     --- Runs on secondary click (right-click) with window coordinates `{ x, y }`.
     onContextMenu: UiHandler?,
+    --- A liquid glass surface: the layer-01 fill, translucent over a blur of what is behind it, while the Liquid glass setting is on; the plain layer-01 fill otherwise. Leave `fill` unset.
+    glass: boolean?,
 }
 
 --- Text styling: `ui.text` and `ui.shimmer`.
@@ -2269,6 +2271,8 @@ export type UiListboxProps = {
     onKey: UiHandler?,
     --- Runs on secondary click (right-click) with window coordinates `{ x, y }`.
     onContextMenu: UiHandler?,
+    --- A liquid glass surface: the layer-01 fill, translucent over a blur of what is behind it, while the Liquid glass setting is on; the plain layer-01 fill otherwise. Leave `fill` unset.
+    glass: boolean?,
 }
 
 --- `ui.option` props: one selectable option row (`role="option"`) inside a `ui.listbox`.
@@ -2409,6 +2413,8 @@ export type UiOptionProps = {
     onKey: UiHandler?,
     --- Runs on secondary click (right-click) with window coordinates `{ x, y }`.
     onContextMenu: UiHandler?,
+    --- A liquid glass surface: the layer-01 fill, translucent over a blur of what is behind it, while the Liquid glass setting is on; the plain layer-01 fill otherwise. Leave `fill` unset.
+    glass: boolean?,
 }
 
 --- One option of `ui.select`.

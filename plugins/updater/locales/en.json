@@ -46,5 +46,13 @@
   "releaseNotes.action.hideFuture": "Don't show these in the future",
   "releaseNotes.media.alt": "Release preview",
   "common.requestFailed": "Request failed",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "whatsNew.title": "What's New",
+  "whatsNew.subtitle": "OpenCode Rune {{version}}",
+  "whatsNew.description": "See the notes of the latest update",
+  "whatsNew.open": "Show What's New",
+  "whatsNew.command": "What's New in the Latest Update",
+  "whatsNew.close": "Close",
+  "whatsNew.loading": "Loading the release notes…",
+  "whatsNew.failed": "The release notes couldn't be loaded. Check your connection and try again."
 }
