@@ -26,9 +26,8 @@ use std::collections::BTreeMap;
 
 use opencode_ui::popup::PopupHost;
 use rune::{Color, Direction, El, Key, KeyEvent, Shadow, TextStyle, Tx, col, row, rule, text};
-use rune_kit::Switch;
 use serde_json::{Value, json};
-use opencode_ui::palette::{Pal, kit};
+use opencode_ui::palette::Pal;
 
 pub use host::{
     AboutInfo, CommandItem, HttpServer, PluginPageMeta, PluginSearchItem, PluginServerInfo, ProviderRow, ServerEntry, ServerKind, SettingsConfig, SettingsHost, build_channel,
@@ -761,10 +760,47 @@ pub(crate) fn open_external(host: &mut dyn SettingsHost, url: &str, tx: &mut Tx)
     host.open_external(url, tx);
 }
 
-/// Desktop's switch in a settings row (`switch.css`, compact, as the web draws it), with the 4 pt
-/// padding a row gives it, named by the row's `title` and described by `about`.
+/// The switch in a settings row, drawn as iOS's `UISwitch`, with the 4 pt padding a row gives
+/// it, named by the row's `title` and described by `about`.
 pub fn switch(p: &Pal, key: &str, on: bool) -> El {
-    Switch::new(on).web().build(kit(p)).key(key.to_owned()).padding(4.0).labelled_by("title").described_by("about")
+    ios_switch(p, on).key(key.to_owned()).padding(4.0).labelled_by("title").described_by("about")
+}
+
+/// iOS's `UISwitch`: a 51 × 31 capsule, system green when on and a light fill when off, under a
+/// 27 pt white knob 2 pt in that springs across. Press it with `on_press` on the returned element.
+pub(crate) fn ios_switch(p: &Pal, on: bool) -> El {
+    const W: f32 = 51.0;
+    const H: f32 = 31.0;
+    const KNOB: f32 = 27.0;
+    const INSET: f32 = 2.0;
+    // `systemGreen` and the off track of `UISwitch`, each in its light and dark appearance.
+    let track = match (on, p.dark) {
+        (true, false) => rune::color::hex("#34c759").unwrap_or(Color::BLACK),
+        (true, true) => rune::color::hex("#30d158").unwrap_or(Color::BLACK),
+        (false, false) => rune::color::hex("#e9e9eb").unwrap_or(Color::BLACK),
+        (false, true) => rune::color::hex("#39393d").unwrap_or(Color::BLACK),
+    };
+    let spring = rune::Spring::from_response(0.35, 0.8);
+    let knob = rune::el()
+        .key("thumb")
+        .size(KNOB, KNOB)
+        .absolute(if on { W - INSET - KNOB } else { INSET }, INSET)
+        .radius(KNOB / 2.0)
+        .fill(Color::WHITE)
+        .shadow(3.0, 8.0, Color::BLACK.alpha(0.15))
+        .shadow(3.0, 1.0, Color::BLACK.alpha(0.06))
+        .box_shadow(Shadow { spread: 0.5, color: Color::BLACK.alpha(0.04), ..Shadow::default() })
+        .motion(spring);
+    let control = rune::el()
+        .key("control")
+        .size(W, H)
+        .radius(H / 2.0)
+        .fill(track)
+        .focus_ring(opencode_ui::focus::WIDTH, opencode_ui::focus::OFFSET, opencode_ui::focus::color(p))
+        .motion(spring)
+        .child(knob)
+        .a11y_hidden();
+    row().role("switch").checked(on).center_y().focusable(true).child(control)
 }
 
 /// `--v2-elevation-button-neutral`: a drop and the 0.5px ring outside the button, and in dark the

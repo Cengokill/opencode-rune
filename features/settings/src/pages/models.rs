@@ -10,10 +10,9 @@ use opencode_ui::focus::FocusExt;
 use opencode_ui::popup::{self, Item, Menu, MenuButton as _, PopupHost};
 use opencode_ui::widgets::{self, badge};
 use rune::{Align, Color, El, Tx, col, el, icon, row, rule, text};
-use rune_kit::Switch;
 use rune_theme_opencode::icons as ic;
 use serde_json::{Value, json};
-use opencode_ui::palette::{Pal, kit};
+use opencode_ui::palette::Pal;
 use opencode_kit::model::Model;
 
 use super::{NAME, NAME_REGULAR, catalog, filter_field, header_with, page, tab_no_results};
@@ -516,11 +515,8 @@ fn model_row<H: SettingsHost + 'static>(s: &H, p: &Pal, m: &Model) -> El {
         .center_y()
         .child(text(m.name.clone()).font(NAME_REGULAR).color(p.text).grow(1.0).shrink().min_w(0.0).truncate().help_when_truncated(m.name.clone()).help_above())
         .child(
-            Switch::new(shown)
-                .web()
+            crate::ios_switch(p, shown)
                 .label(m.name.clone())
-                .hide_label()
-                .on_toggle_tx(move |s: &mut H, tx: &mut Tx| toggle_model_visibility(s, &key, !shown, tx))
-                .build(kit(p)),
+                .on_press_tx(move |s: &mut H, tx: &mut Tx| toggle_model_visibility(s, &key, !shown, tx)),
         )
 }
