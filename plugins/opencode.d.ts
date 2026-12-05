@@ -1321,6 +1321,11 @@ interface UiFrameProps {
      * @since 1.15
      */
     onContextMenu?: UiHandler;
+    /**
+     * A liquid glass surface: the layer-01 fill, translucent over a blur of what is behind it, while the Liquid glass setting is on; the plain layer-01 fill otherwise. Leave `fill` unset.
+     * @since 1.19
+     */
+    glass?: boolean;
 }
 
 /** Text styling: `ui.text`, `ui.rich`, and `ui.shimmer`. */
@@ -3087,6 +3092,11 @@ interface UiListboxProps {
      * @since 1.15
      */
     onContextMenu?: UiHandler;
+    /**
+     * A liquid glass surface: the layer-01 fill, translucent over a blur of what is behind it, while the Liquid glass setting is on; the plain layer-01 fill otherwise. Leave `fill` unset.
+     * @since 1.19
+     */
+    glass?: boolean;
 }
 
 /** `ui.option` props: one selectable option row (`role="option"`) inside a `ui.listbox`. */
@@ -3386,6 +3396,11 @@ interface UiOptionProps {
      * @since 1.15
      */
     onContextMenu?: UiHandler;
+    /**
+     * A liquid glass surface: the layer-01 fill, translucent over a blur of what is behind it, while the Liquid glass setting is on; the plain layer-01 fill otherwise. Leave `fill` unset.
+     * @since 1.19
+     */
+    glass?: boolean;
 }
 
 /** One option of `ui.select`. */

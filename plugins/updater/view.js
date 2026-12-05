@@ -1,5 +1,5 @@
-// What the Updater plugin draws: Preferences > Updates (`section.tsx`) and the release
-// highlights after an update (`whats-new.tsx`).
+// What the Updater plugin draws: Preferences > Updates (`section.tsx`) and What's New, with the
+// notes of Cengokill's fork's GitHub releases.
 
 const ui = require("@opencode/ui");
 
@@ -83,162 +83,117 @@ view.section = function (i18n, v, input) {
             button
         )
     );
+    rows.push(
+        ui.settingsRow(
+            {
+                id: "settings-whats-new",
+                title: i18n.T("whatsNew.title"),
+                description: i18n.T("whatsNew.description"),
+            },
+            ui.button({ key: "whats-new-button", text: i18n.T("whatsNew.open"), onPress: input.openNotes })
+        )
+    );
     return ui.settingsList({ key: "settings-updates", title: i18n.T("section.title") }, rows);
 };
 
-// The release highlights after an update: all entries in one vertical scrollable changelog,
-// rendering media only on entries that carry one, with a real opt-out checkbox and Close button.
-view.highlights = function (i18n, v, input) {
-    const highlights = Array.isArray(input.highlights) ? input.highlights : [];
-    const failedMedia = input.failedMedia || null;
-    const rows = [];
-
-    for (let i = 0; i < highlights.length; i++) {
-        const feature = highlights[i];
-        if (!feature) {
-            continue;
-        }
-        if (rows.length > 0) {
-            rows.push(ui.divider({ key: `release-divider-${i}`, shrink: false }));
-        }
-        const itemChildren = [
-            ui.text(feature.title || "", {
-                key: `release-title-${i + 1}`,
-                size: 14,
-                weight: "semibold",
-                lineHeight: 20,
-                tracking: -0.04,
-                color: "text-strong",
-                wrap: true,
-                w: "full",
-            }),
-        ];
-        if (feature.description) {
-            itemChildren.push(
-                ui.text(feature.description, {
-                    key: `release-desc-${i + 1}`,
-                    size: 13,
-                    weight: "regular",
-                    lineHeight: 20,
-                    tracking: -0.04,
-                    color: "text-base",
-                    wrap: true,
+// What's New (Compositor Windows' window): the title, the app and its version, the notes in a
+// liquid glass card that scrolls, Don't show these in the future, and Close. Several releases each
+// start with their name. Cengokill's fork: Desktop's dialog pages through the changelog's
+// highlights (`whats-new.tsx`), which the fork's releases don't carry.
+view.notes = function (i18n, v, input) {
+    const shown = input.shown;
+    const body = [];
+    if (shown.status === "ready") {
+        const releases = shown.content.releases;
+        releases.forEach((release, i) => {
+            if (releases.length > 1) {
+                body.push(
+                    ui.text(release.title, {
+                        key: `release-title-${i + 1}`,
+                        size: 18,
+                        weight: 600,
+                        lineHeight: 26,
+                        color: "text-strong",
+                        wrap: true,
+                        mt: i > 0 ? 24 : 0,
+                    })
+                );
+            }
+            body.push(
+                ui.markdown({
+                    key: `release-notes-${i + 1}`,
+                    source: release.body,
+                    size: 14,
+                    lineHeight: 24,
+                    selectable: true,
                     w: "full",
                 })
             );
-        }
-        const m = feature.media;
-        if (m && (m.type === "image" || m.type === "video") && !(failedMedia && failedMedia[i])) {
-            const label = m.alt || feature.title || i18n.T("releaseNotes.media.alt");
-            itemChildren.push(
-                ui.box(
-                    {
-                        key: `release-media-${i + 1}`,
-                        w: "full",
-                        h: 252,
-                        mt: 8,
-                        shrink: false,
-                        radius: 6,
-                        fill: "surface-1",
-                        border: "border-weak",
-                        borderWidth: 0.5,
-                        clip: true,
-                    },
-                    [
-                        m.type === "image"
-                            ? ui.image({
-                                  key: `release-media-image-${i + 1}`,
-                                  src: m.src,
-                                  w: "full",
-                                  h: "full",
-                                  fit: "cover",
-                                  label,
-                              })
-                            : ui.video({
-                                  key: `release-media-video-${i + 1}`,
-                                  src: m.src,
-                                  w: "full",
-                                  h: "full",
-                                  fit: "cover",
-                                  label,
-                              }),
-                    ]
-                )
-            );
-        }
-        rows.push(
-            ui.col(
-                {
-                    key: `release-item-${i + 1}`,
-                    w: "full",
-                    minW: 0,
-                    shrink: false,
-                    py: 12,
-                    gap: 4,
-                },
-                itemChildren
-            )
+        });
+    } else if (shown.status === "loading") {
+        body.push(
+            ui.row({ key: "release-loading", gap: 10, align: "center" }, [
+                ui.loader({ size: 16 }),
+                ui.text(i18n.T("whatsNew.loading"), { size: 14, color: "text-weak" }),
+            ])
+        );
+    } else {
+        body.push(
+            ui.text(i18n.T("whatsNew.failed"), {
+                key: "release-failed",
+                size: 14,
+                lineHeight: 22,
+                color: "text-weak",
+                wrap: true,
+            })
         );
     }
-
-    return ui.col({ key: "release-notes", w: "full", shrink: true, minH: 0 }, [
-        ui.dialogHeader({
-            key: "release-header",
-            title: i18n.T("releaseNotes.title"),
-            closeLabel: i18n.T("common.close"),
-            wrapTitle: false,
-            shrink: false,
-        }),
-        ui.divider({ key: "release-header-divider", shrink: false }),
-        ui.col(
+    return ui.col({ key: "release-notes", w: "full", h: "full", pad: 32, gap: 20 }, [
+        ui.col({ gap: 6 }, [
+            ui.text(i18n.T("whatsNew.title"), {
+                size: 30,
+                weight: 650,
+                lineHeight: 38,
+                color: "text-strong",
+                tracking: -0.4,
+            }),
+            ui.text(i18n.T("whatsNew.subtitle", { version: input.version }), {
+                size: 14,
+                lineHeight: 20,
+                color: "text-weak",
+            }),
+        ]),
+        ui.frame(
             {
-                key: "release-list",
-                w: "full",
-                shrink: true,
+                key: "release-card",
+                glass: true,
+                grow: 1,
                 minH: 0,
+                radius: 18,
+                border: "border-weak",
                 scrollY: true,
-                px: 16,
-                py: 4,
             },
-            rows
+            [ui.col({ px: 28, py: 24, gap: 4, w: "full" }, body)]
         ),
-        ui.divider({ key: "release-footer-divider", shrink: false }),
-        ui.row(
-            {
-                key: "release-footer",
-                w: "full",
-                px: 16,
-                py: 12,
-                gap: 12,
-                justify: "between",
-                align: "center",
-                shrink: false,
-            },
-            [
-                ui.checkbox({
-                    key: "release-hide",
-                    text: i18n.T("releaseNotes.action.hideFuture"),
-                    checked: input.hidden === true,
-                    shrink: true,
-                    minW: 0,
-                    onChange: (event) => {
-                        if (typeof input.setHidden === "function") {
-                            input.setHidden(event.checked === true);
-                        } else if (event.checked === true && typeof input.disable === "function") {
-                            input.disable();
-                        }
-                    },
-                }),
-                ui.button({
-                    key: "release-primary",
-                    text: i18n.T("common.close"),
-                    variant: "contrast",
-                    autofocus: true,
-                    shrink: false,
-                    onPress: input.close,
-                }),
-            ]
-        ),
+        ui.row({ align: "center", gap: 12 }, [
+            // Turns release notes off, as Desktop's What's New offers (`whats-new.tsx`); Last update still opens it.
+            ui.button({
+                key: "release-hide",
+                text: i18n.T("releaseNotes.action.hideFuture"),
+                variant: "ghost",
+                size: "small",
+                onPress: input.disable,
+            }),
+            ui.spacer(),
+            ui.button({
+                key: "release-close",
+                text: i18n.T("whatsNew.close"),
+                variant: "primary",
+                size: "large",
+                autofocus: true,
+                onPress: input.close,
+            }),
+        ]),
     ]);
 };
 

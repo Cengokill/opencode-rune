@@ -426,6 +426,7 @@ pub static UI_FRAME_PROPS: PropsSpec = PropsSpec::new("UiFrameProps", Some(&UI_B
     PropSpec::new("keys", PropType::List("string"), false),
     PropSpec::new("onKey", PropType::Handler, false),
     PropSpec::new("onContextMenu", PropType::Handler, false),
+    PropSpec::new("glass", PropType::Bool, false),
 ]);
 
 /// `UiGenUiProps`.
