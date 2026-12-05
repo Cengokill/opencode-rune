@@ -15,7 +15,7 @@
   "releaseNotes.title": "Notes de version",
   "releaseNotes.description": "Afficher les fenêtres contextuelles « Quoi de neuf » après les mises à jour",
   "check.title": "Vérifier les mises à jour",
-  "check.description": "Rechercher manuellement les mises à jour et installer toute mise à jour disponible",
+  "check.description": "Rechercher manuellement une nouvelle version d'OpenCode",
   "menu.check": "Rechercher les mises à jour…",
   "dialog.checkFailed.message": "La recherche de mises à jour a échoué.",
   "dialog.checkFailed.title": "Erreur de mise à jour",
