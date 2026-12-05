@@ -65,7 +65,29 @@ pub trait Platform: Send + Sync + 'static {
 
 /// This build's updater, or `None` where none runs (a development build, a build without a
 /// release feed, a bare `cargo` binary on macOS). Linux only checks: it offers the download.
+///
+/// The fork follows its own GitHub releases on every system (`github`), offering the release
+/// page instead of the anoma.ly feed, whose signed builds it doesn't make. Only a debug build
+/// given a test feed (`OPENCODE_RUNE_UPDATE_FEED`) still runs the platform's own updater. The
+/// platform's own rules still decide whether this install updates at all (`github_allowed`:
+/// administrator policy, package managers) and still clear an earlier update's leftovers.
 pub fn make(exe: &Path, version: &str, build_channel: &str, updates: PathBuf) -> Option<Arc<dyn Platform>> {
+    // The same variable each platform's updater reads for its test feed.
+    #[cfg(windows)]
+    let test_feed = super::feed::debug_feed();
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let test_feed = super::feed::debug_release_url();
+    #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+    if test_feed.is_none() {
+        let github = super::github::platform(version, build_channel)?;
+        #[cfg(windows)]
+        let allowed = super::windows::github_allowed(exe, &updates);
+        #[cfg(target_os = "macos")]
+        let allowed = super::mac::github_allowed(exe, &updates);
+        #[cfg(target_os = "linux")]
+        let allowed = super::linux::github_allowed(exe, &updates);
+        return allowed.then(|| Arc::new(github) as Arc<dyn Platform>);
+    }
     #[cfg(target_os = "macos")]
     {
         let _ = (version, build_channel);

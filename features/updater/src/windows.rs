@@ -127,6 +127,20 @@ fn updates_disabled_by_policy() -> bool {
         .any(|hive| hive.open(POLICY_KEY).and_then(|key| key.get_u32("DisableUpdates")).is_ok_and(|v| v != 0))
 }
 
+/// What a build following the fork's GitHub releases (`github`) keeps from this updater: the
+/// administrator's `DisableUpdates` policy, and the start-up cleanup of an earlier update's
+/// leftovers (`sweep`). `false` keeps the updater off.
+pub(crate) fn github_allowed(exe: &Path, updates: &Path) -> bool {
+    if updates_disabled_by_policy() {
+        log(&format!(r"updater: off (DisableUpdates is set under {POLICY_KEY})"));
+        return false;
+    }
+    if let Some(root) = exe.parent() {
+        sweep(root, updates);
+    }
+    true
+}
+
 /// Whether this install is the setup's: its receipt names it, or (a setup from before the
 /// receipt) an Apps & features entry of the app does, and then its receipt is written now. A
 /// debug build testing a local feed counts as one.

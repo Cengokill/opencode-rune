@@ -88,6 +88,25 @@ pub struct Mac {
     staged: Mutex<Option<Staged>>,
 }
 
+/// Whether a build following the fork's GitHub releases (`github`) may offer them: not when the
+/// bundle's `DisableUpdates` policy is set. Clears an earlier update's stages and swap leftovers,
+/// as [`platform`] does at start.
+pub(crate) fn github_allowed(exe: &Path, updates: &Path) -> bool {
+    let app = exe.canonicalize().ok().and_then(|exe| bundle_root_from_exe(&exe));
+    if let Some(app) = &app
+        && let Ok(bundle) = bundle_info(app)
+        && updates_disabled_by_policy(&bundle.id)
+    {
+        eprintln!("updater: off (DisableUpdates is set for {})", bundle.id);
+        return false;
+    }
+    sweep_old_stages(updates);
+    if let Some(app) = &app {
+        sweep_swap_leftovers(app);
+    }
+    true
+}
+
 /// The updater for the running bundle, when it's a team build; `None` keeps it off.
 pub fn platform(exe: &Path, updates: PathBuf) -> Option<Mac> {
     let exe = exe.canonicalize().ok()?;
