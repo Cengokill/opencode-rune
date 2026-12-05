@@ -12,10 +12,9 @@ use opencode_ui::popup::{self, Item, Menu, PopupHost};
 use opencode_ui::widgets::{self, badge};
 use opencode_ui::model_paint::Event as PaintEvent;
 use rune::{Align, Color, Cursor, Drag, El, Phase, PointerButton, Tx, col, el, icon, row, rule, text};
-use rune_kit::Switch;
 use rune_theme_opencode::icons as ic;
 use serde_json::{Value, json};
-use opencode_ui::palette::{Pal, kit};
+use opencode_ui::palette::Pal;
 use opencode_kit::model::Model;
 
 use super::{NAME, NAME_REGULAR, catalog, filter_field, header_with, page, tab_no_results};
@@ -686,11 +685,8 @@ fn build_model_row<H: SettingsHost + 'static>(p: &Pal, m: &Model, shown: bool) -
         .on_press(move |s: &mut H, tx: &mut Tx| toggle_model_visibility(s, &press_key, !shown, tx))
         .child(text(m.name.to_string()).font(NAME_REGULAR).color(p.text).grow(1.0).shrink().min_w(0.0).truncate().help_when_truncated(m.name.to_string()).help_above())
         .child(
-            Switch::new(shown)
-                .web()
+            crate::ios_switch(p, shown)
                 .label(m.name.to_string())
-                .hide_label()
-                .on_toggle_tx(move |s: &mut H, tx: &mut Tx| toggle_model_visibility(s, &key, !shown, tx))
-                .build(&kit(p)),
+                .on_press_tx(move |s: &mut H, tx: &mut Tx| toggle_model_visibility(s, &key, !shown, tx)),
         )
 }
