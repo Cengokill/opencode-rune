@@ -113,7 +113,7 @@ impl Engine {
     /// app, the one every build before `net_trust` checked with alone. An update check must never
     /// fail where the build before it passed: a build that can't verify its feed could never fetch
     /// the build that repairs it.
-    fn call<T>(timeout: Duration, https_only: bool, send: impl Fn(ureq::Agent) -> Result<T, ureq::Error>) -> Result<T, ureq::Error> {
+    pub(crate) fn call<T>(timeout: Duration, https_only: bool, send: impl Fn(ureq::Agent) -> Result<T, ureq::Error>) -> Result<T, ureq::Error> {
         match send(Self::agent(timeout, https_only, false)) {
             Err(e) if net_trust::is_certificate_refusal(&e) => {
                 eprintln!("updater: the system's certificate check refused the update server ({e}); trying the built-in root list");

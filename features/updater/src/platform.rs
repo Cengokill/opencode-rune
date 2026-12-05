@@ -65,7 +65,15 @@ pub trait Platform: Send + Sync + 'static {
 
 /// This build's updater, or `None` where none runs (a development build, a build without a
 /// release feed, a bare `cargo` binary on macOS). Linux only checks: it offers the download.
+///
+/// The fork follows its own GitHub releases on every system (`github`), offering the release
+/// page instead of the anoma.ly feed, whose signed builds it doesn't make. Only a debug build
+/// given a test feed (`OPENCODE_RUNE_UPDATE_FEED`) still runs the platform's own updater.
 pub fn make(exe: &Path, version: &str, build_channel: &str, updates: PathBuf) -> Option<Arc<dyn Platform>> {
+    #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+    if super::feed::debug_release_url().is_none() {
+        return super::github::platform(version, build_channel).map(|p| Arc::new(p) as Arc<dyn Platform>);
+    }
     #[cfg(target_os = "macos")]
     {
         let _ = (version, build_channel);

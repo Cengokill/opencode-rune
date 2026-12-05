@@ -37,6 +37,8 @@ pub mod apply;
 pub mod dialog;
 pub mod engine;
 mod feed;
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+mod github;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
