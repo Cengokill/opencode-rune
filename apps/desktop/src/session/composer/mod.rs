@@ -8,6 +8,7 @@ pub mod location_missing;
 pub mod mentions;
 pub mod pickers;
 pub mod prompt_history;
+pub mod prompt_rewrite;
 pub mod quote;
 pub mod slash;
 pub mod suggestions;

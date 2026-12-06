@@ -479,4 +479,20 @@ impl Server {
         let verb = if enabled { "connect" } else { "disconnect" };
         self.call("POST", &format!("/api/experimental/mcp/{}/{verb}{}", encode_component(name), location_query(dir)), None).map(|_| ())
     }
+
+    /// The text a model answers `prompt` with, for a prompt that belongs to no session
+    /// (`POST /api/experimental/generate/text`, `packages/protocol/src/groups/generate.ts`):
+    /// `model`'s when it names one, else the server's default. Nothing joins a conversation.
+    pub fn generate_text(&self, prompt: &str, model: Option<&crate::model::ModelRef>) -> Result<String, String> {
+        let mut body = json!({ "prompt": prompt });
+        if let Some(m) = model.filter(|m| !m.id.is_empty() && !m.provider.is_empty()) {
+            body["model"] = json!({ "id": m.id, "providerID": m.provider });
+            if !m.variant.is_empty() {
+                body["model"]["variant"] = json!(m.variant);
+            }
+        }
+        let value = self.call_within("POST", "/api/experimental/generate/text", Some(body), Duration::from_secs(120))?;
+        let text = value["data"]["text"].as_str().or_else(|| value["text"].as_str()).map(str::trim).unwrap_or_default();
+        if text.is_empty() { Err("empty reply".to_owned()) } else { Ok(text.to_owned()) }
+    }
 }
