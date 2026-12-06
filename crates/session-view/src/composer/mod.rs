@@ -340,6 +340,10 @@ pub trait ComposerHost: TimelineHost {
         None
     }
     fn composer_on_change(&mut self, _tx: &mut Tx) {}
+    /// The draft takes no typing for now, as while a model rewrites it.
+    fn composer_locked(&self) -> bool {
+        false
+    }
     fn composer_set_hovered(&mut self, _hovered: bool) {}
     fn composer_on_key(&mut self, _ev: &KeyEvent, _tx: &mut Tx) -> bool {
         false
@@ -692,7 +696,8 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
                                             ),
                                             s.composer_shell_mode(),
                                         )
-                                        .key("prompt"))
+                                        .key("prompt")
+                                        .read_only(s.composer_locked()))
                                         // `ps-4 pt-4 pb-2`, and 12 less the gutter at the end
                                         // (`editor.tsx:314`, `editor.css:29-34`), on the editor itself,
                                         // so they follow its own direction and cover the full 44 pt hit box.

@@ -44,6 +44,7 @@ harness-log = { path = "../../crates/harness-log" }
 opencode-code-view = { path = "../../crates/opencode-code-view" }
 opencode-feature-annotations = { path = "../../features/annotations" }
 opencode-feature-composer-input = { path = "../../features/composer-input" }
+opencode-feature-prompt-rewrite = { path = "../../features/prompt-rewrite" }
 opencode-feature-connect = { path = "../../features/connect" }
 opencode-feature-egg = { path = "../../features/egg" }
 opencode-feature-files = { path = "../../features/files" }

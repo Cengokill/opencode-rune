@@ -23,6 +23,7 @@ members = [
     "features/open-in",
     "features/panels",
     "features/projects",
+    "features/prompt-rewrite",
     "features/restore",
     "features/review",
     "features/session-menu",

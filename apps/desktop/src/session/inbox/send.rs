@@ -98,6 +98,8 @@ impl App {
         // Held, not dropped, while the session still opens (`submit.rs`).
         if self.hold_submit(mode) { return; }
         if crate::dictation::submit_mode(self, mode) { return; }
+        // A model is rewriting the draft: it goes once it is back.
+        if crate::prompt_rewrite::locked(self) { return; }
         if self.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() {
             return self.submit_shell(alternate, tx);
         }

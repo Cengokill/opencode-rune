@@ -268,6 +268,9 @@ impl ComposerHost for App {
     fn composer_held_height(&self) -> Option<f32> {
         self.kernel.slots.get(&crate::suggestions::SUGGEST).state.held_height()
     }
+    fn composer_locked(&self) -> bool {
+        crate::prompt_rewrite::locked(self)
+    }
     fn composer_on_change(&mut self, tx: &mut Tx) {
         crate::plugin_host::services::composer_state::on_composer_edit(self);
         crate::tab_hints::cancel(self, tx);
@@ -388,7 +391,7 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     let speed = s.speed_shown().then(|| model::capitalize(&s.picker_current(Kind::Speed)));
     let badge = session_view::pickers::view::model_trigger_badge(s, &model.key());
     let badge_text = badge.as_ref().map(|(l, _)| l.as_str());
-    let fold_with = |effort: Option<&str>| folds(s, scope, agent.as_deref(), &model_label, badge_text, [effort, speed.as_deref()], mic.is_some(), dictating);
+    let fold_with = |effort: Option<&str>| folds(s, scope, agent.as_deref(), &model_label, badge_text, [effort, speed.as_deref()], mic.is_some(), dictating, true);
     let fold = fold_with(s.has_effort().then_some(effort.as_str()).filter(|_| !default_effort));
     let effort_shows = s.has_effort() && fold.effort && (!default_effort || fold_with(Some(effort.as_str())) == fold);
     let agent = agent.and_then(|name| match fold.agent {
@@ -427,6 +430,10 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     // Shell mode keeps only Exit beside Send (`editor.tsx:491-528`), unless a dictation runs.
     // It goes and comes back at once, so Exit never lands over it; while it shows, it rides the
     // composer's edge as Send does (an instant-changes slot would jump to where it lands).
+    // Its rewrite button stands before the mic, and folds with it.
+    if fold.mic && !s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() {
+        out.push(opencode_feature_prompt_rewrite::toolbar(s, p).transition(rune::Transition::none()));
+    }
     out.extend(mic.filter(|_| (fold.mic && !s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell()) || dictating).map(|m| m.transition(rune::Transition::none())));
     out
 }
@@ -443,6 +450,7 @@ fn folds(
     after: [Option<&str>; 2],
     mic: bool,
     dictating: bool,
+    rewrite: bool,
 ) -> narrow::Toolbar {
     let room = rune::memo::layout_with(&super::header::scoped(scope, "composer"), |r| r[2] - 16.0);
     // A ghost button: 11 in, then the chevron 4 after the label and 7 from the end, or 11.
@@ -457,6 +465,10 @@ fn folds(
             items.push(narrow::text_w(t!("ui.promptInput.exitShell"), UI_MED) + keys + 12.0 + 10.0);
         }
         if mic && (t.mic || dictating) {
+            items.push(28.0);
+        }
+        // The rewrite button folds with the mic.
+        if rewrite && t.mic && !s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() {
             items.push(28.0);
         }
         match (agent, t.agent) {

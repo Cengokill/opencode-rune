@@ -1,0 +1,15 @@
+[package]
+name = "opencode-feature-prompt-rewrite"
+version = "0.0.1"
+description = "Composer button that asks a model to rewrite the draft prompt, with a way back to the original, for OpenCode (Rune)"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+opencode-i18n = { path = "../../crates/opencode-i18n" }
+opencode-ui = { path = "../../crates/opencode-ui" }
+rune.workspace = true
+
+[lints]
+workspace = true
