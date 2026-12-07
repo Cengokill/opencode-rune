@@ -232,7 +232,10 @@ fn sessions_column(s: &App, p: &Pal, selected: Option<&model::Project>, tier: Ti
         // Desktop's DOM. `right-0` is physical, so it stays on the right right to left as well.
         // Pinned to the line's end, which mirrors: Desktop's `right-0` stays physical in a right-to-left
         // interface and lands on the first group's name; this sits at the left, clear of it.
-        header = header.child(new_session_button(p).pin(None, Some(tier.header_top()), Some(0.0), None).paint_order(-1));
+        // Cengokill's fork: the export and import bar sits between the header and the list, so the
+        // first group's line is that much lower.
+        let top = tier.header_top() + crate::shell::sync::BAR_H;
+        header = header.child(new_session_button(p).pin(None, Some(top), Some(0.0), None).paint_order(-1));
     }
 
     // The groups' `pt-1 md:pt-3 pb-16`; the empty state sits straight in the list.

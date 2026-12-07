@@ -19,7 +19,7 @@ use rune::{FileDialogOptions, Tx};
 use crate::App;
 use plan::{Item, Kind};
 
-pub(crate) use bar::bar;
+pub(crate) use bar::{BAR_H, bar};
 
 pub(crate) static SYNC: Slot<State> = Slot::new();
 
