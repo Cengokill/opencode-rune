@@ -70,7 +70,7 @@ pub(super) fn on_lift_reply<S: TimelineHost>(face: El, p: &Pal, session: &str, i
         .key("lift-grip-slot")
         .pin(Some(-(GRIP[0] + GAP)), Some(0.0), None, Some(0.0))
         .w(GRIP[0] + GAP)
-        .fill(rune::Color::TRANSPARENT)
+        .hit()
         .child(crate::style::hover_reveal(grip));
     face.long_press_delay(HOLD)
         .on_long_press_drag(move |s: &mut S, d: &mut rune::Drag, tx: &mut rune::Tx| s.message_lift(&session, &id, &kept, LiftKind::Reply, d, tx))
