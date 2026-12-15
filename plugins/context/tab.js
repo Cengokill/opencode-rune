@@ -12,6 +12,7 @@ const analyze = require("./analyze");
 const shared = require("./tab_shared");
 const charts = require("./tab_charts");
 const ledger = require("./tab_ledger");
+const compactMenu = require("./compact_menu");
 
 const {
     LINE,
@@ -256,7 +257,7 @@ function panel(env, view, props) {
     const refreshErr = snap.source !== "error" ? analyze.refreshError(env.state.db, sid) : null;
 
     // Outer memo short-circuits the entire panel in 1 hit when an update only touched `rawDialog`.
-    const outerVer = `${snap.rev}:${refreshErr || ""}:${pal.key}:${localeId}:${padX}:${innerW}:${sel || ""}:${hov || ""}:${timeMode}:${env.state.showAllRev}:${rawOpen ? 1 : 0}:${rawOpening ? 1 : 0}:${exporting ? 1 : 0}:${sheenImg || 0}:${hatchImg || 0}:${dotImg || 0}:${totalImg || 0}`;
+    const outerVer = `${snap.rev}:${refreshErr || ""}:${pal.key}:${localeId}:${padX}:${innerW}:${sel || ""}:${hov || ""}:${timeMode}:${env.state.showAllRev}:${rawOpen ? 1 : 0}:${rawOpening ? 1 : 0}:${exporting ? 1 : 0}:${sheenImg || 0}:${hatchImg || 0}:${dotImg || 0}:${totalImg || 0}:${compactMenu.stamp(env, sid)}`;
     const contentNode = view.Memo("ctx-panel-content", outerVer, () => {
         const { smallSet, showCache, cacheLow } = derived;
         const focusKey = hov || sel;
@@ -427,6 +428,8 @@ function panel(env, view, props) {
                 ui.text(tr("noneHint"), { ...SUB, color: "text-muted" }),
             ]));
         } else {
+            const menu = compactMenu.section(env, view, sid, snap);
+            if (menu) body.push(menu);
             if (refreshErr) {
                 body.push(
                     view.Memo("ctx-refresh-err", `${pal.key}:${refreshErr}`, () =>

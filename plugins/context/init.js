@@ -31,6 +31,7 @@ module.exports = plugin.defineWindow((ctx) => {
         Layout: ctx.GetService("Layout"),
         Popover: ctx.GetService("Popover"),
         Dialog: ctx.GetService("Dialog"),
+        Commands: ctx.GetService("Commands"),
         System: ctx.GetService("System"),
         state: null,
         refresh: () => {

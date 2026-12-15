@@ -53,83 +53,9 @@ function themeKey(env) {
     return `${env.Theme.Current().id}:${env.Theme.IsDark()}`;
 }
 
-// The narrow header's usage menu: tokens, cost, context share, then View context usage.
-indicator.menu = function (env, view, _props) {
-    const session = env.Sessions.Routed();
-    if (session == null) {
-        return null;
-    }
-    const usage = indicator.usage(env, session);
-    const font = { size: 13, weight: "regular", lineHeight: 16, tracking: -0.04 };
-    function line(name, value) {
-        return ui.row({ h: 28, px: 12, gap: 16, align: "center" }, [
-            ui.text(name, {
-                size: font.size,
-                weight: font.weight,
-                lineHeight: font.lineHeight,
-                tracking: font.tracking,
-                color: "text-muted",
-                shrink: true,
-            }),
-            ui.spacer(),
-            ui.text(value, {
-                size: font.size,
-                weight: font.weight,
-                lineHeight: font.lineHeight,
-                tracking: font.tracking,
-                tabular: true,
-                truncate: true,
-                color: "text-chrome",
-            }),
-        ]);
-    }
-    const rows = [line(env.I18n.T("usage.tokens"), env.I18n.Number(usage.total))];
-    if (usage.showCost) {
-        rows.push(line(env.I18n.T("usage.cost"), env.I18n.Number(usage.cost, { style: "currency" })));
-    }
-    rows.push(line(env.I18n.T("usage.usage"), `${usage.percent ?? 0}%`));
-    rows.push(ui.box({ w: "full", py: 2 }, [ui.box({ w: "full", h: 1, fill: "border-weak" })]));
-    rows.push(
-        ui.row(
-            {
-                key: "context-usage-view",
-                role: "button",
-                h: 28,
-                pl: 12,
-                pr: 6,
-                align: "center",
-                radius: 4,
-                hover: "surface-hover",
-                hoverTransition: "instant",
-                onPress: () => {
-                    env.Popover.Close();
-                    env.Layout.OpenPanel("main");
-                },
-            },
-            [
-                ui.text(env.I18n.T("usage.view"), {
-                    size: font.size,
-                    weight: font.weight,
-                    lineHeight: font.lineHeight,
-                    tracking: font.tracking,
-                    color: "text-chrome",
-                }),
-            ]
-        )
-    );
-    return ui.col(
-        {
-            key: "context-usage-menu",
-            role: "list",
-            label: env.I18n.T("usage.view"),
-            w: 200,
-            pad: 2,
-            radius: 6,
-            fill: "surface-1",
-            shadow: "floating",
-        },
-        rows
-    );
+let _usageMenu = null;
+indicator.menu = function (env, view, props) {
+    return (_usageMenu || (_usageMenu = require("./usage_menu"))).menu(env, view, props);
 };
 
 // The Context tab's label: the ring in its indicator look, 8 from the title, which keeps the
