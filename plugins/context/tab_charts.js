@@ -2,6 +2,7 @@
 // for the unified Context tab. Avoids container-level fractional `opacity` and redundant rounded
 // `clip: true` wrappers so the panel flattens into a single main render pass.
 
+const { tr } = require("./i18n");
 const ui = require("@opencode/ui");
 const palette = require("./palette");
 const analyze = require("./analyze");
@@ -138,7 +139,7 @@ function getMapLayout(state, snap, pal, innerW) {
         knownItems.push({
             id: "c-small",
             cat: SMALL_KEY,
-            label: smallAllSetup ? "Setup" : "Other",
+            label: smallAllSetup ? tr("setup") : tr("other"),
             value: smallSum,
             share: smallSum / mapDenom,
             kind: "small",
@@ -158,7 +159,7 @@ function getMapLayout(state, snap, pal, innerW) {
     const rects = layoutTreemap(knownItems, 0, 0, knownW, mapH);
     if (unattrW > 2) {
         rects.push({
-            item: { id: "c-other", cat: "unattributed", label: "Unattributed", value: unattrTok, share: unattrTok / mapDenom, kind: "other" },
+            item: { id: "c-other", cat: "unattributed", label: tr("unattributed"), value: unattrTok, share: unattrTok / mapDenom, kind: "other" },
             x: knownW,
             y: 0,
             w: unattrW,
@@ -345,7 +346,7 @@ function buildMap(env, view, pal, snap, innerW, smallSet, sel, hov, sheenImg, ha
 
     const mapHdr = view.Memo("ctx-map-hdr", pal.key, () =>
         ui.row({ w: "full", h: 20, align: "center" }, [
-            ui.text("Used context", { ...SUB, color: "text-muted", noWrap: true }),
+            ui.text(tr("usedContext"), { ...SUB, color: "text-muted", noWrap: true }),
         ])
     );
 
@@ -464,13 +465,13 @@ function buildTemporal(env, view, pal, snap, innerW, smallSet, focusKey, sharedD
     const innerH = chartH - padT - padB;
 
     const hdrNode = view.Memo("ctx-time-hdr", `${mode}:${pal.key}`, () => {
-        const title = mode === "added" ? "Added over time" : mode === "total" ? "Cumulative growth" : "Cache hit rate";
+        const title = mode === "added" ? tr("addedOverTime") : mode === "total" ? tr("cumulative") : tr("cacheRate");
         return ui.row({ w: "full", h: 20, align: "center", justify: "between" }, [
             ui.text(title, { ...SUB, color: "text-muted" }),
             ui.row({ gap: 2 }, [
-                modeBtn(view, "ut-a", "Added", mode === "added", () => { env.state.timeMode = "added"; bump(env); }),
-                modeBtn(view, "ut-t", "Total", mode === "total", () => { env.state.timeMode = "total"; bump(env); }),
-                modeBtn(view, "ut-c", "Cache", mode === "cache", () => { env.state.timeMode = "cache"; bump(env); }),
+                modeBtn(view, "ut-a", tr("added"), mode === "added", () => { env.state.timeMode = "added"; bump(env); }),
+                modeBtn(view, "ut-t", tr("total"), mode === "total", () => { env.state.timeMode = "total"; bump(env); }),
+                modeBtn(view, "ut-c", tr("cache"), mode === "cache", () => { env.state.timeMode = "cache"; bump(env); }),
             ]),
         ]);
     });

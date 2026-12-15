@@ -4,6 +4,7 @@
 //   3. Compact temporal strip (`Added` | `Total` | `Cache`) (`tab_charts.js`)
 //   4. Full granular Ledger (`Session` vs `Setup & rules`) (`tab_ledger.js`)
 
+const { tr } = require("./i18n");
 const ui = require("@opencode/ui");
 const palette = require("./palette");
 const sprites = require("./sprites");
@@ -176,11 +177,11 @@ function getDerived(state, snap) {
 // MAIN UNIFIED PANEL
 // ============================================================================
 function buildCacheHelp(env, snap) {
-    const writeNote = snap.sessCacheWrite > 0 ? ` \u00b7 ${analyze.fmtTok(snap.sessCacheWrite)} write` : "";
-    const scopeLbl = snap.compacted ? "since compaction" : "full session";
-    const stepLbl = `${snap.cacheStepCount} ${snap.cacheStepCount === 1 ? "request" : "requests"}`;
-    const missBit = snap.cacheMissCount > 0 ? ` \u00b7 ${snap.cacheMissCount} ${snap.cacheMissCount === 1 ? "miss" : "misses"} (<50%)` : "";
-    return `Share of input tokens served from cache (${scopeLbl} \u00b7 ${stepLbl})\n${fmtNum(env, snap.sessCacheRead)} read \u00b7 ${fmtNum(env, snap.sessCacheIn)} fresh${writeNote}\nLast request: ${snap.cachePct}%${missBit}`;
+    const writeNote = snap.sessCacheWrite > 0 ? tr("writeNote", { tok: analyze.fmtTok(snap.sessCacheWrite) }) : "";
+    const scopeLbl = snap.compacted ? tr("sinceCompaction") : tr("fullSession");
+    const stepLbl = tr(snap.cacheStepCount === 1 ? "requestOne" : "requestMany", { n: snap.cacheStepCount });
+    const missBit = snap.cacheMissCount > 0 ? tr(snap.cacheMissCount === 1 ? "missOne" : "missMany", { n: snap.cacheMissCount }) : "";
+    return tr("cacheHelp", { scope: scopeLbl, steps: stepLbl, read: fmtNum(env, snap.sessCacheRead), fresh: fmtNum(env, snap.sessCacheIn), write: writeNote, last: snap.cachePct, miss: missBit });
 }
 
 function buildCacheBtn(env, view, snap, cacheActive, cacheLow, compactRow) {
@@ -194,7 +195,7 @@ function buildCacheBtn(env, view, snap, cacheActive, cacheLow, compactRow) {
             align: "center",
             hover: "surface-hover",
             hoverTransition: 0.18,
-            label: `Cache hit ${snap.sessCachePctText}`,
+            label: tr("cacheHit", { pct: snap.sessCachePctText }),
             help: buildCacheHelp(env, snap),
             onPress: view.Handler(() => {
                 env.state.timeMode = cacheActive ? "added" : "cache";
@@ -202,7 +203,7 @@ function buildCacheBtn(env, view, snap, cacheActive, cacheLow, compactRow) {
             }),
         },
         [
-            ui.text(`Cache hit ${snap.sessCachePctText}`, {
+            ui.text(tr("cacheHit", { pct: snap.sessCachePctText }), {
                 ...(compactRow ? MICRO : LINE),
                 tabular: true,
                 color: cacheLow ? "status-warning" : cacheActive ? "text-chrome" : "text-faint",
@@ -271,9 +272,9 @@ function panel(env, view, props) {
             () => {
                 const pctNum = snap.usagePct != null ? snap.usagePct : 0;
                 const heroHelp = snap.limit
-                    ? `${fmtNum(env, snap.measured)} / ${fmtNum(env, snap.limit)} tokens`
-                    : `${fmtNum(env, snap.measured)} tokens`;
-                const warnTag = snap.overflow ? ui.text("Over limit", { ...MICRO, color: "status-danger-strong", noWrap: true }) : null;
+                    ? tr("heroTokens", { used: fmtNum(env, snap.measured), limit: fmtNum(env, snap.limit) })
+                    : tr("heroTokensNoLimit", { used: fmtNum(env, snap.measured) });
+                const warnTag = snap.overflow ? ui.text(tr("overLimit"), { ...MICRO, color: "status-danger-strong", noWrap: true }) : null;
                 const hGap = (w) => ui.box({ w, h: 1, shrink: false });
                 const tokLabel = snap.limit
                     ? (narrowTok ? analyze.fmtTok(snap.measured) : `${analyze.fmtTok(snap.measured)} / ${analyze.fmtTok(snap.limit)}`)
@@ -316,7 +317,7 @@ function panel(env, view, props) {
                                 hoverTransition: 0.18,
                                 onPress: sid === "" ? undefined : view.Handler(() => openRawModal(env, sid)),
                             },
-                            [ui.text("Raw", { size: 11, color: rawOpen ? "text-chrome" : "text-faint", opacity: rawOpening ? 0.45 : 1, noWrap: true })]
+                            [ui.text(tr("raw"), { size: 11, color: rawOpen ? "text-chrome" : "text-faint", opacity: rawOpening ? 0.45 : 1, noWrap: true })]
                         ),
                         ui.row(
                             {
@@ -328,8 +329,8 @@ function panel(env, view, props) {
                                 radius: 4,
                                 hover: "surface-hover",
                                 hoverTransition: 0.18,
-                                label: "Export session JSON",
-                                help: "Export session JSON",
+                                label: tr("exportJson"),
+                                help: tr("exportJson"),
                                 onPress: exporting || sid === "" ? undefined : view.Handler(() => getExporter().startExport(env, sid, bump)),
                             },
                             [ui.icon("download", { size: 13, color: "icon-weak", opacity: exporting || sid === "" ? 0.45 : 1 })]
@@ -373,7 +374,7 @@ function panel(env, view, props) {
                         w: "full",
                         h: 8,
                         shrink: false,
-                        help: snap.compactionTrigger ? `Tick marks auto-compact trigger (${analyze.fmtTok(snap.compactionTrigger)})` : undefined,
+                        help: snap.compactionTrigger ? tr("compactTick", { tok: analyze.fmtTok(snap.compactionTrigger) }) : undefined,
                     },
                     compact([
                         ui.box({ pin: { left: 0, right: 0, top: 2 }, h: 4, radius: 1.5, fill: "surface-2" }),
@@ -394,7 +395,7 @@ function panel(env, view, props) {
 
         const headCache = stackCache
             ? view.Memo("ctx-head-cache", `${snap.rev}:${pal.key}:${localeId}:${cacheActive ? 1 : 0}`, () => {
-                const warnTag = snap.overflow ? ui.text("Over limit", { ...MICRO, color: "status-danger-strong", noWrap: true }) : null;
+                const warnTag = snap.overflow ? ui.text(tr("overLimit"), { ...MICRO, color: "status-danger-strong", noWrap: true }) : null;
                 return ui.row({ w: "full", align: "center", justify: "between", gap: 6 }, compact([buildCacheBtn(env, view, snap, cacheActive, cacheLow, true), warnTag]));
             })
             : null;
@@ -409,21 +410,21 @@ function panel(env, view, props) {
         );
         if (snap.source === "loading") {
             body.push(statusCard("u-loading", 32, 6, [
-                ui.text("Reading active context\u2026", { ...SUB, color: "text-muted" }),
+                ui.text(tr("reading"), { ...SUB, color: "text-muted" }),
             ]));
         } else if (snap.source === "error") {
             body.push(statusCard("u-error", 28, 8, compact([
-                ui.text("Could not load breakdown", { ...LINE_MED, color: "text-chrome" }),
+                ui.text(tr("loadFailed"), { ...LINE_MED, color: "text-chrome" }),
                 snap.note && ui.text(snap.note, { ...MICRO, color: "text-faint", wrap: true, w: "full", minW: 0, shrink: true }),
                 ui.row(
-                    { role: "button", h: 24, px: 10, center: true, radius: 4, fill: "surface-2", hover: "surface-hover", label: "Retry", onPress: view.Handler(() => { analyze.retry(env.state.db, sid); bump(env); }) },
-                    [ui.text("Retry", { ...MICRO, color: "text-chrome" })]
+                    { role: "button", h: 24, px: 10, center: true, radius: 4, fill: "surface-2", hover: "surface-hover", label: tr("retry"), onPress: view.Handler(() => { analyze.retry(env.state.db, sid); bump(env); }) },
+                    [ui.text(tr("retry"), { ...MICRO, color: "text-chrome" })]
                 ),
             ])));
         } else if (snap.reconcile.kind === "no_request" && snap.baseEstTok <= 0) {
             body.push(statusCard(undefined, 32, 4, [
-                ui.text("No context yet", { ...LINE_MED, color: "text-chrome" }),
-                ui.text("Send a message to see what fills the window.", { ...SUB, color: "text-muted" }),
+                ui.text(tr("none"), { ...LINE_MED, color: "text-chrome" }),
+                ui.text(tr("noneHint"), { ...SUB, color: "text-muted" }),
             ]));
         } else {
             if (refreshErr) {
@@ -432,10 +433,10 @@ function panel(env, view, props) {
                         ui.row(
                             { w: "full", minW: 0, px: 10, py: 6, gap: 8, align: "center", justify: "between", radius: 6, fill: "surface-1", border: "border-base", borderWidth: 0.5 },
                             [
-                                ui.text(`Refresh failed: ${refreshErr}`, { ...MICRO, color: "status-warning", wrap: true, w: "full", minW: 0, shrink: true, grow: 1 }),
+                                ui.text(tr("refreshFailed", { error: refreshErr }), { ...MICRO, color: "status-warning", wrap: true, w: "full", minW: 0, shrink: true, grow: 1 }),
                                 ui.row(
-                                    { role: "button", h: 22, px: 8, center: true, radius: 4, fill: "surface-2", hover: "surface-hover", shrink: false, label: "Retry", onPress: view.Handler(() => { analyze.retry(env.state.db, sid); bump(env); }) },
-                                    [ui.text("Retry", { ...MICRO, color: "text-chrome", noWrap: true })]
+                                    { role: "button", h: 22, px: 8, center: true, radius: 4, fill: "surface-2", hover: "surface-hover", shrink: false, label: tr("retry"), onPress: view.Handler(() => { analyze.retry(env.state.db, sid); bump(env); }) },
+                                    [ui.text(tr("retry"), { ...MICRO, color: "text-chrome", noWrap: true })]
                                 ),
                             ]
                         )
@@ -449,7 +450,7 @@ function panel(env, view, props) {
                     view.Memo("ctx-mismatch", `${snap.rev}:${pal.key}`, () =>
                         ui.col(
                             { w: "full", minW: 0, px: 12, py: 8, radius: 6, fill: "surface-1", border: "border-base", borderWidth: 0.5 },
-                            [ui.text(`Estimates exceed model total by ${snap.reconcile.overPct}%. Showing unscaled counts.`, { ...MICRO, color: "status-warning", wrap: true, w: "full", minW: 0, shrink: true })]
+                            [ui.text(tr("exceed", { pct: snap.reconcile.overPct }), { ...MICRO, color: "status-warning", wrap: true, w: "full", minW: 0, shrink: true })]
                         )
                     )
                 );
@@ -458,7 +459,7 @@ function panel(env, view, props) {
             if (snap.reconcile.kind === "drift") {
                 body.push(
                     view.Memo("ctx-drift", `${snap.rev}:${pal.key}`, () =>
-                        ui.text(`Breakdown scaled down ${snap.reconcile.overPct}% to match provider prompt total (cross-model tokenizer drift).`, { ...MICRO, color: "text-faint", wrap: true, w: "full", minW: 0, shrink: true })
+                        ui.text(tr("drift", { pct: snap.reconcile.overPct }), { ...MICRO, color: "text-faint", wrap: true, w: "full", minW: 0, shrink: true })
                     )
                 );
             }
@@ -480,8 +481,8 @@ function panel(env, view, props) {
                     ])
                 );
             };
-            if (derived.sessionBuckets.length > 0) ledgerSection("sec-sess", "Session", derived.sessionBuckets, derived.sessionSum, derived.setupBuckets.length === 0);
-            if (derived.setupBuckets.length > 0) ledgerSection("sec-setup", "Setup & rules", derived.setupBuckets, derived.setupSum, true);
+            if (derived.sessionBuckets.length > 0) ledgerSection("sec-sess", tr("sectionSession"), derived.sessionBuckets, derived.sessionSum, derived.setupBuckets.length === 0);
+            if (derived.setupBuckets.length > 0) ledgerSection("sec-setup", tr("sectionSetup"), derived.setupBuckets, derived.setupSum, true);
         }
 
         return ui.col(

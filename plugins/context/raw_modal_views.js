@@ -2,6 +2,7 @@
 // wire-order tape, and tool section splitting. All opacity dimming stays on leaf nodes and
 // padded preview frames omit redundant rounded `clip: true` wrappers.
 
+const { tr } = require("./i18n");
 const ui = require("@opencode/ui");
 const palette = require("./palette");
 const analyze = require("./analyze");
@@ -57,8 +58,8 @@ function buildImagePreviews(S, images, states, alpha) {
     for (let i = 0; i < images.length; i++) {
         const im = images[i];
         if (im.nonImage) {
-            const modLbl = im.modality === "pdf" ? "PDF document" : im.modality === "audio" ? "Audio clip" : im.modality === "video" ? "Video clip" : "Binary attachment";
-            const subLine = S.compact([im.mime, im.bytes > 0 ? analyze.fmtBytes(im.bytes) : "", "Sent natively as binary part"]).join(" \u00b7 ");
+            const modLbl = im.modality === "pdf" ? tr("modPdf") : im.modality === "audio" ? tr("modAudio") : im.modality === "video" ? tr("modVideo") : tr("modBinary");
+            const subLine = S.compact([im.mime, im.bytes > 0 ? analyze.fmtBytes(im.bytes) : "", tr("sentNative")]).join(" \u00b7 ");
             cards.push(
                 ui.row(
                     { key: `rp-media-${i}`, w: "full", px: 14, py: 12, gap: 10, align: "center", fill: "bg-base", radius: 6, border: "border-weak", borderWidth: 0.5 },
@@ -85,12 +86,12 @@ function buildImagePreviews(S, images, states, alpha) {
         }
         const meta = S.compact([im.name, fmt, im.bytes > 0 ? analyze.fmtBytes(im.bytes) : "", w > 0 && h > 0 ? `${w}\u00d7${h}` : ""]).join(" \u00b7 ");
         const body = im.omitted
-            ? ui.box({ w: "full", h: 72, center: true, fill: "surface-2", radius: 6 }, [ui.text("Preview skipped (over 4 MB)", { size: 11, color: "text-faint", opacity: op })])
+            ? ui.box({ w: "full", h: 72, center: true, fill: "surface-2", radius: 6 }, [ui.text(tr("previewSkipped"), { size: 11, color: "text-faint", opacity: op })])
             : st && st.status === "loaded" && im.imageId
                 ? ui.box({ w: "full", py: 10, px: 10, center: true, fill: "bg-base", radius: 6, border: "border-weak", borderWidth: 0.5 }, [ui.image({ image: im.imageId, w: boxW, h: boxH, fit: "contain", radius: 4, opacity: op })])
                 : st && st.status === "failed"
-                    ? ui.box({ w: "full", h: 64, center: true, fill: "surface-2", radius: 6 }, [ui.text("Could not decode image", { size: 11, color: "text-faint", opacity: op })])
-                    : ui.box({ w: "full", h: 120, center: true, fill: "bg-base", radius: 6, border: "border-weak", borderWidth: 0.5 }, [ui.text("Decoding thumbnail\u2026", { size: 11, color: "text-faint", opacity: op })]);
+                    ? ui.box({ w: "full", h: 64, center: true, fill: "surface-2", radius: 6 }, [ui.text(tr("decodeFailed"), { size: 11, color: "text-faint", opacity: op })])
+                    : ui.box({ w: "full", h: 120, center: true, fill: "bg-base", radius: 6, border: "border-weak", borderWidth: 0.5 }, [ui.text(tr("decoding"), { size: 11, color: "text-faint", opacity: op })]);
         cards.push(ui.col({ key: `rp-img-${i}-${im.imageId || 0}`, w: "full", gap: 6 }, [
             body,
             ui.text(meta, { size: 10.5, tabular: true, color: "text-faint", opacity: op, truncate: true }),
@@ -192,7 +193,7 @@ function buildOrderTape(S, env, view, pal, rm, allItems, totalTok, hovIdx, hover
                 tabular: true,
                 color: "text-faint",
                 noWrap: true,
-                help: active ? `Position in sent prompt (~${analyze.fmtTok(active.offsetTok)} tokens before this part)` : undefined,
+                help: active ? tr("position", { tok: analyze.fmtTok(active.offsetTok) }) : undefined,
             }),
         ]);
     });

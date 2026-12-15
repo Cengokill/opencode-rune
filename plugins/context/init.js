@@ -4,6 +4,7 @@
 
 const plugin = require("@opencode/plugin");
 const indicator = require("./indicator");
+const i18n = require("./i18n");
 
 let _tab = null;
 function loadTab() {
@@ -12,6 +13,7 @@ function loadTab() {
 
 module.exports = plugin.defineWindow((ctx) => {
     const I18n = ctx.GetService("I18n");
+    i18n.set(I18n);
     // Plugin-scoped redraw signal: avoids Contribution.Refresh()'s global plugin_host::EPOCH bump,
     // which otherwise invalidates every unrelated plugin surface and shell region on each hover.
     const changed = ctx.CreateSignal();
@@ -88,7 +90,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddDialog({
         id: "raw",
-        title: "Raw context",
+        title: i18n.tr("rawTitle"),
         size: "x-large",
         render: (view) => ensureTab().rawDialog(env, view),
         onDismiss: () => {

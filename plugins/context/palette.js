@@ -2,6 +2,8 @@
 // For all structural `ui.*` surfaces, prefer semantic token strings (`"bg-base"`, `"surface-1"`,
 // `"surface-2"`, `"surface-3"`, `"border-base"`, `"border-weak"`, `"surface-inverse"`, etc.).
 
+const { tr, locale } = require("./i18n");
+
 function clamp(x) {
     if (x < 0) return 0;
     if (x > 255) return 255;
@@ -125,7 +127,7 @@ let cached = null;
 function resolve(theme) {
     const info = theme.Current();
     const dark = theme.IsDark();
-    const key = `${info.id}:${dark}`;
+    const key = `${info.id}:${dark}:${locale()}`;
     if (cached && cached.key === key) return cached;
 
     const tok = (name) => parseRaw(theme.Resolve(name));
@@ -201,24 +203,24 @@ function resolve(theme) {
 
     // Keep tile fills slightly darker & crisper on dark oc-2 so lifted tinted icons pop cleanly across every hue.
     const cats = {
-        shell: makeCat("shell", "Shell", "Shell", shDot, shFill, shEdge, dotLift, 6.4, layer1),
-        agents: makeCat("agents", "Subagents", "Subagents", agDot, agFill, agEdge, dotLift, 6.4, layer1),
-        codemode: makeCat("codemode", "Code Mode", "Code Mode", cmDot, cmFill, cmEdge, dotLift, 6.4, layer1),
-        files: makeCat("files", "Files", "Files", flDot, flFill, flEdge, dotLift, 6.4, layer1),
-        skills: makeCat("skills", "Skills", "Skills", skDot, skFill, skEdge, dotLift, 6.4, layer1),
-        agents_global: makeCat("agents_global", "AGENTS.md (global)", "Global AGENTS", ggDot, ggFill, ggEdge, dotLift, 6.4, layer1),
-        agents_local: makeCat("agents_local", "AGENTS.md (project)", "Project AGENTS", glDot, glFill, glEdge, dotLift, 6.4, layer1),
-        mcp: makeCat("mcp", "MCP instructions", "MCP", mcDot, mcFill, mcEdge, dotLift, 6.4, layer1),
-        cm_catalog: makeCat("cm_catalog", "Tool catalog", "Catalog", ccDot, ccFill, ccEdge, dotLift, 6.4, layer1),
-        baseline: makeCat("baseline", "System", "System", syDot, syFill, syEdge, dotLift, 5.8, layer1),
-        chat: makeCat("chat", "Messages", "Messages", chDot, chFill, chEdge, dotLift, 6.8, layer1),
-        reasoning: makeCat("reasoning", "Thinking", "Thinking", rsDot, rsFill, rsEdge, dotLift, 6.4, layer1),
-        media: makeCat("media", "Images", "Images", mdDot, mdFill, mdEdge, dotLift, 6.4, layer1),
-        compaction: makeCat("compaction", "Checkpoint", "Checkpoint", cpDot, cpFill, cpEdge, dotLift, 6.0, layer1),
-        notices: makeCat("notices", "Notices", "Notices", ntDot, ntFill, ntEdge, dotLift, 5.8, layer1),
-        unattributed: makeCat("unattributed", "Unattributed", "Unattributed", unDot, unFill, unEdge, dotLift, 6.2, layer1),
-        free: makeCat("free", "Free", "Free", textFaint, frFill, borderWeak, dotLift, 3.0, layer1),
-        reserve: makeCat("reserve", "Reserve", "Reserve", warning, rvFill, borderWeak, dotLift, 3.0, layer1),
+        shell: makeCat("shell", tr("cat.shell"), tr("cat.shell.short"), shDot, shFill, shEdge, dotLift, 6.4, layer1),
+        agents: makeCat("agents", tr("cat.agents"), tr("cat.agents.short"), agDot, agFill, agEdge, dotLift, 6.4, layer1),
+        codemode: makeCat("codemode", tr("cat.codemode"), tr("cat.codemode.short"), cmDot, cmFill, cmEdge, dotLift, 6.4, layer1),
+        files: makeCat("files", tr("cat.files"), tr("cat.files.short"), flDot, flFill, flEdge, dotLift, 6.4, layer1),
+        skills: makeCat("skills", tr("cat.skills"), tr("cat.skills.short"), skDot, skFill, skEdge, dotLift, 6.4, layer1),
+        agents_global: makeCat("agents_global", tr("cat.agents_global"), tr("cat.agents_global.short"), ggDot, ggFill, ggEdge, dotLift, 6.4, layer1),
+        agents_local: makeCat("agents_local", tr("cat.agents_local"), tr("cat.agents_local.short"), glDot, glFill, glEdge, dotLift, 6.4, layer1),
+        mcp: makeCat("mcp", tr("cat.mcp"), tr("cat.mcp.short"), mcDot, mcFill, mcEdge, dotLift, 6.4, layer1),
+        cm_catalog: makeCat("cm_catalog", tr("cat.cm_catalog"), tr("cat.cm_catalog.short"), ccDot, ccFill, ccEdge, dotLift, 6.4, layer1),
+        baseline: makeCat("baseline", tr("cat.baseline"), tr("cat.baseline.short"), syDot, syFill, syEdge, dotLift, 5.8, layer1),
+        chat: makeCat("chat", tr("cat.chat"), tr("cat.chat.short"), chDot, chFill, chEdge, dotLift, 6.8, layer1),
+        reasoning: makeCat("reasoning", tr("cat.reasoning"), tr("cat.reasoning.short"), rsDot, rsFill, rsEdge, dotLift, 6.4, layer1),
+        media: makeCat("media", tr("cat.media"), tr("cat.media.short"), mdDot, mdFill, mdEdge, dotLift, 6.4, layer1),
+        compaction: makeCat("compaction", tr("cat.compaction"), tr("cat.compaction.short"), cpDot, cpFill, cpEdge, dotLift, 6.0, layer1),
+        notices: makeCat("notices", tr("cat.notices"), tr("cat.notices.short"), ntDot, ntFill, ntEdge, dotLift, 5.8, layer1),
+        unattributed: makeCat("unattributed", tr("cat.unattributed"), tr("cat.unattributed.short"), unDot, unFill, unEdge, dotLift, 6.2, layer1),
+        free: makeCat("free", tr("cat.free"), tr("cat.free.short"), textFaint, frFill, borderWeak, dotLift, 3.0, layer1),
+        reserve: makeCat("reserve", tr("cat.reserve"), tr("cat.reserve.short"), warning, rvFill, borderWeak, dotLift, 3.0, layer1),
     };
 
     cached = {

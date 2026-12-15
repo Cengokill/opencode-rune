@@ -2,6 +2,7 @@
 // Dimming is applied directly to leaf icons, text, and pre-blended mini-bar tracks so rows and
 // cards never allocate offscreen composite or rounded-clip render passes.
 
+const { tr } = require("./i18n");
 const ui = require("@opencode/ui");
 const palette = require("./palette");
 const analyze = require("./analyze");
@@ -134,7 +135,7 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
                             {
                                 key: `ulxi-${b.id}-${idx}`,
                                 role: clickable ? "button" : undefined,
-                                label: clickable ? `Inspect ${it.label}` : undefined,
+                                label: clickable ? tr("inspect", { label: it.label }) : undefined,
                                 w: "full",
                                 h: 25,
                                 pl: 33,
@@ -171,14 +172,14 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
                         [ui.text(text, { ...MICRO, tabular: true, color })]
                     );
                     if (extraCount > 0) {
-                        subNodes.push(subFooter(`ulxm-${b.id}`, `Show ${extraCount} more`, "text-faint", () => {
+                        subNodes.push(subFooter(`ulxm-${b.id}`, tr("showMore", { n: extraCount }), "text-faint", () => {
                             env.state.showAllCats[b.id] = true;
                             env.state.showAllRev += 1;
                             bump(env);
                         }));
                     }
                     if (b.count > b.items.length && b.items.length > 0) {
-                        subNodes.push(subFooter(`ulxr-${b.id}`, `Largest ${b.items.length} of ${b.count} \u00b7 View all in Raw`, "text-weak", () => openRawModal(env, snap.sid), `View all ${b.count} in Raw`));
+                        subNodes.push(subFooter(`ulxr-${b.id}`, tr("largest", { shown: b.items.length, count: b.count }), "text-weak", () => openRawModal(env, snap.sid), tr("viewAll", { count: b.count })));
                     }
                     return ui.col(
                         { key: `ulx-${b.id}`, w: "full", py: 3, fill: "surface-1", corners: expLast ? [0, 0, 5.5, 5.5] : undefined },
@@ -220,13 +221,13 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
                         hover: "surface-hover",
                         press: "surface-press",
                         hoverTransition: 0.18,
-                        label: "Unattributed",
+                        label: tr("unattributed"),
                         onHover: view.Handler((ev) => setHover(env, "unattributed", ev)),
                         onPress: view.Handler(() => toggleSelect(env, "unattributed")),
                     },
                     compact([
                         ui.icon(CAT_ICON.unattributed, { size: 13, color: isSel ? "text-chrome" : "text-muted", opacity: otherAlpha }),
-                        ui.text("Unattributed", { ...LINE, color: "text-muted", opacity: otherAlpha, shrink: true, minW: 0, grow: 1 }),
+                        ui.text(tr("unattributed"), { ...LINE, color: "text-muted", opacity: otherAlpha, shrink: true, minW: 0, grow: 1 }),
                         ui.box(
                             { w: barW, h: 3, radius: 1.5, fill: isDim ? pal.trackDimOtherHex : "surface-3", shrink: false },
                             uW > 0 && hatchImg
@@ -242,7 +243,7 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
         if (isSel) {
             rows.push(
                 view.Memo("ctx-ul-other-x", `${pal.key}:${hasMediaRow ? 1 : 0}`, () => {
-                    const note = "Includes tokenizer variance, unpersisted request-time additions (tool schemas or ephemeral plugin context hooks), and any unmeasured media.";
+                    const note = tr("otherNote");
                     return ui.col({ key: "ul-other-x", w: "full", minW: 0, pl: 33, pr: 12, py: 7, fill: "surface-1", corners: !hasMediaRow ? [0, 0, 5.5, 5.5] : undefined }, [
                         ui.text(note, { ...MICRO, color: "text-faint", wrap: true, w: "full", minW: 0, shrink: true }),
                     ]);
@@ -257,7 +258,7 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
             view.Memo("ctx-ul-img", `${snap.rev}:${pal.key}:${wide ? 1 : 0}`, () => {
                 const dimTip = snap.media.sampleDims.length > 0 ? ` (${snap.media.sampleDims[0]})` : "";
                 return ui.row(
-                    { key: "ul-img", w: "full", h: 25, px: 12, gap: 8, align: "center", help: `Image tile tokens are opaque to the client${dimTip}.` },
+                    { key: "ul-img", w: "full", h: 25, px: 12, gap: 8, align: "center", help: tr("imageOpaque", { dims: dimTip }) },
                     [
                         ui.icon(CAT_ICON.media, { size: 13, color: pal.cats.media.iconHex }),
                         ui.text(`${snap.media.count} images`, { ...SUB, color: "text-muted", shrink: true, minW: 0, grow: 1 }),

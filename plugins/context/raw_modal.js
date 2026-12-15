@@ -2,6 +2,7 @@
 // pinned `All | Input | Output [| Error]` bar, on-demand image previews, and
 // non-image media metadata cards.
 
+const { tr } = require("./i18n");
 const ui = require("@opencode/ui");
 const palette = require("./palette");
 const analyze = require("./analyze");
@@ -215,7 +216,7 @@ function applyLoadedPart(env, rm, part, res) {
         rm.partState = { idx: part.idx, status: "ready", text: entry.text, sections, toolView, meta: entry.meta, chars: entry.chars, images: previews };
     } else {
         releaseRawPreviews(env, rm);
-        rm.partState = { idx: part.idx, status: "error", text: "", sections: null, toolView: null, meta: "", chars: 0, images: [], error: (res && res.error) || "Could not load part." };
+        rm.partState = { idx: part.idx, status: "error", text: "", sections: null, toolView: null, meta: "", chars: 0, images: [], error: (res && res.error) || tr("partFailed") };
     }
 }
 
@@ -297,7 +298,7 @@ function openRawModal(env, sid, targetItem) {
         if (!idxRes || !idxRes.ok) {
             env.state.rawOpening = 0;
             S.bump(env);
-            env.Toast.Error("Could not open raw context", (idxRes && idxRes.error) || "Request failed.");
+            env.Toast.Error(tr("rawFailed"), (idxRes && idxRes.error) || tr("requestFailed"));
             return;
         }
         const items = Array.isArray(idxRes.items) ? idxRes.items : [];
@@ -353,7 +354,7 @@ function rawDialog(env, view) {
     const rm = env.state.rawModal;
     if (!rm || !rm.data) {
         return ui.col({ w: "full", h: "full", center: true }, [
-            ui.text("No session selected.", { ...S.SUB, color: "text-faint" }),
+            ui.text(tr("noSession"), { ...S.SUB, color: "text-faint" }),
         ]);
     }
     const pal = palette.resolve(env.Theme);
@@ -373,14 +374,14 @@ function rawDialog(env, view) {
         () => {
             if (railEntries.length === 0) {
                 return ui.box({ w: 276, shrink: false, h: "full", py: 32, center: true }, [
-                    ui.text("No parts in this section.", { ...S.SUB, color: "text-faint" }),
+                    ui.text(tr("noParts"), { ...S.SUB, color: "text-faint" }),
                 ]);
             }
             const renderRailRow = (ri) => {
                 const ent = railEntries[ri];
                 if (!ent) return ui.box({ w: "full", h: 32 });
                 if (ent.kind === "header") {
-                    const sLabel = ent.slot === "system" ? "System" : ent.slot === "tools" ? "Tools" : "Messages";
+                    const sLabel = ent.slot === "system" ? tr("system") : ent.slot === "tools" ? tr("tools") : tr("messages");
                     return ui.row(
                         { key: ent.key, w: "full", h: ent.first ? 28 : 40, pt: ent.first ? 0 : 12, pb: 2, px: 8, align: "center", justify: "between", shrink: false },
                         S.compact([
@@ -462,34 +463,34 @@ function rawDialog(env, view) {
         const bodyAlpha = isSwapping ? 0.45 : 1;
         const monoText = (txt, color) => ui.text(txt, { size: 12, mono: true, lineHeight: 20, wrap: true, selectable: true, color, opacity: bodyAlpha });
         if (!sel) {
-            return ui.box({ w: "full", grow: 1, center: true }, [ui.text("Select a part to inspect.", { ...S.SUB, color: "text-faint" })]);
+            return ui.box({ w: "full", grow: 1, center: true }, [ui.text(tr("selectPart"), { ...S.SUB, color: "text-faint" })]);
         }
         if (!ps) {
-            return ui.box({ w: "full", grow: 1, center: true }, [ui.text("Loading\u2026", { ...S.SUB, color: "text-faint" })]);
+            return ui.box({ w: "full", grow: 1, center: true }, [ui.text(tr("loading"), { ...S.SUB, color: "text-faint" })]);
         }
         if (ps.status === "error") {
-            return ui.box({ w: "full", grow: 1, center: true, px: 28 }, [ui.text(ps.error || "Unavailable.", { ...S.SUB, color: "text-muted", wrap: true })]);
+            return ui.box({ w: "full", grow: 1, center: true, px: 28 }, [ui.text(ps.error || tr("unavailable"), { ...S.SUB, color: "text-muted", wrap: true })]);
         }
         const imgCards = views.buildImagePreviews(S, ps.images, imgSample.states, bodyAlpha);
         if (toolView) {
             let contentNodes;
             if (tMode === "input") {
-                contentNodes = [monoText(toolView.inp || "(empty)", "text-chrome")];
+                contentNodes = [monoText(toolView.inp || tr("empty"), "text-chrome")];
             } else if (tMode === "output") {
-                contentNodes = S.compact([monoText(toolView.out || "(empty)", "text-chrome"), ...imgCards]);
+                contentNodes = S.compact([monoText(toolView.out || tr("empty"), "text-chrome"), ...imgCards]);
             } else if (tMode === "error" && toolView.err) {
                 contentNodes = [monoText(toolView.err, "status-danger")];
             } else {
                 contentNodes = [
-                    ui.col({ w: "full", gap: 8 }, [ui.text("Input", { size: 11, weight: "medium", color: "text-faint", opacity: bodyAlpha }), monoText(toolView.inp || "(empty)", "text-chrome")]),
+                    ui.col({ w: "full", gap: 8 }, [ui.text(tr("input"), { size: 11, weight: "medium", color: "text-faint", opacity: bodyAlpha }), monoText(toolView.inp || tr("empty"), "text-chrome")]),
                     ui.box({ w: "full", h: 0.5, fill: "border-weak", opacity: bodyAlpha, my: 4 }),
-                    ui.col({ w: "full", gap: 8 }, [ui.text("Output", { size: 11, weight: "medium", color: "text-faint", opacity: bodyAlpha }), monoText(toolView.out || "(empty)", "text-muted")]),
+                    ui.col({ w: "full", gap: 8 }, [ui.text(tr("output"), { size: 11, weight: "medium", color: "text-faint", opacity: bodyAlpha }), monoText(toolView.out || tr("empty"), "text-muted")]),
                     ...imgCards,
                 ];
                 if (toolView.err) {
                     contentNodes.push(
                         ui.box({ w: "full", h: 0.5, fill: "border-weak", opacity: bodyAlpha, my: 4 }),
-                        ui.col({ w: "full", gap: 8 }, [ui.text("Error", { size: 11, weight: "medium", color: "status-danger", opacity: bodyAlpha }), monoText(toolView.err, "status-danger")])
+                        ui.col({ w: "full", gap: 8 }, [ui.text(tr("error"), { size: 11, weight: "medium", color: "status-danger", opacity: bodyAlpha }), monoText(toolView.err, "status-danger")])
                     );
                 }
             }
@@ -531,10 +532,10 @@ function rawDialog(env, view) {
             };
             return ui.row({ w: "full", h: 32, px: 18, gap: 4, align: "center", shrink: false }, [
                 ui.row({ gap: 2, align: "center" }, S.compact([
-                    secTab("ts-all", "all", "All", 0, false),
-                    secTab("ts-in", "input", "Input", toolView.inTok, false),
-                    secTab("ts-out", "output", "Output", toolView.outTok, false),
-                    toolView.err && secTab("ts-err", "error", "Error", toolView.errTok, true),
+                    secTab("ts-all", "all", tr("all"), 0, false),
+                    secTab("ts-in", "input", tr("input"), toolView.inTok, false),
+                    secTab("ts-out", "output", tr("output"), toolView.outTok, false),
+                    toolView.err && secTab("ts-err", "error", tr("error"), toolView.errTok, true),
                 ])),
             ]);
         })
@@ -576,25 +577,25 @@ function rawDialog(env, view) {
                             ui.text(selSubShort, { size: 11, tabular: true, color: "text-faint", truncate: true, shrink: true, minW: 0, help: selSubHelp || undefined }),
                         ]),
                         ui.row({ gap: 4, align: "center", shrink: false }, [
-                            stepBtn("rp-prev", "Previous part", "\u2039", hasPrev, -1),
-                            stepBtn("rp-next", "Next part", "\u203a", hasNext, 1),
+                            stepBtn("rp-prev", tr("prevPart"), "\u2039", hasPrev, -1),
+                            stepBtn("rp-next", tr("nextPart"), "\u203a", hasNext, 1),
                             views.pillBtn(
                                 view,
                                 {
                                     key: "rp-copy",
-                                    label: toolView && tMode !== "all" ? `Copy ${tMode}` : "Copy",
+                                    label: toolView && tMode !== "all" ? tr("copyMode", { mode: tr(tMode).toLowerCase() }) : tr("copy"),
                                     px: 9,
                                     gap: 5,
                                     disabled: copyDisabled,
                                     onPress: () => {
                                         if (env.state.rawModal !== rm || !copyText) return;
                                         env.System.CopyText(copyText);
-                                        env.Toast.Info(toolView && tMode !== "all" ? `Copied ${tMode}` : "Copied part", sel.title);
+                                        env.Toast.Info(toolView && tMode !== "all" ? tr("copiedMode", { mode: tr(tMode) }) : tr("copiedPart"), sel.title);
                                     },
                                 },
                                 [
                                     ui.icon("copy", { size: 12, color: "icon-weak", opacity: copyAlpha }),
-                                    ui.text("Copy", { size: 11.5, tracking: -0.01, color: "text-muted", opacity: copyAlpha, noWrap: true }),
+                                    ui.text(tr("copy"), { size: 11.5, tracking: -0.01, color: "text-muted", opacity: copyAlpha, noWrap: true }),
                                 ]
                             ),
                         ]),
@@ -605,11 +606,11 @@ function rawDialog(env, view) {
         : null;
 
     const dlgHeader = view.Memo("rm-dlg-hdr", pal.key, () =>
-        ui.dialogHeader({ title: "Raw context", closeLabel: "Close", wrapTitle: false })
+        ui.dialogHeader({ title: tr("rawTitle"), closeLabel: tr("close"), wrapTitle: false })
     );
 
     const filterBar = view.Memo("rm-filter-bar", `${rm.seq}:${rm.filter}:${pal.key}`, () => {
-        const summaryText = `${allItems.length} parts \u00b7 ${data.measuredPrompt > 0 ? analyze.fmtTok(data.measuredPrompt) : `~${analyze.fmtTok(totalTok)}`}`;
+        const summaryText = tr("partsSummary", { n: allItems.length, tokens: data.measuredPrompt > 0 ? analyze.fmtTok(data.measuredPrompt) : `~${analyze.fmtTok(totalTok)}` });
         const filterTab = (key, id, label, keepSelection) => {
             const active = rm.filter === id;
             return views.pillBtn(
@@ -632,10 +633,10 @@ function rawDialog(env, view) {
         };
         return ui.row({ w: "full", h: 28, align: "center", justify: "between", gap: 12, shrink: false }, [
             ui.row({ gap: 2, align: "center" }, [
-                filterTab("rm-f-all", "all", "All", true),
-                filterTab("rm-f-sys", "system", "System", false),
-                filterTab("rm-f-tls", "tools", "Tools", false),
-                filterTab("rm-f-msg", "messages", "Messages", true),
+                filterTab("rm-f-all", "all", tr("all"), true),
+                filterTab("rm-f-sys", "system", tr("system"), false),
+                filterTab("rm-f-tls", "tools", tr("tools"), false),
+                filterTab("rm-f-msg", "messages", tr("messages"), true),
             ]),
             ui.text(summaryText, { size: 11, tabular: true, color: "text-faint", opacity: 0.8, noWrap: true }),
         ]);

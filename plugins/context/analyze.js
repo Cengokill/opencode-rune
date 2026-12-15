@@ -5,7 +5,8 @@
 //
 // Pure HTTP client: when an older server returns 404/501, shows an upgrade prompt.
 
-const UPGRADE_SERVER_ERR = "Context breakdown requires a newer OpenCode server. Upgrade your server and retry.";
+const { tr } = require("./i18n");
+const upgradeErr = () => tr("err.upgrade");
 const CATS = ["compaction", "codemode", "files", "shell", "agents", "media", "skills", "agents_global", "agents_local", "mcp", "cm_catalog", "baseline", "reasoning", "chat", "notices"];
 const CAT_SET = new Set(CATS);
 const MAX_TEXT = 120000;
@@ -114,8 +115,8 @@ function fmtPct(ratio) {
 
 function bucketLabel(b, fb, mediaInfo) {
     if (!b) return fb || "";
-    if (b.id === "agents_global") return b.count > 1 ? `AGENTS.md (${b.count} global)` : "AGENTS.md (global)";
-    if (b.id === "agents_local") return b.count > 1 ? `AGENTS.md (${b.count} dirs)` : "AGENTS.md (project)";
+    if (b.id === "agents_global") return b.count > 1 ? tr("agentsGlobalN", { n: b.count }) : tr("cat.agents_global");
+    if (b.id === "agents_local") return b.count > 1 ? tr("agentsLocalN", { n: b.count }) : tr("cat.agents_local");
     if (b.id === "media") {
         const mimes = mediaInfo && Array.isArray(mediaInfo.mimes) ? mediaInfo.mimes : [];
         let hasNonImg = false;
@@ -128,7 +129,7 @@ function bucketLabel(b, fb, mediaInfo) {
                 if (NON_IMG_EXT_RE.test(String((it && it.label) || ""))) { hasNonImg = true; break; }
             }
         }
-        return hasNonImg ? "Media" : "Images";
+        return hasNonImg ? tr("media") : tr("cat.media");
     }
     return fb || b.id;
 }
@@ -440,7 +441,7 @@ function flushUsageFetch(sid) {
                     commit({ kind: "ready", key, srv, _snap: snap, _snapKey: sKey }, unchanged && !hadError);
                 }
             } else {
-                commit({ kind: "error", key, reason: UPGRADE_SERVER_ERR, prev }, false);
+                commit({ kind: "error", key, reason: upgradeErr(), prev }, false);
             }
         } catch (e) {
             commit({ kind: "error", key, reason: String(e), prev }, false);
@@ -527,13 +528,13 @@ function load(env, dbStates, sid, session) {
         return snap;
     }
     if (sid && st && st.kind === "loading") return cachedEmptySnapshot(sid, "loading", null, session, env.Models);
-    if (sid && st && st.kind === "error") return cachedEmptySnapshot(sid, "error", st.reason || UPGRADE_SERVER_ERR, session, env.Models);
+    if (sid && st && st.kind === "error") return cachedEmptySnapshot(sid, "error", st.reason || upgradeErr(), session, env.Models);
     return cachedEmptySnapshot(sid, "empty", null, session, env.Models);
 }
 
 function refreshError(dbStates, sid) {
     const st = sid ? dbStates[sid] : null;
-    return st && st.kind === "error" ? (st.reason || UPGRADE_SERVER_ERR) : null;
+    return st && st.kind === "error" ? (st.reason || upgradeErr()) : null;
 }
 
 function retry(dbStates, sid) {
@@ -580,7 +581,7 @@ async function fetchRawIndex(env, sid) {
             messageCount: msgIds.size || msgParts, totalChars, totalEstTok, items,
         };
     }
-    return { ok: false, error: UPGRADE_SERVER_ERR };
+    return { ok: false, error: upgradeErr() };
 }
 
 function createMediaCollector() {
@@ -659,19 +660,19 @@ function extractMessageMedia(m, content, ref, media) {
 }
 
 function formatCompaction(m, tag) {
-    if (m.type !== "compaction") return { meta: `serialized into <recent-context> (${m.type})`, text: String(m.text || JSON.stringify(m, null, 2)) };
-    if (tag === "native" || (m.native && m.native.messages && !m.summary)) return { meta: "native provider checkpoint", text: JSON.stringify((m.native && m.native.messages) || [], null, 2) };
-    if (tag === "recent") return { meta: "stored recent context", text: String((m.metadata && m.metadata.recent) || "") };
+    if (m.type !== "compaction") return { meta: tr("m.serialized", { type: m.type }), text: String(m.text || JSON.stringify(m, null, 2)) };
+    if (tag === "native" || (m.native && m.native.messages && !m.summary)) return { meta: tr("m.native"), text: JSON.stringify((m.native && m.native.messages) || [], null, 2) };
+    if (tag === "recent") return { meta: tr("m.recent"), text: String((m.metadata && m.metadata.recent) || "") };
     let text = String(m.summary || "");
     if (m.metadata && Array.isArray(m.metadata.subagents) && m.metadata.subagents.length) {
         text += "\n\n\u2500\u2500 SUBAGENTS \u2500\u2500\n" + m.metadata.subagents.map((s) => `- ${s.id} (${s.agent}, ${s.status}): ${s.title || ""}`).join("\n");
     }
-    return { meta: "compaction checkpoint summary", text };
+    return { meta: tr("m.summary"), text };
 }
 
 async function fetchItemText(env, sid, item, throughSeq) {
-    if (item && typeof item.inlineText === "string") return { ok: true, meta: item.meta || "live server", ...truncateText(item.inlineText) };
-    if (!item || !item.ref) return { ok: false, error: "Preview unavailable for this item." };
+    if (item && typeof item.inlineText === "string") return { ok: true, meta: item.meta || tr("liveServerOnly"), ...truncateText(item.inlineText) };
+    if (!item || !item.ref) return { ok: false, error: tr("err.preview") };
     const ref = item.ref;
 
     // 1. Prompt-backed refs (`system`, `instruction`, `tools`).
@@ -679,13 +680,13 @@ async function fetchItemText(env, sid, item, throughSeq) {
         const srv = await getUsageWithText(env, sid, throughSeq);
         const sys = srv && srv.prompt && Array.isArray(srv.prompt.system) ? srv.prompt.system : [];
         const hit = findPromptEntry(sys, ref, item) || sys[0];
-        if (hit && hit.text) return { ok: true, meta: `live server \u00b7 ${hit.source || "system[0]"}`, ...truncateText(hit.text) };
-        return { ok: false, error: UPGRADE_SERVER_ERR };
+        if (hit && hit.text) return { ok: true, meta: tr("liveServer", { source: hit.source || "system[0]" }), ...truncateText(hit.text) };
+        return { ok: false, error: upgradeErr() };
     }
     if (ref.kind === "instruction" && !ref.messageID) {
         const srv = await getUsageWithText(env, sid, throughSeq);
         const hit = findPromptEntry(srv && srv.prompt && Array.isArray(srv.prompt.system) ? srv.prompt.system : [], ref, item);
-        return hit && hit.text ? { ok: true, meta: `live server \u00b7 ${hit.source || "system"}`, ...truncateText(hit.text) } : { ok: false, error: "Verbatim text not returned by server for this item." };
+        return hit && hit.text ? { ok: true, meta: tr("liveServer", { source: hit.source || "system" }), ...truncateText(hit.text) } : { ok: false, error: tr("err.verbatim") };
     }
     if (ref.kind === "tools") {
         const srv = await getUsageWithText(env, sid, throughSeq);
@@ -693,9 +694,9 @@ async function fetchItemText(env, sid, item, throughSeq) {
         if (tools.length > 0) {
             const pick = ref.name ? tools.filter((t) => t && (t.label === ref.name || t.source === ref.name)) : tools;
             const joined = (pick.length ? pick : tools).map((t) => `=== ${t.label || "tool"}${t.tokens ? ` (~${t.tokens} tok)` : ""} ===\n${t.text || JSON.stringify(t, null, 2)}`).join("\n\n");
-            return { ok: true, meta: "live server \u00b7 tools.definitions[]", ...truncateText(joined) };
+            return { ok: true, meta: tr("liveServer", { source: "tools.definitions[]" }), ...truncateText(joined) };
         }
-        return { ok: false, error: "Tool definitions are only available while the session workspace is mounted." };
+        return { ok: false, error: tr("err.tools") };
     }
 
     // 2. Message-backed refs (`part`, `message`, `compaction`, `instruction` w/ messageID).
@@ -738,7 +739,7 @@ async function fetchItemText(env, sid, item, throughSeq) {
         }
     }
 
-    return { ok: false, error: UPGRADE_SERVER_ERR };
+    return { ok: false, error: upgradeErr() };
 }
 
 module.exports = { load, refreshError, retry, fetchItemText, fetchRawIndex, fmtTok, fmtBytes, fmtPct, bucketLabel };
