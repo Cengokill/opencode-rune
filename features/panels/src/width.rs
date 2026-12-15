@@ -326,7 +326,21 @@ pub fn chat_width(host: &dyn PanelsHost, zoomed_w: f32) -> f32 {
         return (avail - COMPACT_SIDE_W).max(SESSION_MIN_W).min(avail);
     }
     let (width, resized) = stored_session_width(host);
+    // Cengokill's fork (issue #8): the Context tab first opens at about half of the side region
+    // the chat panel's default width leaves (never under the side pane's minimum).
+    if !resized && context_shown(host) {
+        let side = ((avail - SESSION_DEFAULT_W) / 2.0).max(SIDE_PANE_MIN_W);
+        return clamp_session_width(avail - side, avail, side_wide(host), true);
+    }
     clamp_session_width(width, avail, side_wide(host), resized)
+}
+
+/// Whether the routed session's selected side tab is the Context plugin's.
+fn context_shown(host: &dyn PanelsHost) -> bool {
+    routed_side(host)
+        .and_then(|st| st.tab_state.tabs.selected.get(&SessionPane::Side))
+        .and_then(|key| crate::tabs::split_panel_key(key))
+        .is_some_and(|(plugin, _)| plugin == "context")
 }
 
 /// The side region's open width: what the chat panel leaves of the row.
