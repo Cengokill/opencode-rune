@@ -671,6 +671,7 @@ fn palette_cache_bytes() -> usize {
                 .iter()
                 .flatten()
                 .flatten()
+                .flatten()
                 .filter(|s| s.get().is_some())
                 .count()
                 .saturating_mul(size_of::<Kit>()),

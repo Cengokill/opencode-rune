@@ -129,7 +129,7 @@ pub fn make(exe: &Path, version: &str, build_channel: &str, updates: PathBuf) ->
     if test_feed.is_none() {
         let github = super::github::platform(version, build_channel)?;
         #[cfg(windows)]
-        let allowed = super::windows::github_allowed(exe, &updates);
+        let allowed = super::windows::github_allowed(exe, &updates, version);
         #[cfg(target_os = "macos")]
         let allowed = super::mac::github_allowed(exe, &updates);
         #[cfg(target_os = "linux")]

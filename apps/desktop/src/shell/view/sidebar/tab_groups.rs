@@ -490,7 +490,7 @@ fn view_and_new(s: &App, p: &Pal, g: &Group) -> Vec<El> {
         let (dir, server) = (t.directory.clone(), t.server.clone());
         let new = super::super::home::projects::icon_button(p, &format!("tg-new-{}", g.key), t!("command.session.new"), &ic::PLUS, false)
             .help(t!("command.session.new"))
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            .on_press(move |s: &mut App, tx: &mut Tx| {
                 if server != *crate::servers::runtime::active(s) {
                     crate::servers::runtime::switch(s, &server);
                 }

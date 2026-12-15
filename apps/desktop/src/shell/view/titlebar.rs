@@ -236,7 +236,7 @@ fn nav_button(p: &Pal, key: &str, label: &str, glyph: &'static Icon, pressed: bo
 fn layout_button(s: &App, p: &Pal) -> El {
     let side = s.tab_layout() == TabLayout::Vertical;
     let label = if side { t!("settings.general.row.interfaceMode.top") } else { t!("settings.general.row.interfaceMode.side") };
-    nav_button(p, "tab-layout", label, &ic::LAYOUT_LEFT, side).help(label).motion(GLIDE).on_press_tx(|s: &mut App, tx: &mut Tx| {
+    nav_button(p, "tab-layout", label, &ic::LAYOUT_LEFT, side).help(label).motion(GLIDE).on_press(|s: &mut App, tx: &mut Tx| {
         let to = if s.tab_layout() == TabLayout::Vertical { TabLayout::Horizontal } else { TabLayout::Vertical };
         s.set_tab_layout(to, tx);
     })

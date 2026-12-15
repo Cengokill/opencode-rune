@@ -224,7 +224,7 @@ fn build<S: PopupHost + 'static>(
                         .border(1.5, ring)
                         .hover(p.hover)
                         .on_hover_change(move |s: &mut S, inside: bool, tx: &mut Tx| hover_row(s, lvl, m, inside, tx))
-                        .on_press_tx(move |s: &mut S, tx: &mut Tx| if nested { choose_at(s, lvl, m, tx) } else { choose(s, m, tx) })
+                        .on_press(move |s: &mut S, tx: &mut Tx| if nested { choose_at(s, lvl, m, tx) } else { choose(s, m, tx) })
                         .child(dot);
                     swatches = swatches.child(takes_focus(button));
                     at += 1;

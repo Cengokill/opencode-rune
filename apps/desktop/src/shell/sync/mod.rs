@@ -58,7 +58,7 @@ impl Feature<App> for SyncFeature {
             OverlayRegistration::<App>::new(OVERLAY_ID)
                 .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
                     let p = crate::palette::pal(s.dark(cx));
-                    dialog::view(s, p, cx)
+                    dialog::view(s, &p, cx)
                 })
                 .with_dismiss(|s, _| cancel(s)),
         );

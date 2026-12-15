@@ -140,13 +140,13 @@ fn updates_disabled_by_policy() -> bool {
 /// What a build following the fork's GitHub releases (`github`) keeps from this updater: the
 /// administrator's `DisableUpdates` policy, and the start-up cleanup of an earlier update's
 /// leftovers (`sweep`). `false` keeps the updater off.
-pub(crate) fn github_allowed(exe: &Path, updates: &Path) -> bool {
+pub(crate) fn github_allowed(exe: &Path, updates: &Path, version: &str) -> bool {
     if updates_disabled_by_policy() {
         log(&format!(r"updater: off (DisableUpdates is set under {POLICY_KEY})"));
         return false;
     }
     if let Some(root) = exe.parent() {
-        sweep(root, updates);
+        sweep::sweep(root, updates, version, None);
     }
     true
 }

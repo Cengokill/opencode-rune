@@ -687,6 +687,6 @@ fn build_model_row<H: SettingsHost + 'static>(p: &Pal, m: &Model, shown: bool) -
         .child(
             crate::ios_switch(p, shown)
                 .label(m.name.to_string())
-                .on_press_tx(move |s: &mut H, tx: &mut Tx| toggle_model_visibility(s, &key, !shown, tx)),
+                .on_press(move |s: &mut H, tx: &mut Tx| toggle_model_visibility(s, &key, !shown, tx)),
         )
 }

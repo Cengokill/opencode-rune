@@ -70,7 +70,7 @@ fn table_need(s: &App) -> Option<f32> {
         .take(RECENT)
         .flat_map(|a| a.parts.iter())
         .filter_map(|p| match p {
-            Part::Text { text } if text.contains('|') => Some(widest_table(text)),
+            Part::Text { text } if text.with_str(|t| t.contains('|')) => Some(text.with_str(widest_table)),
             _ => None,
         })
         .reduce(f32::max)
@@ -165,7 +165,7 @@ pub fn control(s: &App, p: &Pal) -> El {
                 DRAG.set(Some(v));
             }
         })
-        .build(kit(p));
+        .build(&kit(p));
     // Left of the header's actions (the context ring, its count, the panel toggle), whatever they are now:
     // the header ends 10 from the page's edge, and the pill stands 10 short of the actions.
     let right = 10.0 + rune::memo::layout_with("header-actions", |r| r[2]).unwrap_or(112.0) + 10.0;

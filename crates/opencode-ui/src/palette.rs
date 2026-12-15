@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use rune::{Color, El, Shadow, Theme};
 use rune_kit::{Kit, ScrollBarStyle};
 use rune_kit::syntax::SyntaxTheme;
+mod fork;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pal {
@@ -747,8 +748,7 @@ pub fn pal(dark: bool) -> Arc<Pal> {
 /// Cached per theme generation and released when themes reload or unload.
 pub fn kit(p: &Pal) -> Arc<Kit> {
     let srgb = rune::theme::blends_srgb();
-    // Cengokill's fork: the kit's popups frost while liquid glass is on, so its kits are cached apart.
-    let glass = crate::style::glass();
+    let glass = crate::style::glass(); // Cengokill's fork: popups frost with it, so its kits are cached apart.
     if p.theme == 0 {
         return Arc::clone(
             DEFAULT_KITS[p.dark as usize][srgb as usize][p.readable as usize][glass as usize]
@@ -770,31 +770,12 @@ pub fn scroll_bar(p: &Pal) -> ScrollBarStyle {
     ScrollBarStyle::scroll_view(&kit(p)).thumb(p.border_muted).thumb_hover(p.q.border_strong)
 }
 
-/// CompositorWindows' controls (`VisualStyle.cpp`): capsule buttons of translucent white (black in
-/// the light appearance) with a 1 px rim, a blue primary, 8 pt fields and a pill segmented control.
-fn compositor_kit(k: &mut Kit, p: &Pal) {
-    let ink = if p.dark { rune::Color::WHITE } else { rune::Color::BLACK };
-    k.radius = rune_kit::Radius { xs: 4.0, sm: 8.0, md: 14.0, lg: 16.0, xl: 20.0 };
-    k.c.bg_button_neutral = ink.alpha(if p.dark { 0.10 } else { 0.06 });
-    k.elevation.button_neutral = vec![
-        rune::Shadow { spread: 1.0, color: ink.alpha(if p.dark { 0.18 } else { 0.12 }), inset: true, ..rune::Shadow::default() },
-        rune::Shadow { y: 1.0, blur: 3.0, color: rune::Color::BLACK.alpha(if p.dark { 0.30 } else { 0.08 }), ..rune::Shadow::default() },
-    ];
-    k.c.bg_icon_button_contrast = p.bg_accent;
-    k.c.submit_fg = rune::Color::WHITE;
-    k.metrics.field = Some(rune_kit::FieldMetrics { radius: 8.0, ..rune_kit::FieldMetrics::kit(k) });
-    k.metrics.segmented = Some(rune_kit::SegmentedMetrics { radius: 14.0, ..rune_kit::SegmentedMetrics::kit(k) });
-}
-
 fn kit_from(p: &Pal) -> Kit {
     let mut k = rune_theme_opencode::kit(p.dark).clone();
     // The kit's controls ring in the app's `border-focus` (`assets/theme.json`), the same as
     // `crate::focus`, in the default theme too.
     k.c.border_focus = p.v2.border_focus;
-    // Cengokill's fork (`glass.css`): the kit's own popups (selects, hover cards) frost too.
-    if crate::style::glass() {
-        k.metrics.popup_backdrop = Some(rune_kit::PopupBackdrop::frosted(22.0, crate::style::GLASS_FILL));
-    }
+    fork::frost_popups(&mut k); // Cengokill's fork (`glass.css`): the kit's own popups frost too.
     if p.theme == 0 {
         return k;
     }
@@ -810,9 +791,7 @@ fn kit_from(p: &Pal) -> Kit {
     for (state, theirs, fg) in [(&mut c.success, v.success, p.diff_add), (&mut c.danger, v.danger, p.diff_del), (&mut c.warning, v.warning, p.warning), (&mut c.info, v.info, p.info)] {
         *state = rune_kit::StateColors { fg, icon: fg, ..theirs };
     }
-    if crate::themes::all().get(p.theme).is_some_and(|i| i.id == crate::themes::COMPOSITOR) {
-        compositor_kit(&mut k, p);
-    }
+    fork::compositor(&mut k, p);
     // The system contrast theme (`forced-colors: active`): fields draw a text-colour edge and
     // focus as a ring in its highlight, the accent there (opencode#65100).
     k.forced = is_contrast(p.theme).then_some(p.bg_accent);

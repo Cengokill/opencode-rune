@@ -444,7 +444,7 @@ fn collapse_top<S: TimelineHost>(p: &Pal, id: &str) -> El {
         .hover_group_focus()
         .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
         .instant_changes()
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| flip(s, &id, false, tx))
+        .on_press(move |s: &mut S, tx: &mut Tx| flip(s, &id, false, tx))
         .child(icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon_muted).group_color(p.text).rotate(std::f32::consts::PI))
 }
 

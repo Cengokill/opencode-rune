@@ -156,7 +156,7 @@ impl Platform for GitHub {
         Ok(Some(Target::External { version: tag, url }))
     }
 
-    fn stage(&self, _progress: &dyn Fn(u64, u64)) -> Result<(), String> {
+    fn stage(&self, _report: super::platform::Report<'_>) -> Result<(), String> {
         Err("This build updates from its GitHub release page".into())
     }
 
