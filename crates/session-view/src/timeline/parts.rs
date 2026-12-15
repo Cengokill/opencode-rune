@@ -740,7 +740,11 @@ fn markdown_view_inner<S: TimelineHost>(s: &S, p: &Pal, session: &str, row_key: 
         .or(media_el)
         .map_or_else(|| render(src, hits, s.find_markdown_highlights(p, row_key)), |v| (v, col_w, 0.0));
     let el = match message {
-        Some(id) => crate::images::menu::on_message::<S>(el, "", id),
+        Some(id) => {
+            let el = crate::images::menu::on_message::<S>(el, "", id);
+            // A finished reply held down lifts whole and can be dragged out to fork (issue #10).
+            if streaming { el } else { super::lift::on_lift_reply::<S>(el, session, id, src) }
+        }
         None => el,
     };
     (el, row_max_w, row_pl)

@@ -35,6 +35,8 @@ pub(crate) enum State {
 pub(crate) struct Held {
     session: String,
     id: String,
+    /// A reply (`id` is the assistant message) rather than one of the user's prompts.
+    reply: bool,
     text: String,
     size: [f32; 2],
     /// Where in the copy the pointer holds it.
@@ -63,7 +65,7 @@ pub(crate) enum Over {
 }
 
 enum Event {
-    Lifted { session: String, id: String, text: String, size: [f32; 2], grab: [f32; 2], at: [f32; 2], side: Option<[f32; 4]> },
+    Lifted { session: String, id: String, reply: bool, text: String, size: [f32; 2], grab: [f32; 2], at: [f32; 2], side: Option<[f32; 4]> },
     Moved { at: [f32; 2] },
     Dropped { at: [f32; 2], cancelled: bool, now: Instant },
     PopEnded,
@@ -71,7 +73,7 @@ enum Event {
 
 enum Effect {
     Nothing,
-    Fork { session: String, id: String },
+    Fork { session: String, id: String, reply: bool },
 }
 
 fn over(at: [f32; 2], side: Option<[f32; 4]>) -> Over {
@@ -86,9 +88,9 @@ fn over(at: [f32; 2], side: Option<[f32; 4]>) -> Over {
 
 fn step(state: &mut State, ev: Event) -> Effect {
     match (std::mem::take(state), ev) {
-        (_, Event::Lifted { session, id, text, size, grab, at, side }) => {
+        (_, Event::Lifted { session, id, reply, text, size, grab, at, side }) => {
             let over = over(at, side);
-            *state = State::Held(Held { session, id, text, size, grab, at, over, side });
+            *state = State::Held(Held { session, id, reply, text, size, grab, at, over, side });
             Effect::Nothing
         }
         (State::Held(mut h), Event::Moved { at }) => {
@@ -102,7 +104,7 @@ fn step(state: &mut State, ev: Event) -> Effect {
                 return Effect::Nothing;
             }
             *state = State::Popping(Popping { text: h.text, size: h.size, at, grab: h.grab, since: now });
-            Effect::Fork { session: h.session, id: h.id }
+            Effect::Fork { session: h.session, id: h.id, reply: h.reply }
         }
         (State::Popping(_), Event::PopEnded) => Effect::Nothing,
         (other, _) => {
@@ -139,16 +141,35 @@ pub(crate) fn preview_stamp(s: &App) -> bool {
 }
 
 /// A held prompt's gesture (`TimelineHost::message_lift`).
-pub(crate) fn on_gesture(s: &mut App, session: &str, id: &str, text: &str, d: &mut Drag, tx: &mut Tx) {
+pub(crate) fn on_gesture(s: &mut App, session: &str, id: &str, text: &str, reply: bool, d: &mut Drag, tx: &mut Tx) {
     let at = d.window_point();
     let ev = match d.phase {
-        Phase::Down => Event::Lifted { session: session.to_owned(), id: id.to_owned(), text: text.to_owned(), size: [d.w, d.h], grab: [d.x, d.y], at, side: side_zone(s, session) },
+        Phase::Down => Event::Lifted { session: session.to_owned(), id: id.to_owned(), reply, text: text.to_owned(), size: [d.w, d.h], grab: [d.x, d.y], at, side: side_zone(s, session) },
         Phase::Move => Event::Moved { at },
         Phase::Up => Event::Dropped { at, cancelled: d.cancelled(), now: Instant::now() },
     };
     tx.instant();
-    if let Effect::Fork { session, id } = step(s.kernel.slots.get_mut(&LIFT), ev) {
-        let _ = s.fork_from(&session, &id, tx);
+    if let Effect::Fork { session, id, reply } = step(s.kernel.slots.get_mut(&LIFT), ev) {
+        let _ = if reply { fork_after(s, &session, &id, tx) } else { s.fork_from(&session, &id, tx) };
+    }
+}
+
+/// Forks `session` keeping reply `reply`: before the user prompt that follows it, or whole when it
+/// closes the conversation. (The server forks only up to a boundary, never past a given message.)
+fn fork_after(s: &mut App, session: &str, reply: &str, tx: &mut Tx) -> bool {
+    use opencode_kit::model::Message;
+    s.unpack_all_cold(session);
+    let next = s.transcripts.get(session).and_then(|t| {
+        let at = t.messages.iter().position(|m| matches!(m, Message::Assistant(a) if a.id == reply))?;
+        Some(t.messages[at + 1..].iter().find_map(|m| match m {
+            Message::User { id, .. } => Some(id.clone()),
+            _ => None,
+        }))
+    });
+    match next {
+        Some(Some(user)) => s.fork_from(session, &user, tx),
+        Some(None) => crate::session::timeline::fork::fork_target(s, session, crate::session::timeline::fork::machine::Target::Full, tx),
+        None => false,
     }
 }
 

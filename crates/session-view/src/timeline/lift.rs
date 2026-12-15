@@ -19,5 +19,16 @@ pub(super) fn on_lift<S: TimelineHost>(face: El, session: &str, id: &str, body: 
     }
     let (session, id) = (session.to_owned(), id.to_owned());
     let kept: String = body.chars().take(KEPT).collect();
-    face.long_press_delay(HOLD).on_long_press_drag(move |s: &mut S, d: &mut rune::Drag, tx: &mut rune::Tx| s.message_lift(&session, &id, &kept, d, tx))
+    face.long_press_delay(HOLD).on_long_press_drag(move |s: &mut S, d: &mut rune::Drag, tx: &mut rune::Tx| s.message_lift(&session, &id, &kept, false, d, tx))
+}
+
+/// `face` (a delivered reply's text) reports the same gesture for the reply `id`: held, the whole
+/// reply lifts and a drop forks the conversation with that reply kept.
+pub(super) fn on_lift_reply<S: TimelineHost>(face: El, session: &str, id: &str, body: &str) -> El {
+    if session.is_empty() {
+        return face;
+    }
+    let (session, id) = (session.to_owned(), id.to_owned());
+    let kept: String = body.chars().take(KEPT).collect();
+    face.long_press_delay(HOLD).on_long_press_drag(move |s: &mut S, d: &mut rune::Drag, tx: &mut rune::Tx| s.message_lift(&session, &id, &kept, true, d, tx))
 }
