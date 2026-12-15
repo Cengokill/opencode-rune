@@ -13,6 +13,8 @@ use opencode_kernel::{Feature, KernelBuilder, OverlayRegistration, Slot};
 use rune::time::Instant;
 use rune::{Drag, Phase, Tx};
 
+use session_view::LiftKind;
+
 use crate::App;
 
 pub(crate) static LIFT: Slot<State> = Slot::new();
@@ -140,11 +142,28 @@ pub(crate) fn preview_stamp(s: &App) -> bool {
     matches!(s.kernel.slots.untracked(&LIFT), State::Held(h) if h.over == Over::Side)
 }
 
+/// The lifted copy's box and where the pointer holds it, so it stays under the pointer however tall
+/// the block it came from: the copy is at most 420 x 140 pt and the pointer keeps its place along it
+/// (a grip, which is only a handle, holds the copy by its top-left corner).
+fn copy_box(kind: LiftKind, d: &Drag) -> ([f32; 2], [f32; 2]) {
+    if kind == LiftKind::Grip {
+        return ([360.0, 64.0], [24.0, 20.0]);
+    }
+    let size = [d.w.clamp(96.0, 420.0), d.h.clamp(36.0, 140.0)];
+    let x = if d.w > size[0] { d.x / d.w * size[0] } else { d.x };
+    let y = if d.h > size[1] { d.y.min(28.0) } else { d.y };
+    (size, [x.clamp(0.0, size[0]), y.clamp(0.0, size[1])])
+}
+
 /// A held prompt's gesture (`TimelineHost::message_lift`).
-pub(crate) fn on_gesture(s: &mut App, session: &str, id: &str, text: &str, reply: bool, d: &mut Drag, tx: &mut Tx) {
+pub(crate) fn on_gesture(s: &mut App, session: &str, id: &str, text: &str, kind: LiftKind, d: &mut Drag, tx: &mut Tx) {
+    let reply = kind != LiftKind::Prompt;
     let at = d.window_point();
     let ev = match d.phase {
-        Phase::Down => Event::Lifted { session: session.to_owned(), id: id.to_owned(), reply, text: text.to_owned(), size: [d.w, d.h], grab: [d.x, d.y], at, side: side_zone(s, session) },
+        Phase::Down => {
+            let (size, grab) = copy_box(kind, d);
+            Event::Lifted { session: session.to_owned(), id: id.to_owned(), reply, text: text.to_owned(), size, grab, at, side: side_zone(s, session) }
+        }
         Phase::Move => Event::Moved { at },
         Phase::Up => Event::Dropped { at, cancelled: d.cancelled(), now: Instant::now() },
     };

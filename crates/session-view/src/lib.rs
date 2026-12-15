@@ -54,6 +54,7 @@ pub mod turn_errors;
 pub mod turns;
 pub mod usage;
 pub use timeline::user_markdown;
+pub use timeline::LiftKind;
 pub use tools::fallback::ScriptFileFallback;
 
 /// Trims UI-thread timeline and tool TLS caches to active session(s) (`keep_sessions`), shrinking
@@ -567,7 +568,7 @@ pub trait TimelineHost: Sized + 'static {
         false
     }
     /// A prompt held down then dragged (issue #10); `d` is its bubble's gesture.
-    fn message_lift(&mut self, _session: &str, _id: &str, _text: &str, _reply: bool, _d: &mut rune::Drag, _tx: &mut Tx) {}
+    fn message_lift(&mut self, _session: &str, _id: &str, _text: &str, _kind: LiftKind, _d: &mut rune::Drag, _tx: &mut Tx) {}
     fn quote_more_open(&self, id: &str) -> bool {
         Self::expanded(self).contains(&format!("quote-more:{id}"))
     }

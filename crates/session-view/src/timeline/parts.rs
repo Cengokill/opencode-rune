@@ -743,7 +743,7 @@ fn markdown_view_inner<S: TimelineHost>(s: &S, p: &Pal, session: &str, row_key: 
         Some(id) => {
             let el = crate::images::menu::on_message::<S>(el, "", id);
             // A finished reply held down lifts whole and can be dragged out to fork (issue #10).
-            if streaming { el } else { super::lift::on_lift_reply::<S>(el, session, id, src) }
+            if streaming { el } else { super::lift::on_lift_reply::<S>(el, p, session, id, src) }
         }
         None => el,
     };
