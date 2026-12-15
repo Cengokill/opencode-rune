@@ -38,6 +38,8 @@ pub(super) fn on_lift<S: TimelineHost>(face: El, session: &str, id: &str, body: 
 const GRIP_HOLD: Duration = Duration::from_millis(120);
 /// The grip's box, in points.
 const GRIP: [f32; 2] = [16.0, 24.0];
+/// The gap between the grip and the text.
+const GAP: f32 = 10.0;
 
 /// `face` (a delivered reply's text) reports the same gesture for the reply `id`: held, the whole
 /// reply lifts and a drop forks the conversation with that reply kept. A grip of six dots shows in
@@ -62,7 +64,14 @@ pub(super) fn on_lift_reply<S: TimelineHost>(face: El, p: &Pal, session: &str, i
         .child(column())
         .long_press_delay(GRIP_HOLD)
         .on_long_press_drag(move |s: &mut S, d: &mut rune::Drag, tx: &mut rune::Tx| s.message_lift(&grip_session, &grip_id, &grip_kept, LiftKind::Grip, d, tx));
-    let grip = row().key("lift-grip-slot").pin(Some(-(GRIP[0] + 10.0)), Some(0.0), None, None).child(crate::style::hover_reveal(grip));
+    // The slot fills the block's whole left margin, grip included, so the pointer never leaves the
+    // hover group on its way from the text to the grip (the gap between them is part of it).
+    let grip = row()
+        .key("lift-grip-slot")
+        .pin(Some(-(GRIP[0] + GAP)), Some(0.0), None, Some(0.0))
+        .w(GRIP[0] + GAP)
+        .fill(rune::Color::TRANSPARENT)
+        .child(crate::style::hover_reveal(grip));
     face.long_press_delay(HOLD)
         .on_long_press_drag(move |s: &mut S, d: &mut rune::Drag, tx: &mut rune::Tx| s.message_lift(&session, &id, &kept, LiftKind::Reply, d, tx))
         .hover_group()
