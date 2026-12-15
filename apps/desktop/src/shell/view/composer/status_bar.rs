@@ -1,108 +1,146 @@
-//! Cengokill's fork (issue #11): a thin status bar under the composer, off unless turned on. It
-//! shows the active agent and model, and the context the conversation has used (a small gauge and
-//! `42k / 200k (21 %)`), with the session's cost when there is one. The usage reddens near the
-//! limit, a click on it opens the Context tab, and a right-click offers to hide the bar.
+//! Cengokill's fork (issue #11): the status bar under the composer, off unless turned on. When it
+//! is on, the box holds only its text and its add, mic and send buttons, and this row sits under
+//! it: the project, where the session runs (Local or a worktree), its git branch, and on the right
+//! the agent, model and effort pickers and a small context gauge. A click on the gauge opens the
+//! context detail over the conversation.
 
 use opencode_i18n::t;
-use opencode_plugin_runtime::i18n::number as format_number;
-use opencode_plugin_spec::{NumberFormat, NumberNotation, NumberStyle};
-use rune::{El, PointerPress, PopupItem, PopupMenu, TextStyle, Tx, col, el, row, text};
+use rune::{El, Side, Tx, el, icon, row, text};
 
-use crate::App;
-use crate::palette::Pal;
-use crate::pickers::PickerHost as _;
+use super::super::*;
+use crate::popup::{self, Item, Menu, MenuButton as _};
 
-use super::super::header::plugins::{Summary, summary, toggle_context_panel};
+use super::super::header::plugins::{Summary, compact_progress_circle, summary, toggle_context_popover};
 
-const BAR_H: f32 = 22.0;
-const GAUGE_W: f32 = 48.0;
-const GAUGE_H: f32 = 4.0;
-/// Usage at which the figure turns to the warning colour, then to the danger colour.
-const WARN: u32 = 80;
-const CRIT: u32 = 95;
-const META: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0).features("\"tnum\"");
+const BAR_H: f32 = 28.0;
+const GAUGE_KEY: &str = "status-context";
 
 /// The bar for session `id`, or `None` while it is off.
 pub(in crate::shell::view) fn bar(s: &App, p: &Pal, id: &str) -> Option<El> {
-    if !crate::session::composer::status_bar::enabled(s) || s.session_untracked(id).is_none() {
+    if !crate::session::composer::status_bar::enabled(s) {
         return None;
     }
-    let selection = s.selection();
-    let agent = selection.agent.clone();
-    let model = session_view::TimelineHost::model_name(s, &selection.model);
+    let info = s.session_untracked(id)?;
+    let dir = info.directory.to_string();
+    let project = s.project_for_session(info);
+    let name = project_or_dir(project, &dir);
+    let server = crate::servers::runtime::active(s);
+    let branch = s.sidebar_inbox.branches.get(server, &dir).map(str::to_owned);
+    let project_id = project.map(|pr| pr.id.clone());
+    let worktree = project.is_some_and(|pr| {
+        let own = opencode_kit::path::trim(&pr.directory) == opencode_kit::path::trim(&dir);
+        !own && s.project_worktrees(&pr.id, &pr.directory).iter().any(|w| opencode_kit::path::trim(w) == opencode_kit::path::trim(&dir))
+    });
     let usage = summary(s, id);
+    let selection = s.selection();
     let narrow = s.narrow();
     let inputs = (
         (p.theme, p.generation, p.dark),
         opencode_i18n::locale().id(),
-        agent.as_str(),
-        model.as_str(),
-        usage.map(|u| (u.total, u.limit, u.percent, u.cost.to_bits(), u.show_cost)),
-        narrow,
+        id,
+        (name.as_str(), dir.as_str(), branch.as_deref(), worktree, narrow),
+        (&selection.model, selection.agent.as_str()),
+        usage.map(|u| (u.total, u.percent, u.cost.to_bits())),
+        crate::session::composer::status_bar::enabled(s),
     );
-    Some(rune::region_with(format!("status-bar-{id}"), inputs, || view(p, &agent, &model, usage, narrow)))
+    let badge = crate::icons::badge(s, p, project, &name);
+    let (name, dir, branch) = (name.clone(), dir.clone(), branch.clone());
+    Some(rune::region_with(format!("status-bar-{id}"), inputs, move || {
+        view(s, p, badge, name, dir, project_id, branch, worktree, usage, narrow)
+    }))
 }
 
-fn view(p: &Pal, agent: &str, model: &str, usage: Option<Summary>, narrow: bool) -> El {
-    let who = match (agent.is_empty(), model.is_empty() || narrow) {
-        (true, true) => String::new(),
-        (false, true) => agent.to_owned(),
-        (true, false) => model.to_owned(),
-        (false, false) => format!("{agent} \u{00b7} {model}"),
+#[allow(clippy::too_many_arguments)]
+fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<String>, branch: Option<String>, worktree: bool, usage: Option<Summary>, narrow: bool) -> El {
+    let ghost = |key: &str, label: &str| {
+        row().key(key.to_owned()).role("button").label(label.to_owned()).focus_default(p).hover_group_focus().h(BAR_H).pl(6.0).pr(8.0).gap(6.0).center_y().radius(opencode_ui::style::r(6.0)).shrink().min_w(0.0)
+            .hover(p.hover)
+            .press(p.pressed)
     };
-    let mut line = row().key("line").w_full().max_w(session_view::style::dock_w() - 2.0 * session_view::style::DOCK_SIDE).h(BAR_H).center_y().gap(12.0);
-    line = line.child(text(who).font(META).color(p.muted).shrink().min_w(0.0).truncate_fade_width(0.0).grow(1.0));
-    if let Some(u) = usage {
-        line = line.child(usage_cluster(p, u, narrow));
-    }
-    let hide = move |_: &mut App, press: PointerPress, tx: &mut Tx| {
-        let menu = PopupMenu::new().item(PopupItem::new("hide", t!("rune.statusBar.hide")));
-        tx.popup_menu(menu, press, |s: &mut App, picked, _: &mut Tx| {
-            if picked.is_some() {
-                crate::session::composer::status_bar::set(s, false);
-            }
+    let words = |t: String| text(t).font(UI).color(p.muted).group_color(p.text).truncate_fade();
+    let chevron = || icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon_muted);
+
+    let (pdir, pproj) = (dir.clone(), project.clone());
+    let project_btn = ghost("status-project", &name)
+        .child(badge)
+        .child(words(name.clone()))
+        .child(chevron())
+        .menu_button("status-project", move |s: &mut App, tx: &mut Tx| {
+            let menu = Menu::new(t!("session.new.project.trigger.tooltip"))
+                .min_width(200.0)
+                .above()
+                .item(Item::new("new", t!("command.session.new")).icon(&ic::PLUS))
+                .item(Item::new("switch", t!("session.new.project.trigger.tooltip")))
+                .separator()
+                .item(Item::new("copy", t!("rune.statusBar.copyPath")).icon(&ic::OUTLINE_COPY));
+            let dir = pdir.clone();
+            popup::open_drawn(s, menu, "status-project".to_owned(), tx, move |s: &mut App, picked, tx| match picked {
+                Some("new") => s.new_session_in(&dir, tx),
+                Some("switch") => s.open_project_switcher(),
+                Some("copy") => tx.copy(dir.clone()),
+                _ => {}
+            });
         });
-    };
-    col().key("status-bar").w_full().center().px(session_view::style::DOCK_SIDE).pb(4.0).child(line).on_secondary_press(hide)
-}
 
-/// The gauge and the figures: `42k / 200k (21 %)`, then the cost. Pressing it opens the Context tab.
-fn usage_cluster(p: &Pal, u: Summary, narrow: bool) -> El {
-    let percent = u.percent.unwrap_or(0).min(100);
-    let ink = match percent {
-        CRIT.. => p.danger,
-        WARN.. => p.warning,
-        _ => p.muted,
-    };
-    let compact = |n: u64| format_number(n as f64, &NumberFormat { notation: Some(NumberNotation::Compact), ..Default::default() });
-    let figures = match (narrow, u.limit, u.percent) {
-        (true, _, Some(pc)) => format!("{pc} %"),
-        (true, _, None) => compact(u.total),
-        (false, Some(limit), Some(pc)) => format!("{} / {} ({pc} %)", compact(u.total), compact(limit)),
-        (false, _, _) => compact(u.total),
-    };
-    let tip = if percent >= WARN { t!("rune.statusBar.tipHigh") } else { t!("rune.statusBar.tip") };
-    let mut cluster = row()
-        .key("usage")
-        .role("button")
-        .label(tip)
-        .help(tip)
-        .h(BAR_H)
-        .px(6.0)
-        .gap(8.0)
-        .center_y()
-        .radius(opencode_ui::style::r(6.0))
-        .hover(p.hover)
-        .press(p.pressed)
-        .on_press(toggle_context_panel);
-    if u.percent.is_some() && !narrow {
-        let fill = el().w(GAUGE_W * percent as f32 / 100.0).h(GAUGE_H).radius(GAUGE_H / 2.0).fill(ink);
-        cluster = cluster.child(row().key("gauge").w(GAUGE_W).h(GAUGE_H).radius(GAUGE_H / 2.0).fill(p.layer3).child(fill));
+    let place = if worktree { t!("rune.statusBar.worktree") } else { t!("rune.statusBar.local") };
+    let (ldir, lproj) = (dir.clone(), pproj.clone());
+    let place_btn = ghost("status-place", place)
+        .child(icon(&ic::SERVER, 16.0).color(p.icon_muted))
+        .child(words(place.to_owned()))
+        .menu_button("status-place", move |s: &mut App, tx: &mut Tx| {
+            let mut menu = Menu::new(place).min_width(200.0).above().item(Item::new("new", t!("command.session.new")).icon(&ic::PLUS));
+            if lproj.is_some() {
+                menu = menu.item(Item::new("worktree", t!("session.location.worktree")).icon(&ic::BRANCH));
+            }
+            let (dir, project) = (ldir.clone(), lproj.clone());
+            popup::open_drawn(s, menu, "status-place".to_owned(), tx, move |s: &mut App, picked, tx| match (picked, project.as_deref()) {
+                (Some("new"), _) => s.new_session_in(&dir, tx),
+                (Some("worktree"), Some(id)) => s.open_project_worktrees(id, tx),
+                _ => {}
+            });
+        });
+
+    let mut line = row().key("status-bar-line").w_full().min_h(36.0).px(8.0).gap(2.0).center_y().child(project_btn).child(place_btn);
+    if let Some(branch) = branch {
+        let (copied, bproj) = (branch.clone(), pproj);
+        let branch_btn = ghost("status-branch", &branch)
+            .max_w(220.0)
+            .child(icon(&ic::BRANCH, 16.0).color(p.icon_muted))
+            .child(words(branch).dir(rune::Direction::Auto))
+            .menu_button("status-branch", move |s: &mut App, tx: &mut Tx| {
+                let mut menu = Menu::new(t!("rune.statusBar.changeBranch")).min_width(200.0).above();
+                if bproj.is_some() {
+                    menu = menu.item(Item::new("change", t!("rune.statusBar.changeBranch")));
+                }
+                menu = menu.item(Item::new("copy", t!("rune.statusBar.copyBranch")).icon(&ic::OUTLINE_COPY));
+                let (name, project) = (copied.clone(), bproj.clone());
+                popup::open_drawn(s, menu, "status-branch".to_owned(), tx, move |s: &mut App, picked, tx| match (picked, project.as_deref()) {
+                    (Some("change"), Some(id)) => s.open_project_worktrees(id, tx),
+                    (Some("copy"), _) => tx.copy(name.clone()),
+                    _ => {}
+                });
+            });
+        line = line.child(branch_btn);
     }
-    cluster = cluster.child(text(figures).font(META).color(ink));
-    if u.show_cost && !narrow {
-        let cost = format_number(u.cost, &NumberFormat { style: Some(NumberStyle::Currency), ..Default::default() });
-        cluster = cluster.child(text("\u{00b7}").font(META).color(p.faint)).child(text(cost).font(META).color(p.muted));
+    line = line.child(el().key("status-room").grow(1.0).min_w(0.0));
+    if !narrow {
+        line = line.children(super::pickers_for_bar(s, p));
     }
-    cluster
+    if let Some(u) = usage {
+        let label = if u.percent.is_some_and(|pc| pc >= 80) { t!("rune.statusBar.tipHigh") } else { t!("rune.statusBar.tip") };
+        let gauge = row()
+            .key(GAUGE_KEY)
+            .role("button")
+            .label(label)
+            .help(label)
+            .size(BAR_H, BAR_H)
+            .center()
+            .radius(opencode_ui::style::r(6.0))
+            .hover(p.hover)
+            .press(p.pressed)
+            .on_press(|s: &mut App, tx: &mut Tx| toggle_context_popover(s, GAUGE_KEY, Side::Top, tx))
+            .child(compact_progress_circle(p, u.percent.unwrap_or(0)));
+        line = line.child(gauge);
+    }
+    col().key("status-bar").w_full().center().px(DOCK_SIDE).child(line.max_w(session_view::style::dock_w() - 2.0 * DOCK_SIDE))
 }

@@ -186,7 +186,7 @@ pub(super) fn context_button(
                 .hover_motion(INSTANT, INSTANT)
                 .label(label.as_ref())
                 .help(label.as_ref())
-                .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, tx))
+                .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, Side::Bottom, tx))
                 .child(circle);
             if open {
                 btn = btn.fill(p.pressed);
@@ -278,7 +278,7 @@ pub(crate) fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
 }
 
 /// Toggles the compact `context` `"usage"` popover, waking the `context` VM synchronously on open.
-fn toggle_context_popover(app: &mut App, anchor: &str, tx: &mut Tx) {
+pub(crate) fn toggle_context_popover(app: &mut App, anchor: &str, side: Side, tx: &mut Tx) {
     if app.plugins.overlay.popover_open("context", "usage") {
         requests::close_popover(app, tx);
         return;
@@ -294,7 +294,7 @@ fn toggle_context_popover(app: &mut App, anchor: &str, tx: &mut Tx) {
         plugin: Rc::from("context"),
         id: "usage".to_owned(),
         anchor: anchor.to_owned(),
-        side: Side::Bottom,
+        side,
         align: Align::End,
         gap: 4.0,
         data: rune_psychoscript::Data::Nil,
@@ -307,7 +307,7 @@ fn toggle_context_popover(app: &mut App, anchor: &str, tx: &mut Tx) {
 
 /// Compact 16 px `ProgressCircle` (`view: 14`, `stroke: 1.5`, `pal.q.layer4` track + `pal.icon`
 /// arc), sharing `opencode_plugin_runtime::ui_nodes::ring_icons`'s ephemeral icon cache.
-fn compact_progress_circle(p: &Pal, percent: u32) -> El {
+pub(crate) fn compact_progress_circle(p: &Pal, percent: u32) -> El {
     let (track, arc) = ring_icons(RING_VIEW, RING_STROKE, percent.min(100));
     let place = |e: El| e.pin(Some(0.0), Some(0.0), None, None);
     let mut out = el().size(RING_SIZE, RING_SIZE);

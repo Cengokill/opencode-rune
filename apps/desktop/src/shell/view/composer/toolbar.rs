@@ -201,7 +201,7 @@ pub(super) fn items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
         (s.narrow(), s.layout.narrow.sm()),
         crate::keymap::overrides::version(),
         crate::speech::listening(s),
-        (queues, editing_ready, has_queue, meta.has_effort),
+        (queues, editing_ready, has_queue, meta.has_effort, crate::session::composer::status_bar::enabled(s)),
         (
             &meta.selected.model,
             &meta.selected.agent,
@@ -308,6 +308,9 @@ fn items_inner(
     });
     let hidden = |el: El| crate::add_menu::shell_hidden(s, el);
     let mut out = vec![crate::add_menu::trigger(s, p)];
+    // Issue #11: with the status bar on, the agent and model pickers sit under the box, not in it.
+    let bar = crate::session::composer::status_bar::enabled(s);
+    if !bar {
     out.extend(agent.map(hidden));
     if meta.presets {
         out.push(hidden(session_view::pickers::presets::view::trigger(s, p, fold.chevrons).shrink().min_w(0.0)));
@@ -331,6 +334,7 @@ fn items_inner(
         if let Some(sp) = session_view::pickers::view::speed_trigger(s, p, fold.chevrons) {
             out.push(hidden(sp));
         }
+    }
     }
     let actions = (!s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell())
         .then(|| {
@@ -363,6 +367,31 @@ fn trailing_inner(s: &App, p: &Pal, scope: &str, meta: &ToolbarModelMeta) -> Vec
             out.push(m.mr(2.0).transition(rune::Transition::none()));
         }
     }
+    out
+}
+
+/// The agent, model, effort and speed pickers, whole, for the status bar under the box (issue #11).
+pub(super) fn pickers(s: &App, p: &Pal) -> Vec<El> {
+    let meta = ToolbarModelMeta::resolve(s);
+    let m = meta.measured(s);
+    let model = &meta.selected.model;
+    let mut out = Vec::new();
+    if let Some(name) = m.agent.as_deref() {
+        out.push(picker_trigger(s, p, Kind::Agent, name, p.muted, true));
+    }
+    if meta.presets {
+        out.push(session_view::pickers::presets::view::trigger(s, p, true).shrink().min_w(0.0));
+        return out;
+    }
+    out.push(
+        session_view::pickers::view::model_trigger(s, p, model, m.provider.as_deref(), &m.model_name, m.badge.as_ref().map(|(l, d)| (l.as_str(), *d)), true)
+            .shrink()
+            .min_w(0.0),
+    );
+    if meta.has_effort {
+        out.push(session_view::pickers::view::effort_trigger(s, p, &model.variant, true));
+    }
+    out.extend(session_view::pickers::view::speed_trigger(s, p, true));
     out
 }
 
