@@ -407,7 +407,9 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
             tx.live_only();
         })
         .child(content)
-        .child(composer_dock_with(s, p, composer_hash));
+        .child(composer_dock_with(s, p, composer_hash))
+        // Cengokill's fork (issue #11): the optional status bar under the composer.
+        .children(super::composer::status_bar_under(s, p, id));
     // Cengokill's fork (`width.rs`): the conversation-width control rides over a session's page.
     if !s.narrow() && s.session_untracked(id).is_some() {
         page = page.child(super::width::control(s, p, id));

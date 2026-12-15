@@ -26,6 +26,8 @@ const RING_SIZE: f32 = 16.0;
 #[derive(Clone, Copy)]
 struct ContextUsage {
     total: u64,
+    /// The model's context window, when the catalog knows it.
+    limit: Option<u64>,
     percent: Option<u32>,
     cost: f64,
     show_cost: bool,
@@ -83,16 +85,11 @@ fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> Context
 
     // Read catalog untracked; `plugins::version(s)` and `context_snapshot` carry `cat_stamp` / derived metrics.
     let catalog = s.composer_ext.pickers.catalog_untracked();
-    let percent = match (last, usage_provider_id, usage_model_id) {
-        (Some(_), Some(prov), Some(model)) => {
-            with_colon_key(prov, model, |key| catalog.limits.get(key).copied())
-                .filter(|&limit| limit > 0)
-                .map(|limit| {
-                    ((total as f64 / limit as f64) * 100.0).round().clamp(0.0, 100.0) as u32
-                })
-        }
+    let limit = match (last, usage_provider_id, usage_model_id) {
+        (Some(_), Some(prov), Some(model)) => with_colon_key(prov, model, |key| catalog.limits.get(key).copied()).filter(|&limit| limit > 0),
         _ => None,
     };
+    let percent = limit.map(|limit| ((total as f64 / limit as f64) * 100.0).round().clamp(0.0, 100.0) as u32);
 
     // Spend anywhere in the family shows the cost, even on a free model; an unknown model too,
     // except OpenCode Go at zero spend (`indicator.tsx`).
@@ -116,7 +113,23 @@ fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> Context
         true
     };
 
-    ContextUsage { total, percent, cost, show_cost }
+    ContextUsage { total, limit, percent, cost, show_cost }
+}
+
+/// The context a session has used, for the status bar under the composer (issue #11).
+#[derive(Clone, Copy)]
+pub(crate) struct Summary {
+    pub(crate) total: u64,
+    pub(crate) limit: Option<u64>,
+    pub(crate) percent: Option<u32>,
+    pub(crate) cost: f64,
+    pub(crate) show_cost: bool,
+}
+
+pub(crate) fn summary(s: &App, sid: &str) -> Option<Summary> {
+    let info = s.session_untracked(sid).filter(|info| !info.id.is_empty())?;
+    let u = context_usage(s, info, None);
+    Some(Summary { total: u.total, limit: u.limit, percent: u.percent, cost: u.cost, show_cost: u.show_cost })
 }
 
 pub(super) fn context_button(
@@ -236,7 +249,7 @@ pub(super) fn context_button(
 
 /// Toggles the `context:main` side panel (waking and validating `context` before opening so a
 /// failed or deferred wake never opens an empty tab, and resolving `panel_root` for subagents).
-fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
+pub(crate) fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
     let Some(session) = app.active_session_id().map(str::to_owned) else { return };
     let root = app.panel_root(&session).to_owned();
     let key = "context:main";

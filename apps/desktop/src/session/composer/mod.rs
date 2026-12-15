@@ -12,6 +12,7 @@ pub mod prompt_history;
 pub mod quote;
 pub mod secrets;
 pub mod slash;
+pub mod status_bar;
 pub mod suggestions;
 pub mod undo;
 #[cfg(target_os = "windows")]

@@ -86,6 +86,9 @@ pub(crate) const PREFERENCES: &[PreferenceRow] = &[
     timeline_switch("settings-live-speed", "live-speed-switch", key!("rune.settings.timeline.row.liveSpeed.title"), key!("rune.settings.timeline.row.liveSpeed.description"), |s| s.width_extra.live_speed, |x, on| x.width_extra.live_speed = on)
         .keywords("speed tokens per second streaming rate working")
         .label_static(),
+    timeline_switch("settings-status-bar", "status-bar-switch", key!("rune.settings.timeline.row.statusBar.title"), key!("rune.settings.timeline.row.statusBar.description"), |s| s.width_extra.status_bar, |x, on| x.width_extra.status_bar = on)
+        .keywords("status bar footer agent model context usage tokens gauge under composer")
+        .label_static(),
     PreferenceRow::choice::<BackgroundActivity>(
         PreferencePage::General,
         PreferenceKey::new("settings-background-activity", "settings-background-activity-select"),

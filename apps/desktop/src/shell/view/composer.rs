@@ -7,6 +7,7 @@ use super::*;
 use opencode_i18n::t;
 
 mod dock;
+mod status_bar;
 mod toolbar;
 pub(super) mod touch;
 
@@ -15,6 +16,7 @@ pub(super) use dock::composer_dock;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use dock::composer_in;
 pub(crate) use dock::COMPOSER_EDITOR_REGION;
+pub(super) use status_bar::bar as status_bar_under;
 pub(super) use dock::{
     composer, composer_dock_hash, composer_dock_with, composer_launch_token, selected_model_badge,
 };
