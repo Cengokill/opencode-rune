@@ -124,29 +124,31 @@ pub fn switch(p: &Pal, key: &str, on: bool) -> El {
     ios_switch(p, on).key(key.to_owned()).padding(4.0).labelled_by("title").described_by("about")
 }
 
-/// iOS's `UISwitch`: a 51 × 31 capsule, system green when on and a light fill when off, under a
-/// 27 pt white knob 2 pt in that springs across. Press it with `on_press` on the returned element.
+/// The iOS 27 (Liquid Glass) switch: a thin 64 × 28 capsule, system blue when on and a light fill
+/// when off, under a white pill knob 2 pt in that springs across. Press it with `on_press` on the
+/// returned element.
 pub(crate) fn ios_switch(p: &Pal, on: bool) -> El {
-    const W: f32 = 51.0;
-    const H: f32 = 31.0;
-    const KNOB: f32 = 27.0;
+    const W: f32 = 64.0;
+    const H: f32 = 28.0;
+    const KNOB_W: f32 = 36.0;
+    const KNOB_H: f32 = 24.0;
     const INSET: f32 = 2.0;
-    // `systemGreen` and the off track of `UISwitch`, each in its light and dark appearance.
+    // `systemBlue` and the off track, each in its light and dark appearance.
     let track = match (on, p.dark) {
-        (true, false) => rune::color::hex("#34c759").unwrap_or(Color::BLACK),
-        (true, true) => rune::color::hex("#30d158").unwrap_or(Color::BLACK),
+        (true, false) => rune::color::hex("#007aff").unwrap_or(Color::BLACK),
+        (true, true) => rune::color::hex("#0a84ff").unwrap_or(Color::BLACK),
         (false, false) => rune::color::hex("#e9e9eb").unwrap_or(Color::BLACK),
         (false, true) => rune::color::hex("#39393d").unwrap_or(Color::BLACK),
     };
     let spring = rune::Spring::from_response(0.35, 0.8);
     let knob = rune::el()
         .key("thumb")
-        .size(KNOB, KNOB)
-        .absolute(if on { W - INSET - KNOB } else { INSET }, INSET)
-        .radius(KNOB / 2.0)
+        .size(KNOB_W, KNOB_H)
+        .absolute(if on { W - INSET - KNOB_W } else { INSET }, INSET)
+        .radius(KNOB_H / 2.0)
         .fill(Color::WHITE)
-        .shadow(3.0, 8.0, Color::BLACK.alpha(0.15))
-        .shadow(3.0, 1.0, Color::BLACK.alpha(0.06))
+        .shadow(2.0, 6.0, Color::BLACK.alpha(0.14))
+        .shadow(1.0, 1.0, Color::BLACK.alpha(0.06))
         .box_shadow(Shadow { spread: 0.5, color: Color::BLACK.alpha(0.04), ..Shadow::default() })
         .motion(spring);
     let control = rune::el()

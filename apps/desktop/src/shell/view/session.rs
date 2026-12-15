@@ -410,7 +410,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         .child(composer_dock_with(s, p, composer_hash));
     // Cengokill's fork (`width.rs`): the conversation-width control rides over a session's page.
     if !s.narrow() && s.session_untracked(id).is_some() {
-        page = page.child(super::width::control(s, p));
+        page = page.child(super::width::control(s, p, id));
     }
     if *s.diag.debug {
         col()

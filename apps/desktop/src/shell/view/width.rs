@@ -148,7 +148,7 @@ fn plain(cell: &str) -> String {
 }
 
 /// The slider over a conversation: its width in points, shared by every conversation.
-pub fn control(s: &App, p: &Pal) -> El {
+pub fn control(s: &App, p: &Pal, id: &str) -> El {
     let slider = Slider::new("conversation-width", base(s))
         .range(MIN..=max_content())
         .step(8.0)
@@ -168,7 +168,7 @@ pub fn control(s: &App, p: &Pal) -> El {
         .build(&kit(p));
     // Left of the header's actions (the context ring, its count, the panel toggle), whatever they are now:
     // the header ends 10 from the page's edge, and the pill stands 10 short of the actions.
-    let right = 10.0 + rune::memo::layout_with("header-actions", |r| r[2]).unwrap_or(112.0) + 10.0;
+    let right = 10.0 + rune::memo::layout_with(&format!("header-actions-{id}"), |r| r[2]).unwrap_or(112.0) + 10.0;
     let pill = row()
         .key("conversation-width")
         .role("group")
