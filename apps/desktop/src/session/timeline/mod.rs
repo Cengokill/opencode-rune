@@ -4,6 +4,7 @@ pub mod diagram;
 pub mod find;
 pub mod fork;
 pub mod genui;
+pub mod lift;
 pub mod message_nav;
 pub mod permission;
 pub mod question;

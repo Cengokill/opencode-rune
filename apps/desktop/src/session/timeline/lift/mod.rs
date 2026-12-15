@@ -1,0 +1,165 @@
+//! Cengokill's fork (issue #10): a prompt held down lifts and trembles like an iPhone icon, and
+//! dropped on the top of the window or on its own folder in the side bar it forks the
+//! conversation from that message, with a pop.
+//!
+//! One explicit state machine: `Idle`, then `Held` (the lifted copy follows the pointer, over a
+//! drop zone or not), then, when it lands on a zone, `Popping` (the copy bursts, the fork starts)
+//! and back to `Idle` when the pop has played. [`step`] is the only transition; the gesture, the
+//! pop's end and the pointer arrive as events and the fork comes back as an effect.
+
+mod view;
+
+use opencode_kernel::{Feature, KernelBuilder, OverlayRegistration, Slot};
+use rune::time::Instant;
+use rune::{Drag, Phase, Tx};
+
+use crate::App;
+
+pub(crate) static LIFT: Slot<State> = Slot::new();
+
+const OVERLAY_ID: &str = "session.message_lift";
+/// The strip along the top of the window that forks what lands on it.
+const TOP_H: f32 = 72.0;
+/// How long the pop plays before the lifted copy is gone.
+const POP_SECS: f32 = 0.36;
+
+#[derive(Default)]
+pub(crate) enum State {
+    #[default]
+    Idle,
+    Held(Held),
+    Popping(Popping),
+}
+
+/// A prompt lifted by the pointer, and where it hovers.
+pub(crate) struct Held {
+    session: String,
+    id: String,
+    text: String,
+    size: [f32; 2],
+    /// Where in the copy the pointer holds it.
+    grab: [f32; 2],
+    at: [f32; 2],
+    over: Over,
+    /// The side bar's block for the conversation's own folder, when the bar shows it.
+    side: Option<[f32; 4]>,
+}
+
+/// A dropped copy bursting where it landed.
+pub(crate) struct Popping {
+    text: String,
+    size: [f32; 2],
+    at: [f32; 2],
+    grab: [f32; 2],
+    since: Instant,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Over {
+    #[default]
+    Nowhere,
+    Top,
+    Side,
+}
+
+enum Event {
+    Lifted { session: String, id: String, text: String, size: [f32; 2], grab: [f32; 2], at: [f32; 2], side: Option<[f32; 4]> },
+    Moved { at: [f32; 2] },
+    Dropped { at: [f32; 2], cancelled: bool, now: Instant },
+    PopEnded,
+}
+
+enum Effect {
+    Nothing,
+    Fork { session: String, id: String },
+}
+
+fn over(at: [f32; 2], side: Option<[f32; 4]>) -> Over {
+    if at[1] < TOP_H {
+        Over::Top
+    } else if side.is_some_and(|r| at[0] >= r[0] && at[0] <= r[0] + r[2] && at[1] >= r[1] && at[1] <= r[1] + r[3]) {
+        Over::Side
+    } else {
+        Over::Nowhere
+    }
+}
+
+fn step(state: &mut State, ev: Event) -> Effect {
+    match (std::mem::take(state), ev) {
+        (_, Event::Lifted { session, id, text, size, grab, at, side }) => {
+            let over = over(at, side);
+            *state = State::Held(Held { session, id, text, size, grab, at, over, side });
+            Effect::Nothing
+        }
+        (State::Held(mut h), Event::Moved { at }) => {
+            h.at = at;
+            h.over = over(at, h.side);
+            *state = State::Held(h);
+            Effect::Nothing
+        }
+        (State::Held(h), Event::Dropped { at, cancelled, now }) => {
+            if cancelled || over(at, h.side) == Over::Nowhere {
+                return Effect::Nothing;
+            }
+            *state = State::Popping(Popping { text: h.text, size: h.size, at, grab: h.grab, since: now });
+            Effect::Fork { session: h.session, id: h.id }
+        }
+        (State::Popping(_), Event::PopEnded) => Effect::Nothing,
+        (other, _) => {
+            *state = other;
+            Effect::Nothing
+        }
+    }
+}
+
+/// The conversation's own folder in the side bar: the block of the group that lists it.
+fn side_zone(s: &App, session: &str) -> Option<[f32; 4]> {
+    use crate::shell::tabs::groups as tg;
+    if s.sidebar_shown_w() <= 0.0 {
+        return None;
+    }
+    let items = tg::metas(s);
+    let groups = tg::groups(s, &items)?;
+    let group = groups.iter().find(|g| g.visible.iter().any(|&i| s.tabs.get(i).is_some_and(|t| t.id == session)))?;
+    s.kernel.slots.untracked(&tg::LAYOUT).rects.borrow().get(&format!("section:{}", group.key)).copied()
+}
+
+/// A held prompt's gesture (`TimelineHost::message_lift`).
+pub(crate) fn on_gesture(s: &mut App, session: &str, id: &str, text: &str, d: &mut Drag, tx: &mut Tx) {
+    let at = d.window_point();
+    let ev = match d.phase {
+        Phase::Down => Event::Lifted { session: session.to_owned(), id: id.to_owned(), text: text.to_owned(), size: [d.w, d.h], grab: [d.x, d.y], at, side: side_zone(s, session) },
+        Phase::Move => Event::Moved { at },
+        Phase::Up => Event::Dropped { at, cancelled: d.cancelled(), now: Instant::now() },
+    };
+    tx.instant();
+    if let Effect::Fork { session, id } = step(s.kernel.slots.get_mut(&LIFT), ev) {
+        let _ = s.fork_from(&session, &id, tx);
+    }
+}
+
+/// The pop's end: a timer event, polled once a frame while a pop plays.
+fn poll(s: &mut App) -> bool {
+    let over = matches!(s.kernel.slots.get(&LIFT), State::Popping(p) if p.since.elapsed().as_secs_f32() >= POP_SECS);
+    if over {
+        step(s.kernel.slots.get_mut(&LIFT), Event::PopEnded);
+    }
+    over
+}
+
+pub struct LiftFeature;
+
+impl Feature<App> for LiftFeature {
+    fn id(&self) -> &'static str {
+        "feature.message_lift"
+    }
+
+    fn register(&self, builder: &mut KernelBuilder<App>) {
+        builder.register_slot(&LIFT);
+        builder.register_overlay(OverlayRegistration::<App>::new(OVERLAY_ID).with_render(crate::overlays::layer::FLOATING_CHROME, |s, cx| {
+            let p = crate::palette::pal(s.dark(cx));
+            view::overlay(s, &p)
+        }));
+        builder.schedule(crate::tick::stage::INGEST_LOCAL, "session.message_lift", |s, _, _| poll(s));
+    }
+}

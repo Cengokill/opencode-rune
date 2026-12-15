@@ -13,6 +13,7 @@ use crate::turns::{self, Entry};
 pub mod attachments;
 mod delivery;
 mod dividers;
+mod lift;
 pub(crate) mod group_hash;
 mod notice_hash;
 pub(crate) mod lru;

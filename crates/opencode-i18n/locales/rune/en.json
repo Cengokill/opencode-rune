@@ -705,6 +705,8 @@
   "rune.sync.messages": "{{count}} messages",
   "rune.sync.messages.grew": "{{from}} → {{to}} messages",
   "rune.session.width": "Conversation width",
+  "rune.session.lift.top": "Drop here to fork this conversation",
+  "rune.session.lift.side": "Fork in this folder",
   "rune.settings.timeline.row.wideTables.title": "Widen for wide tables",
   "rune.settings.timeline.row.wideTables.description": "When a reply has a table wider than the column, the side panel folds away and the column widens to fit it.",
   "rune.settings.timeline.row.liveSpeed.title": "Show live speed",

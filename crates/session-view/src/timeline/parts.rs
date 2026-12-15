@@ -264,6 +264,8 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     }
     // A right-click anywhere on the bubble opens the chevron's menu, at the pointer.
     let face = crate::images::menu::on_message::<S>(face, session, id);
+    // Held down, the prompt lifts and can be dragged out to fork the conversation (issue #10).
+    let face = super::lift::on_lift::<S>(face, session, id, body, pending);
     let status = s.user_status(p, id);
     let c = col()
         .w_full()

@@ -511,6 +511,9 @@ impl session_view::TimelineHost for App {
     fn user_menu_open_on(&self, id: &str) -> bool {
         state::user_menu_open_on(self, id)
     }
+    fn message_lift(&mut self, session: &str, id: &str, text: &str, d: &mut rune::Drag, tx: &mut Tx) {
+        crate::session::timeline::lift::on_gesture(self, session, id, text, d, tx);
+    }
     fn inline_quotes(&self) -> bool {
         // Enabled in every build channel (`opencode#66823`).
         true
