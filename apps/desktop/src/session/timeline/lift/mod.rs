@@ -124,6 +124,20 @@ fn side_zone(s: &App, session: &str) -> Option<[f32; 4]> {
     s.kernel.slots.untracked(&tg::LAYOUT).rects.borrow().get(&format!("section:{}", group.key)).copied()
 }
 
+/// The prompt held over the conversation's own folder in the side bar (`group`'s block): its words,
+/// for the preview row the folder shows while the copy hovers it.
+pub(crate) fn preview_in<'a>(s: &'a App, group: &crate::tabs::groups::Group) -> Option<&'a str> {
+    let State::Held(h) = s.kernel.slots.untracked(&LIFT) else { return None };
+    let own = group.visible.iter().any(|&i| s.tabs.get(i).is_some_and(|t| t.id == h.session));
+    (h.over == Over::Side && own).then_some(h.text.as_str())
+}
+
+/// Changes only when the preview row appears or goes, so the side bar's cached list rebuilds then
+/// and not on every pointer move.
+pub(crate) fn preview_stamp(s: &App) -> bool {
+    matches!(s.kernel.slots.untracked(&LIFT), State::Held(h) if h.over == Over::Side)
+}
+
 /// A held prompt's gesture (`TimelineHost::message_lift`).
 pub(crate) fn on_gesture(s: &mut App, session: &str, id: &str, text: &str, d: &mut Drag, tx: &mut Tx) {
     let at = d.window_point();

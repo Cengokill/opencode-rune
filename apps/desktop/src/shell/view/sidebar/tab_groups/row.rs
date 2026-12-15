@@ -275,3 +275,33 @@ pub(super) fn tab_row(
         crate::session_menu::open(s, target.clone(), press, tx);
     })
 }
+/// The fork a held prompt would make (issue #10), as a row at the end of its own folder: the fork
+/// mark and the prompt's first line, ringed in the accent colour.
+pub(super) fn fork_preview(s: &App, p: &Pal, words: &str) -> El {
+    let title = words.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_owned();
+    row()
+        .key("tg-lift-preview")
+        .role("tab")
+        .label(title.clone())
+        .w_full()
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .radius(opencode_ui::style::r(6.0))
+        .fill(p.accent.alpha(0.12))
+        .box_shadow(Pal::ring_in(p.accent.alpha(0.6)))
+        .motion(GLIDE)
+        .transition(tab_transition(*s.appearance_state.reduced_motion))
+        .child(el().size(16.0, 16.0).center().child(icon(&ic::BRANCH, 16.0).color(p.accent)))
+        .child(
+            row()
+                .key("title")
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .h(28.0)
+                .center_y()
+                .child(text(title).font(UI).color(p.text).grow(1.0).shrink().a11y_hidden().dir(rune::Direction::Auto).truncate_fade_width(TITLE_FADE / UI.size)),
+        )
+}

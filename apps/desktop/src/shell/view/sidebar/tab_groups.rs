@@ -242,6 +242,10 @@ fn section(s: &App, p: &Pal, g: &Group, first: bool, nav_order: &[String], show_
                 rows = rows.child(tab_row(s, p, g, tab, idx, nav_order, show_hints));
             }
         }
+        // A prompt held over this folder (issue #10): the fork it would make, already in the list.
+        if let Some(words) = crate::session::timeline::lift::preview_in(s, g) {
+            rows = rows.child(row::fork_preview(s, p, words));
+        }
         c = if grouped {
             // Logical start rail (`pin(Some(8.0), ...)`) so RTL mirrors automatically.
             let rail = el()

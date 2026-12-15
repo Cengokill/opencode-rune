@@ -81,14 +81,8 @@ fn side_block(p: &Pal, r: [f32; 4], active: bool) -> El {
     el().key("lift-side")
         .inert()
         .pin(Some(r[0] - 2.0), Some(r[1] - 2.0), None, None)
-        .size(r[2] + 4.0, r[3] + 4.0)
+        .size(r[2] + 4.0, r[3] + 4.0 + if active { 30.0 } else { 0.0 })
         .radius(10.0)
         .fill(p.accent.alpha(if active { 0.16 } else { 0.05 }))
         .box_shadow(Pal::ring_in(p.accent.alpha(if active { 0.95 } else { 0.45 })))
-        .child(
-            row()
-                .pin(Some(0.0), None, Some(0.0), Some(6.0))
-                .justify_center()
-                .child(text(t!("rune.session.lift.side")).font(TextStyle::new(11.0, 530.0).lh(14.0)).color(if active { p.text } else { p.muted }).single_line()),
-        )
 }

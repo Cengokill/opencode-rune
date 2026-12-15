@@ -368,7 +368,6 @@
   "rune.sync.messages.grew": "{{from}} → {{to}} messages",
   "rune.session.width": "Largeur de la conversation",
   "rune.session.lift.top": "Déposez ici pour dupliquer la conversation",
-  "rune.session.lift.side": "Dupliquer dans ce dossier",
   "rune.settings.timeline.row.wideTables.title": "Élargir pour les grands tableaux",
   "rune.settings.timeline.row.wideTables.description": "Quand une réponse contient un tableau plus large que la colonne, le panneau latéral se replie et la colonne s’élargit pour l’afficher.",
   "rune.settings.timeline.row.liveSpeed.title": "Afficher la vitesse en direct",
