@@ -724,6 +724,8 @@
   "rune.settings.timeline.row.liveSpeed.description": "While the agent writes or thinks, shows an estimated tokens-per-second rate beside Working.",
   "rune.session.timer": "Response time",
   "rune.session.timer.help": "Time from your message to the end of the reply.",
+  "rune.session.timer.total": "Total response time",
+  "rune.session.timer.total.help": "Response times of the whole session added up.",
   "rune.session.speed": "~{{rate}} tok/s",
   "rune.session.speed.help": "Estimated from the text received; the provider's own figure replaces it once the step ends.",
   "rune.skills.title": "My skills",

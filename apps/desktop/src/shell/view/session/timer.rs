@@ -1,10 +1,13 @@
 //! Cengokill's fork (issue #7): how long the reply takes, in a pill left of the conversation-width
 //! slider. It runs from the prompt while the session works, then keeps the last turn's time.
+//! Left of it, `total` adds up every turn's time (issue #13).
 //!
 //! Nothing is stored: the server keeps each message's `time.created` and `time.completed`, and a
 //! fork copies them (`packages/core/src/session/projector.ts`, `projectFork`), so a forked
 //! conversation shows the same times. A settled turn counts as the reply footer does
 //! (`session_view::timeline::parts`).
+
+pub(crate) mod total;
 
 use opencode_kit::model::{self, Message, Transcript};
 use opencode_ui::palette::Pal;
@@ -71,7 +74,7 @@ pub(in crate::shell::view) fn pill(s: &App, p: &Pal, id: &str) -> Option<El> {
     if clock == Clock::Hidden {
         return None;
     }
-    let inputs = ((p.theme, p.generation, p.dark), opencode_i18n::locale().id(), rune::text::font_epoch(), clock);
+    let inputs = (look(p), clock);
     Some(rune::region_with(format!("turn-timer-{id}"), inputs, move || {
         let secs = match clock {
             // The second is read here alone: reading it arms the 1 Hz wake, which stops once
@@ -80,19 +83,34 @@ pub(in crate::shell::view) fn pill(s: &App, p: &Pal, id: &str) -> Option<El> {
             Clock::Settled { secs } => secs,
             Clock::Hidden => 0,
         };
-        let pill = row()
-            .key("turn-timer")
-            .role("group")
-            .label(opencode_i18n::t!("rune.session.timer"))
-            .help(opencode_i18n::t!("rune.session.timer.help"))
-            .h(30.0)
-            .px(10.0)
-            .center_y()
-            .radius(15.0)
-            .raise()
-            .box_shadow(Pal::ring_in(p.border_muted))
-            .child(text(label(secs)).color(p.icon_muted).font(TextStyle::new(13.0, 440.0).lh(16.0).features("\"tnum\"")));
-        // Opaque under the glass, as the slider's pill is.
-        opencode_ui::style::capsule_glass(pill, false).fill(p.bg_base)
+        capsule(
+            p,
+            "turn-timer",
+            opencode_i18n::t!("rune.session.timer"),
+            opencode_i18n::t!("rune.session.timer.help"),
+            label(secs),
+        )
     }))
+}
+
+/// What any pill's region depends on besides its figures.
+fn look(p: &Pal) -> impl std::hash::Hash + use<> {
+    ((p.theme, p.generation, p.dark), opencode_i18n::locale().id(), rune::text::font_epoch())
+}
+
+fn capsule(p: &Pal, key: &'static str, name: &str, help: &str, figures: String) -> El {
+    let pill = row()
+        .key(key)
+        .role("group")
+        .label(name.to_owned())
+        .help(help.to_owned())
+        .h(30.0)
+        .px(10.0)
+        .center_y()
+        .radius(15.0)
+        .raise()
+        .box_shadow(Pal::ring_in(p.border_muted))
+        .child(text(figures).color(p.icon_muted).font(TextStyle::new(13.0, 440.0).lh(16.0).features("\"tnum\"")));
+    // Opaque under the glass, as the slider's pill is.
+    opencode_ui::style::capsule_glass(pill, false).fill(p.bg_base)
 }

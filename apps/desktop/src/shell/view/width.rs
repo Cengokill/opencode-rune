@@ -185,13 +185,15 @@ pub fn control(s: &App, p: &Pal, id: &str) -> El {
         .child(slider);
     // Opaque under the glass, so a message passing behind it does not show through.
     let pill = opencode_ui::style::capsule_glass(pill, false).fill(p.bg_base);
-    // The reply's time (issue #7) sits just left of the slider, in the same pinned row.
+    // The reply's time (issue #7) sits just left of the slider, in the same pinned row, and the
+    // session's total (issue #13) left of that.
     row()
         .key("conversation-controls")
         .pin(None, Some(9.0), Some(right), None)
         .h(30.0)
         .gap(8.0)
         .center_y()
+        .children(super::session::timer::total::pill(s, p, id))
         .children(super::session::timer::pill(s, p, id))
         .child(pill)
 }

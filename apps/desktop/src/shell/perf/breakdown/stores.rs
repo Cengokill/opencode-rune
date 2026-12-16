@@ -3,7 +3,7 @@
 //! `app.search`, `app.add_menu`, `app.subagents.shells`, `app.panels.side`,
 //! `app.panels.root_cache`, `app.browser.rpc_reconcile_scratch`, `app.net_trust.pools`,
 //! `app.servers.http_agents`, `app.servers.snaps`, `app.session.flags`, `app.session.meta`,
-//! `app.timeline.fx`, and `app.composer.attachments`).
+//! `app.timeline.fx`, `app.session.totals`, and `app.composer.attachments`).
 //!
 //! - Runs strictly on demand inside [`super::collect`] without touching `Tracked` cells.
 //! - Reuses the parent `seen_bytes` pointer set so shared `Arc<str>` / `Arc<ModelRef>` /
@@ -33,6 +33,9 @@ pub(super) fn collect(
 ) {
     if !has_rune_rewind {
         push("app.diag.rewind", Tracked::untracked(&app.diag.glitch).estimated_bytes());
+    }
+    if let Some(totals) = app.kernel.slots.try_untracked(&crate::shell::view::total::TOTALS) {
+        push("app.session.totals", totals.retained_bytes());
     }
     if let Some(restore) = app.kernel.slots.try_untracked(&crate::restore::RESTORE) {
         push("app.restore", restore.estimated_bytes_dedup(seen_bytes));
