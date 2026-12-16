@@ -174,7 +174,6 @@ pub fn control(s: &App, p: &Pal, id: &str) -> El {
         .role("group")
         .label(opencode_i18n::t!("rune.session.width"))
         .help(opencode_i18n::t!("rune.session.width"))
-        .pin(None, Some(9.0), Some(right), None)
         .h(30.0)
         .px(10.0)
         .gap(8.0)
@@ -185,7 +184,16 @@ pub fn control(s: &App, p: &Pal, id: &str) -> El {
         .child(text("↔").color(p.icon_muted).font(TextStyle::new(13.0, 440.0).lh(16.0)).a11y_hidden())
         .child(slider);
     // Opaque under the glass, so a message passing behind it does not show through.
-    opencode_ui::style::capsule_glass(pill, false).fill(p.bg_base)
+    let pill = opencode_ui::style::capsule_glass(pill, false).fill(p.bg_base);
+    // The reply's time (issue #7) sits just left of the slider, in the same pinned row.
+    row()
+        .key("conversation-controls")
+        .pin(None, Some(9.0), Some(right), None)
+        .h(30.0)
+        .gap(8.0)
+        .center_y()
+        .children(super::session::timer::pill(s, p, id))
+        .child(pill)
 }
 
 /// A table wider than the column folds the side panel away, and the panel comes back when the

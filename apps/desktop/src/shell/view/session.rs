@@ -1,6 +1,7 @@
 mod host;
 pub(crate) mod pose;
 mod stamps;
+pub(super) mod timer;
 
 pub(crate) use host::CodeWrapState;
 
