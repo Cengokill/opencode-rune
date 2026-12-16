@@ -124,15 +124,15 @@ pub fn switch(p: &Pal, key: &str, on: bool) -> El {
     ios_switch(p, on).key(key.to_owned()).padding(4.0).labelled_by("title").described_by("about")
 }
 
-/// The iOS 27 (Liquid Glass) switch: a thin 64 × 28 capsule, system blue when on and a light fill
-/// when off, under a white pill knob 2 pt in that springs across. Press it with `on_press` on the
-/// returned element.
+/// The iOS 27 (Liquid Glass) switch, scaled down for the desktop: a thin 42 × 18 capsule, system
+/// blue when on and a light fill when off, under a white pill knob 1.5 pt in that springs across.
+/// Press it with `on_press` on the returned element.
 pub(crate) fn ios_switch(p: &Pal, on: bool) -> El {
-    const W: f32 = 64.0;
-    const H: f32 = 28.0;
-    const KNOB_W: f32 = 36.0;
-    const KNOB_H: f32 = 24.0;
-    const INSET: f32 = 2.0;
+    const W: f32 = 42.0;
+    const H: f32 = 18.0;
+    const KNOB_W: f32 = 23.0;
+    const KNOB_H: f32 = 15.0;
+    const INSET: f32 = 1.5;
     // `systemBlue` and the off track, each in its light and dark appearance.
     let track = match (on, p.dark) {
         (true, false) => rune::color::hex("#007aff").unwrap_or(Color::BLACK),
@@ -147,7 +147,7 @@ pub(crate) fn ios_switch(p: &Pal, on: bool) -> El {
         .absolute(if on { W - INSET - KNOB_W } else { INSET }, INSET)
         .radius(KNOB_H / 2.0)
         .fill(Color::WHITE)
-        .shadow(2.0, 6.0, Color::BLACK.alpha(0.14))
+        .shadow(1.5, 4.0, Color::BLACK.alpha(0.14))
         .shadow(1.0, 1.0, Color::BLACK.alpha(0.06))
         .box_shadow(Shadow { spread: 0.5, color: Color::BLACK.alpha(0.04), ..Shadow::default() })
         .motion(spring);
