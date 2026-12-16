@@ -261,12 +261,14 @@ impl SessionMenuHost for App {
         crate::servers::runtime::with_server(self, server, |s| App::unarchive_session(s, id));
     }
 
-    fn on_sessions_hidden(&mut self, server: &ServerKey, ids: &[String]) {
+    fn on_sessions_hidden(&mut self, server: &ServerKey, ids: &[String], tx: &mut Tx) {
         self.hide_home_project_sessions(server, ids);
         self.session_search.invalidate();
+        crate::session::inbox::deleted::hide(self, server, ids, tx);
     }
 
-    fn on_sessions_unhidden(&mut self, server: &ServerKey) {
+    fn on_sessions_unhidden(&mut self, server: &ServerKey, ids: &[String], tx: &mut Tx) {
+        crate::session::inbox::deleted::restore(self, server, ids, tx);
         self.invalidate_home_project_sessions(server);
         self.session_search.invalidate();
     }
@@ -288,6 +290,7 @@ impl SessionMenuHost for App {
         self.tabs.retain(|t| t.is_draft() || t.server != *server || !gone.contains(&t.id));
         self.gestures.closed.remove(|id| gone.iter().any(|g| g == id));
         crate::tabs::snooze::forget(self, server, gone);
+        crate::session::inbox::deleted::forget(self, server, gone);
         if open_gone {
             if let Some(next) = self.pick_inbox_successor(server, gone) {
                 self.open_inbox_session(&next, tx);
@@ -359,8 +362,8 @@ impl App {
         send_delete(self, server, session, hidden, tx);
     }
 
-    pub(crate) fn undelete(&mut self, server: &ServerKey, hidden: Vec<SessionInfo>) {
-        undelete(self, server, hidden);
+    pub(crate) fn undelete(&mut self, server: &ServerKey, hidden: Vec<SessionInfo>, tx: &mut Tx) {
+        undelete(self, server, hidden, tx);
     }
 
     pub(crate) fn exporting(&self, server: &ServerKey, id: &str) -> bool {

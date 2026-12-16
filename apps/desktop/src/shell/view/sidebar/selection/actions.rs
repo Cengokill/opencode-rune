@@ -235,9 +235,11 @@ pub(crate) fn execute_delete_selected(s: &mut App, tx: &mut Tx) {
             }
             s.hide_home_project_sessions(&server, &tree);
             s.session_search.invalidate();
-            hidden
+            (tree, hidden)
         });
-        gone.push((server, id, hidden.unwrap_or_default()));
+        let (tree, hidden) = hidden.unwrap_or_default();
+        crate::session::inbox::deleted::hide(s, &server, &tree, tx);
+        gone.push((server, id, hidden));
     }
     if gone.is_empty() {
         return;

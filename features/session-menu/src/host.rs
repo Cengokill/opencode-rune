@@ -312,13 +312,15 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
     /// (`packages/app/src/shell/titlebar/inbox.tsx:212-248`, `opencode#66558`).
     fn record_inbox_shown(&mut self) {}
     /// Prunes locally hidden sessions `ids` on `server` from auxiliary caches (such as Home's
-    /// selected-project cache and search index) while the undoable delete toast is open.
-    fn on_sessions_hidden(&mut self, server: &ServerKey, ids: &[String]) {
-        let _ = (server, ids);
+    /// selected-project cache and search index) and closes their tabs while the undoable delete
+    /// toast is open.
+    fn on_sessions_hidden(&mut self, server: &ServerKey, ids: &[String], tx: &mut Tx) {
+        let _ = (server, ids, tx);
     }
-    /// Notifies auxiliary caches after an undone or failed delete puts hidden sessions back on `server`.
-    fn on_sessions_unhidden(&mut self, server: &ServerKey) {
-        let _ = server;
+    /// Brings back tabs and auxiliary caches after an undone or failed delete puts hidden sessions
+    /// `ids` back on `server`.
+    fn on_sessions_unhidden(&mut self, server: &ServerKey, ids: &[String], tx: &mut Tx) {
+        let _ = (server, ids, tx);
     }
     /// Updates auxiliary session caches after `id` on `server` is renamed to `title`.
     fn on_session_renamed(&mut self, server: &ServerKey, id: &str, title: &str) {

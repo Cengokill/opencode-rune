@@ -1,6 +1,7 @@
 pub mod archive;
 pub mod branches;
 pub mod cutoff;
+pub mod deleted;
 pub mod focus;
 pub mod model;
 pub mod moves;

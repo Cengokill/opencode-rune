@@ -349,13 +349,14 @@ fn run(s: &mut App, what: Undoable, toast: u64, tx: &mut Tx) {
         // Its batch is the trail's (`pressed`).
         Undoable::Archived => {}
         Undoable::Server { server, index } => crate::servers::put_back(server, index),
-        Undoable::Deleted { server, hidden, .. } => s.undelete(&server, hidden),
+        Undoable::Deleted { server, hidden, .. } => s.undelete(&server, hidden, tx),
         Undoable::Unqueued { session, removed } => s.unwithdraw(&session, removed),
         Undoable::Comment(discarded) => s.restore_discarded_comment(discarded, tx),
         Undoable::Sections(doc) => crate::tabs::sections::put_back(s, *doc, toast),
         Undoable::DeletedMany(all) => {
-            for (server, _, hidden) in all {
-                s.undelete(&server, hidden);
+            // Last gone, first back, so each tab finds its old place.
+            for (server, _, hidden) in all.into_iter().rev() {
+                s.undelete(&server, hidden, tx);
             }
         }
         Undoable::Snoozed { uid, shown } => crate::tabs::snooze::wake(s, &uid, crate::tabs::snooze::How::Undone { shown }, tx),
