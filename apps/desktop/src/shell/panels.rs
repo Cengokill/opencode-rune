@@ -764,5 +764,10 @@ impl Feature<App> for PanelsFeature {
         builder.schedule(crate::tick::stage::REACT_PANELS, "panels.fold_for_tables", |s, _, tx| {
             crate::shell::view::width::auto_fold(s, tx)
         });
+        // Cengokill's fork (issue #13): the session's total response time.
+        builder.register_slot(&crate::shell::view::total::TOTALS);
+        builder.schedule(crate::tick::stage::REACT_PANELS, "panels.session_total", |s, _, _| {
+            crate::shell::view::total::sync(s)
+        });
     }
 }

@@ -25,6 +25,7 @@ pub mod pty;
 pub mod quote;
 pub mod servers;
 mod session_ops;
+pub mod session_times;
 pub mod wire_error;
 
 /// Approximate heap bytes retained by process-wide `opencode-kit` sidecar stores (`mention`,

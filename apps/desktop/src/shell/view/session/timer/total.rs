@@ -1,0 +1,250 @@
+//! Cengokill's fork (issue #13): every turn's response time added up, in a pill left of the last
+//! turn's.
+//!
+//! The transcript holds only the history's tail, so the whole history's times are read once from
+//! the server (`opencode_kit::session_times`), then kept current from the transcript. The official
+//! app shows no such total.
+
+#[cfg(feature = "perf-monitor")]
+use std::mem::size_of;
+
+use opencode_kernel::Slot;
+use opencode_kit::model::{self, Message, Transcript};
+use opencode_kit::session_times::TurnTime;
+use opencode_ui::palette::Pal;
+use rune::{El, Tracked, Tx};
+use rustc_hash::FxHashMap;
+
+use super::Clock;
+use crate::{App, Route};
+
+pub(crate) static TOTALS: Slot<Totals> = Slot::new();
+
+/// The totals of the sessions whose transcript is held.
+#[derive(Default)]
+pub(crate) struct Totals {
+    sessions: FxHashMap<String, State>,
+    shown: Option<String>,
+}
+
+impl Totals {
+    #[cfg(feature = "perf-monitor")]
+    pub(crate) fn retained_bytes(&self) -> usize {
+        let turns: usize = self.sessions.iter().map(|(id, state)| id.capacity() + state.heap_bytes()).sum();
+        turns + self.sessions.capacity() * size_of::<(String, State)>()
+    }
+}
+
+/// The transcript the kept turns were last brought up to: its structure, and whether it worked.
+type Stamp = (u64, bool);
+
+enum State {
+    Reading,
+    Known { turns: Vec<TurnTime>, seen: Option<Stamp> },
+    Failed,
+}
+
+enum Event {
+    /// The session is shown again.
+    Reshown,
+    Read(Option<Vec<TurnTime>>),
+    Changed { tail: Tail, stamp: Stamp },
+}
+
+enum Effect {
+    None,
+    Read,
+}
+
+impl State {
+    fn step(&mut self, event: Event) -> Effect {
+        match (&mut *self, event) {
+            (Self::Failed, Event::Reshown) => {
+                *self = Self::Reading;
+                return Effect::Read;
+            }
+            (Self::Reading, Event::Read(Some(turns))) => *self = Self::Known { turns, seen: None },
+            (Self::Reading, Event::Read(None)) => *self = Self::Failed,
+            (Self::Known { turns, seen }, Event::Changed { tail, stamp }) => {
+                tail.merge_into(turns);
+                *seen = Some(stamp);
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    #[cfg(feature = "perf-monitor")]
+    fn heap_bytes(&self) -> usize {
+        match self {
+            Self::Known { turns, .. } => turns.capacity() * size_of::<TurnTime>(),
+            Self::Reading | Self::Failed => 0,
+        }
+    }
+}
+
+/// The turns the loaded transcript holds, and the last step ending before its first prompt (a long
+/// turn whose prompt is no longer loaded).
+#[derive(Default)]
+struct Tail {
+    lead: i64,
+    turns: Vec<TurnTime>,
+}
+
+impl Tail {
+    fn read(t: &Transcript) -> Self {
+        let mut tail = Self::default();
+        // Whether a step still belongs to the last prompt: a shell command (`!`) ends its turn.
+        let mut open = true;
+        for m in &t.messages {
+            match m {
+                Message::User { id, .. } => {
+                    let sent = model::user_created(id);
+                    open = sent.is_some();
+                    tail.turns.extend(sent.map(|sent| TurnTime { sent, done: 0 }));
+                }
+                Message::Note { .. } => open = false,
+                Message::Assistant(a) if open => {
+                    let Some(done) = a.completed.get() else { continue };
+                    match tail.turns.last_mut() {
+                        Some(turn) => turn.done = done,
+                        None => tail.lead = done,
+                    }
+                }
+                _ => {}
+            }
+        }
+        tail
+    }
+
+    /// The transcript speaks for everything from its first prompt on, a committed revert included.
+    fn merge_into(self, turns: &mut Vec<TurnTime>) {
+        if let Some(first) = self.turns.first() {
+            turns.truncate(turns.partition_point(|t| t.sent < first.sent));
+        }
+        if let Some(last) = turns.last_mut() {
+            last.done = last.done.max(self.lead);
+        }
+        turns.extend(self.turns);
+    }
+}
+
+/// Time covered by `turns` (oldest first) sent before `cutoff`, a stretch two prompts share counted
+/// once, and where the last one ends.
+fn covered(turns: &[TurnTime], cutoff: i64) -> (i64, i64) {
+    turns.iter().take_while(|t| t.sent < cutoff).filter(|t| t.done > t.sent).fold((0, 0), |(total, end), t| {
+        (total + (t.done - t.sent.max(end)).max(0), end.max(t.done))
+    })
+}
+
+/// Runs every tick: reads the shown session's history once, and keeps the read ones current.
+pub(crate) fn sync(s: &mut App) -> bool {
+    let shown = match &*s.route {
+        Route::Session { id, .. } if !s.narrow() => s.displayed_session(id).map(str::to_owned),
+        _ => None,
+    };
+    let transcripts = Tracked::untracked(&s.transcripts);
+    let shown = shown.filter(|id| transcripts.contains_key(id));
+    let totals = s.kernel.slots.untracked(&TOTALS);
+    let reshown = totals.shown != shown;
+    let unread = shown.as_ref().is_some_and(|id| !totals.sessions.contains_key(id));
+    let gone: Vec<String> = totals.sessions.keys().filter(|id| !transcripts.contains_key(*id)).cloned().collect();
+    let changed: Vec<(String, Tail, Stamp)> = totals
+        .sessions
+        .iter()
+        .filter_map(|(id, state)| {
+            let State::Known { seen, .. } = state else { return None };
+            let t = transcripts.get(id)?;
+            let stamp = (t.structural_rev(), s.busy(id));
+            (*seen != Some(stamp)).then(|| (id.clone(), Tail::read(t), stamp))
+        })
+        .collect();
+    if !reshown && !unread && gone.is_empty() && changed.is_empty() {
+        return false;
+    }
+
+    let totals = s.kernel.slots.get_mut(&TOTALS);
+    for id in &gone {
+        totals.sessions.remove(id);
+    }
+    if totals.sessions.capacity() > totals.sessions.len() * 2 + 16 {
+        totals.sessions.shrink_to_fit();
+    }
+    for (id, tail, stamp) in changed {
+        if let Some(state) = totals.sessions.get_mut(&id) {
+            state.step(Event::Changed { tail, stamp });
+        }
+    }
+    totals.shown.clone_from(&shown);
+    let read = shown.filter(|id| match totals.sessions.get_mut(id) {
+        Some(state) => reshown && matches!(state.step(Event::Reshown), Effect::Read),
+        None => {
+            totals.sessions.insert(id.clone(), State::Reading);
+            true
+        }
+    });
+    if let Some(id) = read {
+        fetch(s, id);
+    }
+    true
+}
+
+fn fetch(s: &mut App, id: String) {
+    let key = (*crate::servers::runtime::active(s)).clone();
+    let Some(server) = crate::plugin_host::services::session_peer::live_server(s, &key) else {
+        return arrived(s, &id, None);
+    };
+    let deliver = s.deliverer();
+    let job = id.clone();
+    let spawned = rune::task::spawn("session-total", move || {
+        let turns = server.turn_times(&job).ok();
+        deliver(Box::new(move |s: &mut App, _: &mut Tx| arrived(s, &job, turns)));
+    });
+    if spawned.is_err() {
+        arrived(s, &id, None);
+    }
+}
+
+fn arrived(s: &mut App, id: &str, turns: Option<Vec<TurnTime>>) {
+    if let Some(state) = s.kernel.slots.get_mut(&TOTALS).sessions.get_mut(id) {
+        state.step(Event::Read(turns));
+    }
+}
+
+/// The pill, once the history is read and some reply took time.
+pub(in crate::shell::view) fn pill(s: &App, p: &Pal, id: &str) -> Option<El> {
+    let shown = s.displayed_session(id)?;
+    let State::Known { turns, .. } = s.kernel.slots.get(&TOTALS).sessions.get(shown)? else { return None };
+    let t = Tracked::untracked(&s.transcripts).get(shown)?;
+    // Under a staged revert, the turns from its boundary on do not count.
+    let revert = s.session_untracked(shown).and_then(|i| i.revert());
+    let cutoff = t.messages[t.visible_len(revert)..]
+        .iter()
+        .find_map(|m| match m {
+            Message::User { id, .. } => model::user_created(id),
+            _ => None,
+        })
+        .unwrap_or(i64::MAX);
+    let (ms, end) = covered(turns, cutoff);
+    let since = match super::clock(s, id) {
+        Clock::Running { since } => Some(since.max(end)),
+        Clock::Settled { .. } | Clock::Hidden => None,
+    };
+    if ms == 0 && since.is_none() {
+        return None;
+    }
+    let inputs = (super::look(p), ms, since);
+    Some(rune::region_with(format!("session-total-{id}"), inputs, move || {
+        let secs = match since {
+            Some(since) => (ms + (s.now_second_ms() - since).max(0)) / 1000,
+            None => (ms as f64 / 1000.0).round() as i64,
+        };
+        super::capsule(
+            p,
+            "session-total",
+            opencode_i18n::t!("rune.session.timer.total"),
+            opencode_i18n::t!("rune.session.timer.total.help"),
+            format!("Σ {}", super::label(secs)),
+        )
+    }))
+}

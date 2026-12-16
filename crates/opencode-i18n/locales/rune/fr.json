@@ -386,6 +386,8 @@
   "rune.settings.timeline.row.liveSpeed.description": "Quand l’agent écrit ou réfléchit, affiche un débit estimé en tokens par seconde à côté de Working.",
   "rune.session.timer": "Temps de réponse",
   "rune.session.timer.help": "Temps entre votre message et la fin de la réponse.",
+  "rune.session.timer.total": "Temps total",
+  "rune.session.timer.total.help": "Temps de réponse cumulé de toute la session.",
   "rune.session.speed": "~{{rate}} tok/s",
   "rune.session.speed.help": "Estimé d’après le texte reçu ; le chiffre du fournisseur le remplace à la fin du pas.",
   "rune.skills.title": "Mes skills",

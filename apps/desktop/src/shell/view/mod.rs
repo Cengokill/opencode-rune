@@ -35,6 +35,8 @@ mod regions;
 mod rhythm_stories;
 mod safe_area;
 mod session;
+// Cengokill's fork (issue #13): the session total's tick is scheduled by the panels.
+pub(crate) use session::timer::total;
 mod settings_window;
 pub(crate) mod server_unavailable;
 pub(crate) mod sidebar;
