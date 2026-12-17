@@ -108,7 +108,6 @@ fn capsule(p: &Pal, key: &'static str, name: &str, help: &str, figures: String) 
         .px(10.0)
         .center_y()
         .radius(15.0)
-        .raise()
         .box_shadow(Pal::ring_in(p.border_muted))
         .child(text(figures).color(p.icon_muted).font(TextStyle::new(13.0, 440.0).lh(16.0).features("\"tnum\"")));
     // Opaque under the glass, as the slider's pill is.

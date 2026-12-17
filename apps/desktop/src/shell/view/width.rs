@@ -179,7 +179,6 @@ pub fn control(s: &App, p: &Pal, id: &str) -> El {
         .gap(8.0)
         .center_y()
         .radius(15.0)
-        .raise()
         .box_shadow(Pal::ring_in(p.border_muted))
         .child(text("↔").color(p.icon_muted).font(TextStyle::new(13.0, 440.0).lh(16.0)).a11y_hidden())
         .child(slider);
