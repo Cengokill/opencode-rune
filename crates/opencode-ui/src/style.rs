@@ -8,6 +8,7 @@ use rune_kit::MarkdownStyle;
 use rune_theme_opencode::icons as ic;
 
 use crate::palette::Pal;
+use crate::seasonal;
 
 mod glass;
 pub use glass::*;
@@ -619,14 +620,30 @@ const STATIC_RADAR_DOTS: &[rune::DotCycleDot] = &[
     static_radar_dot(1.0, 13.0, 0.2),  static_radar_dot(4.0, 13.0, 0.2),  static_radar_dot(7.0, 13.0, 0.2),  static_radar_dot(10.0, 13.0, 0.2),  static_radar_dot(13.0, 13.0, 0.2),
 ];
 
-/// The spinner at `size`: [`busy_glyph`].
+/// A working conversation's indicator at `size`: [`busy_glyph`], or the day's
+/// [`crate::seasonal`] illustration. Other loading draws [`busy_glyph`] itself.
 pub fn activity_ring_sized(p: &Pal, size: f32) -> El {
-    busy_glyph(&crate::palette::kit(p), size)
+    let k = crate::palette::kit(p);
+    seasonal_glyph(&k, size, busy_ink(&k), seasonal::Motion::Loop).unwrap_or_else(|| busy_glyph(&k, size))
+}
+
+fn seasonal_glyph(k: &rune_kit::Kit, size: f32, ink: Color, motion: seasonal::Motion) -> Option<El> {
+    match seasonal::look() {
+        seasonal::Look::Standard => None,
+        seasonal::Look::Seasonal { event, mono } => {
+            // A contrast theme paints in its own inks only.
+            let mono = (mono || k.forced.is_some()).then_some(ink);
+            Some(seasonal::glyph(event, size, k.dark, mono, motion))
+        }
+    }
 }
 
 /// Static Soft Radar busy glyph at `size` with zero animation wakes, for settled software tiers.
 pub fn activity_ring_static(p: &Pal, size: f32) -> El {
     let k = crate::palette::kit(p);
+    if let Some(glyph) = seasonal_glyph(&k, size, busy_ink(&k), seasonal::Motion::Still) {
+        return glyph;
+    }
     el().role("progressbar")
         .label(rune::labels::label(rune::Label::Loading))
         .size(size, size)
@@ -645,7 +662,8 @@ pub fn busy_glyph(k: &rune_kit::Kit, size: f32) -> El {
 /// `icon_base` in dark, where Desktop's muted dim dots vanish against the tab
 /// (`tab-nav.css:64-67`). The top and side tabs and the narrow drawer's tab list show it.
 pub fn tab_busy_glyph(k: &rune_kit::Kit, size: f32) -> El {
-    rune_kit::Spinner::new().size(size).color(if k.dark { k.c.icon_base } else { busy_ink(k) }).build(k).key("ring")
+    let ink = if k.dark { k.c.icon_base } else { busy_ink(k) };
+    seasonal_glyph(k, size, ink, seasonal::Motion::Loop).unwrap_or_else(|| rune_kit::Spinner::new().size(size).color(ink).build(k).key("ring"))
 }
 
 /// The busy glyph's ink in light and dark: `icon_muted` (`activity-ring.css`,

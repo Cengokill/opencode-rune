@@ -379,6 +379,7 @@ pub fn build() -> Kernel<App> {
     b.register_slot(&crate::servers::sidecar::VERSION_NOTICE);
     #[cfg(not(target_arch = "wasm32"))]
     b.register_slot(&crate::open_story::OPEN_DEMO);
+    b.register_slot(&crate::appearance::seasonal::CLOCK);
     #[cfg(not(target_arch = "wasm32"))]
     b.register_slot(&crate::session::pages::cold_pack::NATIVE_PACK_GATE);
     #[cfg(all(not(target_arch = "wasm32"), feature = "stories"))]

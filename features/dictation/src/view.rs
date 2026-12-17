@@ -7,7 +7,7 @@ use opencode_ui::focus::FocusExt;
 use hex_client::Fix;
 use rune::{El, Icon, MotionIntent, Spring, Transition, Tx, el, icon, row, spacer, text};
 use opencode_ui::palette::Pal;
-use opencode_ui::style::{UI_SMALL, activity_ring_sized};
+use opencode_ui::style::{UI_SMALL, busy_glyph};
 
 use crate::machine::{Phase, Words};
 use crate::{DictationHost, apply_fix, dismiss_error, resolve_backend, toggle};
@@ -61,7 +61,7 @@ fn toolbar_button(host: &dyn DictationHost, p: &Pal) -> Option<(El, bool)> {
         Phase::Finishing { .. } => b
             .label_static(opencode_i18n::t!("rune.dictation.finishing"))
             .fill(p.layer2)
-            .child(activity_ring_sized(p, 14.0)),
+            .child(busy_glyph(&opencode_ui::palette::kit(p), 14.0)),
         // iOS's stop.fill in a tertiary fill; the same square as the run's Stop.
         Phase::Starting { .. } | Phase::Listening { .. } => b
             .label_static(opencode_i18n::t!("rune.dictation.stop"))
@@ -107,7 +107,7 @@ fn status_view(host: &dyn DictationHost, p: &Pal) -> Option<StatusView> {
     match &host.dictation().phase {
         Phase::Starting { slow: true, .. } => Some(StatusView {
             line: line
-                .child(activity_ring_sized(p, 12.0))
+                .child(busy_glyph(&opencode_ui::palette::kit(p), 12.0))
                 .child(text(opencode_i18n::t!("rune.dictation.preparing")).font(UI_SMALL).color(p.muted)),
             fix: None,
             dismiss: None,

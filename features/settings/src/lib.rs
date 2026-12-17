@@ -117,6 +117,7 @@ pub struct Settings {
     pub smooth_timeline: Option<bool>,
     /// High-readability timeline (`readability`, default false): calibrated contrast, prose measure, and tuned typography.
     pub readability: Option<bool>,
+    pub seasonal: opencode_ui::seasonal::Mode,
     /// Experimental › Styled menus (`styledMenus`, macOS, default true): draw in-window `menu-v2`
     /// popups instead of native `NSMenu`s.
     pub styled_menus: Option<bool>,
@@ -240,7 +241,7 @@ impl Default for Settings {
             tab_groups: None,
             sidebar_sections: None,
             smooth_timeline: None,
-            readability: None,
+            readability: None, seasonal: opencode_ui::seasonal::Mode::default(),
             styled_menus: None,
             snooze_tabs: None,
             new_code_mode_timeline: None,
@@ -330,7 +331,7 @@ impl Settings {
         m.insert("notifications".into(), self.notify.to_json());
         m.insert("permissions".into(), json!({ "autoApprove": self.auto_accept, "projects": self.project_auto_accept }));
         m.insert("theme".into(), json!(self.theme));
-        m.insert("reduceMotion".into(), json!(self.reduce_motion.name()));
+        m.insert("reduceMotion".into(), json!(self.reduce_motion.name())); m.insert("seasonalAnimations".into(), json!(self.seasonal.name()));
         m.insert("textRenderer".into(), json!(self.text_renderer.name()));
         m.insert("renderer".into(), json!(self.renderer.name()));
         m.insert("terminalFont".into(), json!(self.terminal_font));
@@ -414,6 +415,7 @@ impl Settings {
             sidebar_sections: v["sidebarSections"].as_bool(),
             smooth_timeline: v["smoothTimelineV2"].as_bool(),
             readability: v["readability"].as_bool(),
+            seasonal: opencode_ui::seasonal::Mode::parse(v["seasonalAnimations"].as_str().unwrap_or_default()),
             styled_menus: v["styledMenus"].as_bool(),
             snooze_tabs: v["snoozeTabs"].as_bool(),
             new_code_mode_timeline: v["newCodeModeTimeline"].as_bool(),
