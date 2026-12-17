@@ -237,6 +237,11 @@ if ($Payload) {
         $js = if (Get-Command bun -ErrorAction SilentlyContinue) { 'bun' } elseif (Get-Command node -ErrorAction SilentlyContinue) { 'node' } else { throw 'Need bun or node on PATH to fetch bundled opencode-cli.' }
         & $js (Join-Path $root 'scripts/fetch-cli.mjs') --target "windows-$Arch" --dest $stage --channel $channel
         if ($LASTEXITCODE -ne 0) { throw 'fetching bundled opencode-cli failed' }
+        if (-not $cross) {
+            $cliVersion = (Get-Content -Raw (Join-Path $stage 'opencode-cli.version')).Trim()
+            $cliReported = (& (Join-Path $stage 'opencode-cli.exe') --version | Out-String).Trim()
+            if ($cliReported -notmatch "(^|\sv?)$([regex]::Escape($cliVersion))$") { throw "bundled opencode-cli --version reported '$cliReported', expected '$cliVersion'" }
+        }
     }
     $toastIcon = if ($channel -eq 'stable') { 'apps/desktop/assets/icon-prod/art-512.png' } else { 'apps/desktop/assets/icon/art-512.png' }
     Copy-Item (Join-Path $root $toastIcon) (Join-Path $stage 'notification-icon.png')

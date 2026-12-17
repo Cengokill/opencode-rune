@@ -4,7 +4,11 @@
 // downloadCliToResources, copyCliToResources).
 //
 // Usage:
-//   node scripts/fetch-cli.mjs --target <target> --dest <dir> [--channel <ch>] [--version <ver>] [--wait-seconds <sec>]
+//   node scripts/fetch-cli.mjs --dest <dir> [--target <target>] [--channel <ch>] [--version <ver>] [--wait-seconds <sec>] [--offline-ok]
+// The version is, in order: --version, OPENCODE_CLI_VERSION, scripts/opencode-cli.version (the one
+// this app was tried with), then the channel's npm tag. --target defaults to this machine.
+// A --dest that already holds an exact version is left alone, without touching the network.
+// --offline-ok (scripts/dev-fast.*) keeps the version already in --dest when the download fails.
 // For a pinned version (--version or OPENCODE_CLI_VERSION), wait up to <sec> for npm publication
 // (OPENCODE_CLI_WAIT_SECONDS; default: 0).
 //
@@ -19,15 +23,19 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 // Exact target-to-npm-package table from packages/desktop/script/utils.ts:17-54.
 const CLI_BINARIES = {
@@ -43,7 +51,9 @@ function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
-    if (k.startsWith("--wait-seconds=")) {
+    if (k === "--offline-ok") {
+      args["offline-ok"] = true;
+    } else if (k.startsWith("--wait-seconds=")) {
       args["wait-seconds"] = k.slice("--wait-seconds=".length);
     } else if (k === "--wait-seconds" && (i + 1 === argv.length || argv[i + 1].startsWith("--"))) {
       throw new Error("--wait-seconds requires a value");
@@ -64,6 +74,66 @@ function tagForChannel(channel) {
       return "beta";
     default:
       return "dev";
+  }
+}
+
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
+/** A file's trimmed text, or "" when it isn't there. */
+function readTrimmed(path) {
+  try {
+    return readFileSync(path, "utf8").trim();
+  } catch (err) {
+    if (err?.code === "ENOENT") return "";
+    throw err;
+  }
+}
+
+function pinnedVersion() {
+  const path = join(dirname(fileURLToPath(import.meta.url)), "opencode-cli.version");
+  const version = readTrimmed(path);
+  if (version && !EXACT_VERSION.test(version)) throw new Error(`${path} must hold one exact version, not '${version}'`);
+  return version;
+}
+
+function hostTarget() {
+  const os = { win32: "windows", darwin: "darwin", linux: "linux" }[process.platform];
+  return os && `${os}-${process.arch}`;
+}
+
+function stagedPaths(spec, destDir) {
+  return {
+    bin: join(destDir, spec.os === "win32" ? "opencode-cli.exe" : "opencode-cli"),
+    ver: join(destDir, "opencode-cli.version"),
+  };
+}
+
+/** The version --dest holds, or "" when the binary or its version file is missing. */
+function stagedVersion(spec, destDir) {
+  const { bin, ver } = stagedPaths(spec, destDir);
+  return existsSync(bin) && statSync(bin).size > 0 ? readTrimmed(ver) : "";
+}
+
+// Windows refuses to overwrite the exe of a running server but lets it be renamed, so the old one
+// steps aside and goes once nothing runs it (the next download).
+function clearDestination(destDir, bin, ver) {
+  const prefix = "opencode-cli.exe.old-";
+  for (const name of readdirSync(destDir)) {
+    if (!name.startsWith(prefix)) continue;
+    try {
+      rmSync(join(destDir, name), { force: true });
+    } catch {
+      // Still running.
+    }
+  }
+  // First, so an interrupted copy never passes for a complete one.
+  rmSync(ver, { force: true });
+  if (!existsSync(bin)) return;
+  try {
+    rmSync(bin);
+  } catch (err) {
+    if (process.platform !== "win32") throw err;
+    renameSync(bin, join(destDir, `${prefix}${Date.now()}`));
   }
 }
 
@@ -104,8 +174,7 @@ function publicationWait(args, pkg, versionSpec) {
   }
   // Channel tags can resolve to a different release between requests.
   const version = versionSpec.replace(/^v/, "");
-  const pinned = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-  if (!seconds || !pinned.test(version)) return null;
+  if (!seconds || !EXACT_VERSION.test(version)) return null;
   return { seconds, start: performance.now(), label: `${pkg}@${version}`, version };
 }
 
@@ -199,10 +268,10 @@ function tarBinary() {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const target = args.target;
+  const target = args.target || hostTarget();
   const destDir = args.dest;
   if (!target || !destDir) {
-    console.error("Usage: fetch-cli.mjs --target <target> --dest <dir> [--channel <ch>] [--version <ver>] [--wait-seconds <sec>]");
+    console.error("Usage: fetch-cli.mjs --dest <dir> [--target <target>] [--channel <ch>] [--version <ver>] [--wait-seconds <sec>] [--offline-ok]");
     process.exit(2);
   }
   const spec = CLI_BINARIES[target];
@@ -214,8 +283,32 @@ async function main() {
   const versionSpec =
     args.version ||
     process.env.OPENCODE_CLI_VERSION ||
+    pinnedVersion() ||
     tagForChannel(args.channel || process.env.OPENCODE_RUNE_BUILD_CHANNEL);
 
+  const staged = stagedVersion(spec, destDir);
+  if (staged && staged === versionSpec.replace(/^v/, "")) {
+    console.error(`fetch-cli: ${staged} is already in ${destDir}`);
+    return;
+  }
+  try {
+    await download(args, spec, destDir, versionSpec);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    const kept = stagedVersion(spec, destDir);
+    if (args["offline-ok"] && kept) {
+      console.error(`fetch-cli: warning: could not fetch ${versionSpec} (${reason}); keeping ${kept}`);
+      return;
+    }
+    const { bin, ver } = stagedPaths(spec, destDir);
+    throw new Error(
+      `could not fetch the OpenCode server ${versionSpec}: ${reason}\n` +
+        `  Without access to registry.npmjs.org, copy both of these from a machine that has them:\n    ${bin}\n    ${ver}`,
+    );
+  }
+}
+
+async function download(args, spec, destDir, versionSpec) {
   const wait = publicationWait(args, spec.pkg, versionSpec);
   const queryVersion = wait ? wait.version : versionSpec;
   const metaUrl = `https://registry.npmjs.org/${spec.pkg}/${encodeURIComponent(queryVersion)}`;
@@ -256,9 +349,8 @@ async function main() {
     }
 
     mkdirSync(destDir, { recursive: true });
-    const destName = spec.os === "win32" ? "opencode-cli.exe" : "opencode-cli";
-    const destBin = join(destDir, destName);
-    const destVer = join(destDir, "opencode-cli.version");
+    const { bin: destBin, ver: destVer } = stagedPaths(spec, destDir);
+    clearDestination(destDir, destBin, destVer);
     copyFileSync(extracted, destBin);
     if (spec.os !== "win32" && process.platform !== "win32") {
       chmodSync(destBin, 0o755);

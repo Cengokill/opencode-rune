@@ -13,6 +13,10 @@
   hybrid static-CRT flags and paths containing spaces) and sets `SCCACHE_BASEDIRS` while keeping
   `CARGO_MANIFEST_DIR` / `CARGO_MANIFEST_PATH` verbatim so live plugin loading stays worktree-local.
 
+  Puts the OpenCode server of `scripts/opencode-cli.version` beside the app first
+  (`scripts/fetch-cli.mjs`, downloaded once), so the app starts its own server. Skipped with
+  `--server`, `--fixture`, `OPENCODE_SERVER_URL` or `OPENCODE_RUNE_BUNDLE_CLI=0`.
+
 .EXAMPLE
   pwsh scripts/dev-fast.ps1
   pwsh scripts/dev-fast.ps1 -Sccache
@@ -187,6 +191,15 @@ try {
         }
       }
     }
+  }
+
+  $ownServer = -not ($env:OPENCODE_SERVER_URL -or ($Args | Where-Object { $_ -match '^--(server|fixture)(=|$)' }))
+  if ($ownServer -and $env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
+    $js = if (Get-Command bun -ErrorAction SilentlyContinue) { 'bun' } elseif (Get-Command node -ErrorAction SilentlyContinue) { 'node' } else { $null }
+    if (-not $js) { throw 'dev-fast: need bun or node on PATH to fetch the OpenCode server (OPENCODE_RUNE_BUNDLE_CLI=0 starts without it).' }
+    $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
+    & $js (Join-Path $PSScriptRoot 'fetch-cli.mjs') --dest (Join-Path $targetDir 'dev-fast') --offline-ok
+    if ($LASTEXITCODE -ne 0) { throw 'dev-fast: no OpenCode server to start (OPENCODE_RUNE_BUNDLE_CLI=0 starts without it).' }
   }
 
   $cargoArgs += @('--', '--live', '--plugin-hot') + $Args

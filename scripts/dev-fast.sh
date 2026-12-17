@@ -4,6 +4,10 @@
 # skips optional stories and the office feature crate via `--no-default-features --features knobs`,
 # and enables plugin hot reload.
 #
+# Puts the OpenCode server of scripts/opencode-cli.version beside the app first
+# (scripts/fetch-cli.mjs, downloaded once), so the app starts its own server. Skipped with --server,
+# --fixture, OPENCODE_SERVER_URL or OPENCODE_RUNE_BUNDLE_CLI=0.
+#
 # Usage:
 #   scripts/dev-fast.sh [app args...]
 #   OPENCODE_DEV_OFFICE=1 scripts/dev-fast.sh [app args...]
@@ -153,6 +157,21 @@ if has_vb: print("VERBATIM\t" + vb)
       fi
     fi
   fi
+fi
+
+OWN_SERVER="1"
+[ -n "${OPENCODE_SERVER_URL:-}" ] && OWN_SERVER="0"
+for arg in "$@"; do
+  case "$arg" in
+    --server|--server=*|--fixture|--fixture=*) OWN_SERVER="0" ;;
+  esac
+done
+if [ "$OWN_SERVER" = "1" ] && [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
+  bash "$ROOT/scripts/guardrails/run-js.sh" "$ROOT/scripts/fetch-cli.mjs" \
+    --dest "${CARGO_TARGET_DIR:-$ROOT/target}/dev-fast" --offline-ok || {
+    echo "dev-fast: no OpenCode server to start (OPENCODE_RUNE_BUNDLE_CLI=0 starts without it)." >&2
+    exit 1
+  }
 fi
 
 exec cargo "${CARGO_ARGS[@]}" -- --live --plugin-hot "$@"
