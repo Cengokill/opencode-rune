@@ -4,21 +4,31 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
-use opencode_feature_achievements::{Edit, End, Signal, is_test_command, mentions_not_found, tests_passed};
+use opencode_feature_achievements::{Edit, End, Plan, Signal, is_test_command, mentions_not_found, tests_passed};
 use opencode_kit::client::PreparedToolEvent;
 use opencode_kit::model::{CollapsedCallStatus, Delivery, ExecuteSummary, FileChangeStatus, ModelRef, PreparedToolFinish, PreparedToolPayload};
 use serde_json::Value;
 
 use super::report::{Hint, did, ended, hint, picked, signal};
 use crate::App;
+use crate::todos::{Status, Todo};
 
-/// Commands under way whose result says whether tests passed; the oldest goes first.
-const COMMANDS: usize = 64;
+/// Calls under way whose end is awaited; the oldest goes first.
+const AWAITED: usize = 64;
 /// How much of a script's answer is read for its commands' exit codes.
 const ANSWER_BYTES: usize = 64 * 1024;
 
+/// What a call counts for once it ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Awaited {
+    /// Its result says whether tests passed.
+    Tests,
+    /// It writes this plan, which the chat shows only if the call succeeds.
+    Plan(Plan),
+}
+
 thread_local! {
-    static TESTS: RefCell<VecDeque<Box<str>>> = const { RefCell::new(VecDeque::new()) };
+    static CALLS: RefCell<VecDeque<(Box<str>, Awaited)>> = const { RefCell::new(VecDeque::new()) };
 }
 
 /// A server event other than a tool's, once applied.
@@ -90,13 +100,13 @@ pub fn event(s: &App, ty: &str, data: &Value) {
             did(s, "bang");
             let shell = &data["shell"];
             if shell["command"].as_str().is_some_and(is_test_command) {
-                begin_tests(shell["id"].as_str().unwrap_or(session));
+                begin(shell["id"].as_str().unwrap_or(session), Awaited::Tests);
             }
         }
         "session.shell.ended" => {
             let shell = &data["shell"];
             let call = shell["id"].as_str().unwrap_or(session);
-            if let Some(exit) = shell["exit"].as_i64().filter(|_| end_tests(call)) {
+            if let Some(exit) = shell["exit"].as_i64().filter(|_| end(call) == Some(Awaited::Tests)) {
                 signal(s, Signal::Tests { session, passed: exit == 0 });
             }
         }
@@ -170,7 +180,10 @@ pub fn tool(s: &App, ev: &PreparedToolEvent) {
                 signal(s, Signal::Skill { name });
             }
             if called.command().is_some_and(is_test_command) {
-                begin_tests(&ev.id);
+                begin(&ev.id, Awaited::Tests);
+            }
+            if ev.payload.name() == Some("todowrite") {
+                begin(&ev.id, Awaited::Plan(plan(&crate::todos::parse(&called.input()))));
             }
         }
         PreparedToolPayload::Finished(finish) => {
@@ -189,10 +202,15 @@ pub fn tool(s: &App, ev: &PreparedToolEvent) {
                     .collect();
                 signal(s, Signal::Edited { session, edits: &edits });
             }
-            if end_tests(&ev.id)
-                && let Some(passed) = if finish.ok { summary.exit().map(|exit| exit == 0) } else { Some(false) }
-            {
-                signal(s, Signal::Tests { session, passed });
+            match end(&ev.id) {
+                Some(Awaited::Tests) => {
+                    let passed = if finish.ok { summary.exit().map(|exit| exit == 0) } else { Some(false) };
+                    if let Some(passed) = passed {
+                        signal(s, Signal::Tests { session, passed });
+                    }
+                }
+                Some(Awaited::Plan(plan)) if finish.ok => signal(s, Signal::Plan { session, plan }),
+                Some(Awaited::Plan(_)) | None => {}
             }
             if let Some(script) = summary.execute() {
                 inner(s, session, script, finish);
@@ -250,16 +268,27 @@ fn inner(s: &App, session: &str, script: &ExecuteSummary, finish: &PreparedToolF
     }
 }
 
-fn begin_tests(call: &str) {
-    TESTS.with_borrow_mut(|calls| {
-        if calls.len() >= COMMANDS {
+/// Where `todos` stand, as the pill over the composer shows them (`todos::shown_todos`).
+fn plan(todos: &[Todo]) -> Plan {
+    if todos.iter().any(|todo| !todo.finished()) {
+        Plan::Open
+    } else if !todos.is_empty() && todos.iter().all(|todo| todo.status == Status::Completed) {
+        Plan::Done
+    } else {
+        Plan::Dropped
+    }
+}
+
+fn begin(call: &str, awaited: Awaited) {
+    CALLS.with_borrow_mut(|calls| {
+        if calls.len() >= AWAITED {
             calls.pop_front();
         }
-        calls.push_back(call.into());
+        calls.push_back((call.into(), awaited));
     });
 }
 
-/// Whether `call` runs tests, forgetting it.
-fn end_tests(call: &str) -> bool {
-    TESTS.with_borrow_mut(|calls| calls.iter().position(|c| &**c == call).and_then(|at| calls.remove(at)).is_some())
+/// What `call`, now ended, counts for; it is forgotten.
+fn end(call: &str) -> Option<Awaited> {
+    CALLS.with_borrow_mut(|calls| calls.iter().position(|(id, _)| &**id == call).and_then(|at| calls.remove(at)).map(|(_, awaited)| awaited))
 }

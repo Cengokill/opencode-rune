@@ -155,6 +155,9 @@ pub struct Achievement {
     pub branch: Branch,
     pub grade: Grade,
     pub secret: bool,
+    /// Asks for something a server can have off: shown and worth its points, but left out of
+    /// what completes a branch or the page.
+    pub extra: bool,
     pub icon: &'static Icon,
     pub goal: Goal,
     pub name: Key,

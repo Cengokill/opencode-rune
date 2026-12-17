@@ -168,6 +168,9 @@ impl PreparedToolCalled {
     /// The skill the call loads, if it loads one.
     pub fn skill(&self) -> Option<&str> { self.input_scan.input_name().or_else(|| self.input_scan.input_id()) }
 
+    /// The whole `input`, decompressed: for a tool whose header scalars don't say enough.
+    pub fn input(&self) -> Value { crate::json::from_str(&self.input_cold.as_cow()).unwrap_or(Value::Null) }
+
     /// Tiny synthetic `input` object containing only the short header scalars that UI-thread
     /// consumers (`agent_rows::step_of`, `speech::event`) read, without decompressing `input_cold`.
     pub fn lightweight_input_value(&self) -> Value {

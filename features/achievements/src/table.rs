@@ -13,15 +13,18 @@ macro_rules! table {
             parent: $parent,
             branch: Branch::$branch,
             grade: Grade::$grade,
-            secret: table!(@ $vis),
+            secret: table!(@secret $vis),
+            extra: table!(@extra $vis),
             icon: &icons::$icon,
             goal: $goal,
             name: key!($name),
             how: key!($how),
         },)+)+];
     };
-    (@ open) => { false };
-    (@ secret) => { true };
+    (@secret secret) => { true };
+    (@secret $other:ident) => { false };
+    (@extra extra) => { true };
+    (@extra $other:ident) => { false };
 }
 
 const fn reach(meter: Meter, target: u64) -> Goal {
@@ -84,6 +87,8 @@ table! {
         "but1" "but" Objective open TARGET (Goal::Once) "rune.achievements.but1.name" "rune.achievements.but1.how"
         "reveil" "but" Objective open ALARM_CLOCK (Goal::Once) "rune.achievements.reveil.name" "rune.achievements.reveil.how"
         "architecte" "outil" Task open DRAFTING_COMPASS (Goal::Once) "rune.achievements.architecte.name" "rune.achievements.architecte.how"
+        "plan" "architecte" Objective extra LIST_TODO (Goal::Once) "rune.achievements.plan.name" "rune.achievements.plan.how"
+        "etapes" "plan" Challenge extra CLIPBOARD_CHECK (Goal::Once) "rune.achievements.etapes.name" "rune.achievements.etapes.how"
         "virage" "outil" Task open SIGNPOST (Goal::Once) "rune.achievements.virage.name" "rune.achievements.virage.how"
         "file" "virage" Objective open TICKET (reach(Meter::Queued, 3)) "rune.achievements.file.name" "rune.achievements.file.how"
     }

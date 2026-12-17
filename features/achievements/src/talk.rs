@@ -33,6 +33,9 @@ pub struct Talk {
     /// Test runs failed in a row.
     #[serde(skip_serializing_if = "is_zero")]
     pub failures: u64,
+    /// Whether its agent has a plan with steps left.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub planned: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     files: Vec<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

@@ -34,6 +34,17 @@ pub enum End {
     Stopped,
 }
 
+/// The steps an agent writes itself and ticks off, after it last wrote them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plan {
+    /// Some are left: the chat shows them.
+    Open,
+    /// Every one is completed.
+    Done,
+    /// There is none left, and not every one was completed.
+    Dropped,
+}
+
 /// A file a tool changed.
 #[derive(Clone, Copy, Debug)]
 pub struct Edit<'a> {
@@ -89,6 +100,7 @@ pub enum Signal<'a> {
     /// A test command finished.
     Tests { session: &'a str, passed: bool },
     Skill { name: &'a str },
+    Plan { session: &'a str, plan: Plan },
     /// A run's session came back on screen.
     Visited { session: &'a str },
     /// The user touched the app again after `away_ms`.

@@ -21,7 +21,7 @@ mod words;
 pub use catalog::{Achievement, Branch, Goal, Grade, RANKS, Rank, Rule, all, find, parent, rank, total_points};
 pub use meter::Meter;
 pub use record::Record;
-pub use signal::{Edit, End, Now, Sent, Signal};
+pub use signal::{Edit, End, Now, Plan, Sent, Signal};
 pub use track::Live;
 pub use tree::{Layout, Node, Seen, hidden, layout, seen, tally};
 pub use words::{is_test_command, mentions_not_found, tests_passed, thanks};

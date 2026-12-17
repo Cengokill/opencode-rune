@@ -43,11 +43,12 @@ pub fn seen(record: &Record, at: usize) -> Seen {
     }
 }
 
-/// Earned and countable achievements of `branch`: a secret counts once earned.
+/// Earned and countable achievements of `branch`: a secret or an extra counts once earned.
 pub fn tally(record: &Record, branch: Branch) -> (usize, usize) {
     of(branch).fold((0, 0), |(have, want), at| match seen(record, at) {
         Seen::Earned => (have + 1, want + 1),
         Seen::Secret => (have, want),
+        _ if all()[at].extra => (have, want),
         Seen::Open | Seen::Glimpse | Seen::Fog => (have, want + 1),
     })
 }

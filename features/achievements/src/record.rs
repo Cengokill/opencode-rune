@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{Branch, Goal, Grade, Rule, all, find, parent};
+use crate::catalog::{Achievement, Branch, Goal, Grade, Rule, all, find, parent};
 use crate::meter::Meter;
 use crate::signal::Now;
 use crate::talk::{Talks, hash, insert};
@@ -56,8 +56,12 @@ impl Record {
 
     /// The one of `branch` earned last.
     pub fn latest(&self, branch: Branch) -> Option<usize> {
-        let of = |id: &str| find(id).filter(|&at| all()[at].branch == branch);
-        self.got.iter().filter_map(|(id, ms)| Some((ms, of(id)?))).max().map(|(_, at)| at)
+        self.latest_of(|a| a.branch == branch)
+    }
+
+    fn latest_of(&self, of: impl Fn(&Achievement) -> bool) -> Option<usize> {
+        let find = |id: &str| find(id).filter(|&at| of(&all()[at]));
+        self.got.iter().filter_map(|(id, ms)| Some((ms, find(id)?))).max().map(|(_, at)| at)
     }
 
     /// How far achievement `at` is and what it asks for, when it can be counted.
@@ -77,7 +81,7 @@ impl Record {
             Goal::Reach(meter, want) => Some((self.value(meter), want)),
             Goal::Rule(rule) => Some(self.tally(|i| {
                 let other = &all()[i];
-                i != at && other.grade != Grade::Feat && (rule == Rule::Everything || !other.secret)
+                i != at && !other.extra && other.grade != Grade::Feat && (rule == Rule::Everything || !other.secret)
             })),
         }
     }
@@ -104,15 +108,17 @@ impl Record {
         }
     }
 
-    /// Whether every achievement of `branch` is earned. Only the branch of secrets hides any.
+    /// Whether every achievement of `branch` is earned, extras aside. Only the branch of secrets hides any.
     fn complete(&self, branch: Branch) -> bool {
-        let (have, want) = self.tally(|i| all()[i].branch == branch);
+        let (have, want) = self.tally(|i| all()[i].branch == branch && !all()[i].extra);
         have == want
     }
 
     /// Whether `at`, just earned, is the last one of its branch.
     pub fn completes(&self, at: usize) -> bool {
-        all().get(at).is_some_and(|a| self.complete(a.branch) && self.latest(a.branch) == Some(at))
+        all().get(at).is_some_and(|a| {
+            self.complete(a.branch) && self.latest_of(|other| other.branch == a.branch && !other.extra) == Some(at)
+        })
     }
 
     /// Marks the condition of achievement `id` met.

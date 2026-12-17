@@ -4,7 +4,7 @@ use rustc_hash::FxHashMap;
 
 use crate::meter::Meter;
 use crate::record::{DAY_MS, Record};
-use crate::signal::{Edit, End, Now, Sent, Signal};
+use crate::signal::{Edit, End, Now, Plan, Sent, Signal};
 use crate::talk::{hash, insert};
 use crate::words;
 
@@ -121,6 +121,14 @@ impl Record {
                 self.did("kungfu");
                 if self.skills.contains(&hash(name)) {
                     self.distinct(Meter::OwnSkills, name);
+                }
+            }
+            Signal::Plan { session, plan } => {
+                let followed = std::mem::replace(&mut self.talks.of(session).planned, plan == Plan::Open);
+                match plan {
+                    Plan::Open => self.did("plan"),
+                    Plan::Done if followed => self.did("etapes"),
+                    Plan::Done | Plan::Dropped => {}
                 }
             }
             Signal::Visited { session } => {
