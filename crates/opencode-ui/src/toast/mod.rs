@@ -144,6 +144,9 @@ pub struct Entry<C = ()> {
     pub persistent: bool,
     /// Multi-button actions (recovery buttons, plugin buttons), rendered in place of `action`.
     pub buttons: Vec<ToastButton<C>>,
+    /// What a press on the card does, its close button and other buttons aside
+    /// ([`ToastHost::on_custom_action`]).
+    pub press: Option<C>,
     /// Optional caller-assigned handle (e.g. a plugin's `ToastHandle`) for update/dismiss lookup.
     pub handle: Option<u64>,
 }
@@ -163,6 +166,7 @@ impl<C> Entry<C> {
             progress: None,
             persistent,
             buttons: Vec::new(),
+            press: None,
             handle: None,
         }
     }
@@ -289,13 +293,20 @@ pub trait ToastHost: Sized + 'static {
         ActionMeta { key: "toast-custom", label: String::new(), dedup: String::new() }
     }
 
+    /// The inside of `entry`'s card, when the host draws it its own way, edge to edge: the close
+    /// button, the press and the time it shows stay the toast's.
+    fn entry_card(&self, _p: &Pal, _entry: &Entry<Self::CustomAction>) -> Option<El> {
+        None
+    }
+
     /// Whether a persistent toast with this custom action ignores bare `Escape` (e.g. onboarding
     /// tips that stay until closed via their close button).
     fn custom_action_blocks_escape(&self, _action: &Self::CustomAction) -> bool {
         false
     }
 
-    /// Invoked when a [`ToastAction::Custom`] button or [`ToastButton`] is pressed.
+    /// Invoked when a [`ToastAction::Custom`] button, a [`ToastButton`] or a card with an
+    /// [`Entry::press`] is pressed.
     ///
     /// The host decides whether and when to call [`dismiss_id`] (for example, claiming an undo
     /// offer before closing, or keeping a recovery toast open after exporting logs).

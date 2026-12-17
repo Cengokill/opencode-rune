@@ -17,6 +17,13 @@ pub enum Seen {
     Secret,
 }
 
+impl Seen {
+    /// Whether the page gives its name and condition.
+    pub fn named(self) -> bool {
+        matches!(self, Self::Earned | Self::Open)
+    }
+}
+
 pub fn seen(record: &Record, at: usize) -> Seen {
     if record.earned(at).is_some() {
         return Seen::Earned;

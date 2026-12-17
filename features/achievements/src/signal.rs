@@ -38,6 +38,8 @@ pub enum End {
 #[derive(Clone, Copy, Debug)]
 pub struct Edit<'a> {
     pub path: &'a str,
+    /// The file did not exist before.
+    pub created: bool,
     pub added: u64,
     pub removed: u64,
 }

@@ -24,4 +24,4 @@ pub use record::Record;
 pub use signal::{Edit, End, Now, Sent, Signal};
 pub use track::Live;
 pub use tree::{Layout, Node, Seen, hidden, layout, seen, tally};
-pub use words::{exits, is_test_command, mentions_not_found, thanks};
+pub use words::{is_test_command, mentions_not_found, tests_passed, thanks};

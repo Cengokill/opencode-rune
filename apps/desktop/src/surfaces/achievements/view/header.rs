@@ -127,9 +127,7 @@ fn tab(p: &Pal, record: &Record, branch: Branch, on: bool, named: bool) -> El {
     out.on_press(move |s: &mut App| {
         let st = s.kernel.slots.get_mut(&ACHIEVEMENTS);
         if st.branch != branch {
-            st.branch = branch;
-            st.selected = None;
-            st.canvas = rune_kit::ZoomPan::default();
+            st.show(branch, None);
         }
     })
 }

@@ -11,8 +11,8 @@ const KEYS: &[Trigger] = &[replay(open)];
 
 const EARNED: &[&str] = &[
     "hello", "palette", "projet", "image", "fichier", "modele", "jauge", "compact", "fork", "undo", "redo", "nom", "export",
-    "outil", "permission", "queue", "pierre", "revue", "terminal", "bang", "vert", "reglages", "theme", "cameleon", "dj",
-    "jour1", "touriste", "logo", "briques", "pensees", "curieux", "hibou",
+    "outil", "permission", "virage", "pierre", "revue", "terminal", "bang", "vert", "reglages", "theme", "cameleon", "dj",
+    "tour", "touriste", "logo", "briques", "pensees", "curieux", "hibou",
 ];
 
 fn show(s: &mut App, branch: Branch, earned: &[&str], chosen: &str) {
@@ -44,7 +44,17 @@ fn setup_workshop(s: &mut App) {
 
 fn setup_toast(s: &mut App) {
     setup_default(s);
-    super::report::say(s, &["compact3", "fusee"]);
+    super::announce::say(s, &["modele", "compact"], &[]);
+}
+
+fn setup_toast_last(s: &mut App) {
+    setup_default(s);
+    super::announce::say(s, &["theme10"], &["theme10"]);
+}
+
+fn setup_toast_several(s: &mut App) {
+    setup_default(s);
+    super::announce::say(s, &["hello", "palette", "projet", "terminal"], &[]);
 }
 
 fn open(s: &mut App, _play: &mut rune::Play<'_, App>) {
@@ -75,4 +85,6 @@ rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     ("achievements-locked", setup_locked),
     ("achievements-workshop", setup_workshop),
     ("achievements-toast", setup_toast),
+    ("achievements-toast-last", setup_toast_last),
+    ("achievements-toast-several", setup_toast_several),
 ]);

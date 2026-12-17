@@ -99,12 +99,20 @@ impl Record {
         match a.goal {
             Goal::Once => self.ready.contains(a.id),
             // The branch of secrets holds this very achievement, so another one it is.
-            Goal::Rule(Rule::Branch) => Branch::ALL.iter().filter(|&&b| b != Branch::Secrets).any(|&b| {
-                let (have, want) = self.tally(|i| all()[i].branch == b && !all()[i].secret);
-                have == want
-            }),
+            Goal::Rule(Rule::Branch) => Branch::ALL.iter().any(|&b| b != Branch::Secrets && self.complete(b)),
             _ => self.measure(at).is_some_and(|(have, want)| have >= want),
         }
+    }
+
+    /// Whether every achievement of `branch` is earned. Only the branch of secrets hides any.
+    fn complete(&self, branch: Branch) -> bool {
+        let (have, want) = self.tally(|i| all()[i].branch == branch);
+        have == want
+    }
+
+    /// Whether `at`, just earned, is the last one of its branch.
+    pub fn completes(&self, at: usize) -> bool {
+        all().get(at).is_some_and(|a| self.complete(a.branch) && self.latest(a.branch) == Some(at))
     }
 
     /// Marks the condition of achievement `id` met.

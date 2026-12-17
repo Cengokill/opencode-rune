@@ -1,34 +1,23 @@
 //! What the person does in the app, reported where it happens.
 
-use opencode_feature_achievements::{Achievement, End, Now, Sent, Signal, all, find};
-use opencode_i18n::{I18N, t};
+use opencode_feature_achievements::{End, Now, Sent, Signal};
+use opencode_kit::model::ModelRef;
 use opencode_kit::prompt::Prompt;
 use opencode_kit::quote::PromptComment;
+use rune::{KeyEvent, Tx};
 
 use std::cell::RefCell;
 
 use super::store;
 use crate::App;
 
-/// Seconds an achievement's toast shows.
-const TOAST_SECS: f64 = 8.0;
-/// Past this many at once, one toast says how many.
-const TOASTS: usize = 3;
-
 /// What happened where no window is at hand; the next tick counts it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hint {
     Did(&'static str),
     SideQuestion,
-}
-
-impl Hint {
-    pub(super) fn signal(self) -> Signal<'static> {
-        match self {
-            Self::Did(id) => Signal::Did(id),
-            Self::SideQuestion => Signal::SideQuestion,
-        }
-    }
+    /// An MCP server connected, or no longer is.
+    McpMoved,
 }
 
 thread_local! {
@@ -38,7 +27,7 @@ thread_local! {
 /// Keeps `hint` for the next tick.
 pub fn hint(hint: Hint) {
     HINTS.with_borrow_mut(|hints| {
-        if hints.len() < 16 {
+        if hints.len() < 16 && !hints.contains(&hint) {
             hints.push(hint);
         }
     });
@@ -71,6 +60,27 @@ pub fn signal(s: &App, signal: Signal<'_>) {
 /// The condition of achievement `id` was met.
 pub fn did(s: &App, id: &'static str) {
     signal(s, Signal::Did(id));
+}
+
+/// Another model or effort was picked where `from` was.
+pub fn picked(s: &App, from: &ModelRef, to: &ModelRef) {
+    if (&from.provider, &from.id) != (&to.provider, &to.id) {
+        did(s, "modele");
+    } else if from.variant != to.variant {
+        did(s, "effort");
+    }
+}
+
+/// A key ran something, in the window or in the message being written: a shortcut of the app or
+/// of a plugin when it is held with a modifier (Enter and Escape alone are no shortcut).
+pub fn shortcut(s: &App, ev: &KeyEvent, tx: &Tx) {
+    if !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt) {
+        return;
+    }
+    let bind = crate::keymap::hits(ev, tx).next().map(|bind| bind.id());
+    if let Some(id) = bind.or_else(|| crate::plugin_host::commands::chord(s, ev, tx)) {
+        signal(s, Signal::Shortcut(id));
+    }
 }
 
 /// `prompt` goes out; `session` is empty for one a new session starts with.
@@ -128,41 +138,4 @@ fn place(s: &App, directory: &str) -> (String, Option<String>) {
 pub fn ended(s: &App, session: &str, end: End) {
     let watched_ms = super::glance::watched_ms(s, session);
     signal(s, Signal::Ended { session, end, watched_ms });
-}
-
-/// Announces the achievements earned, in the window the person is in.
-pub fn announce(s: &mut App) -> bool {
-    let earned = store::take_unsaid();
-    let earned: Vec<_> = earned.iter().filter_map(|&at| all().get(at)).collect();
-    tell(s, &earned)
-}
-
-/// Announces achievements `ids` without earning them, for a scene.
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn say(s: &mut App, ids: &[&str]) {
-    let earned: Vec<_> = ids.iter().filter_map(|id| find(id)).map(|at| &all()[at]).collect();
-    tell(s, &earned);
-}
-
-fn tell(s: &mut App, earned: &[&'static Achievement]) -> bool {
-    if earned.is_empty() {
-        return false;
-    }
-    if earned.len() > TOASTS {
-        let names: Vec<_> = earned.iter().map(|a| I18N.text(a.name)).collect();
-        toast(s, t!("rune.achievements.severalEarned", total = earned.len()), names.join(" · "), super::TROPHY);
-    } else {
-        for a in earned {
-            toast(s, I18N.text(a.grade.earned()).to_owned(), format!("{} · {}", I18N.text(a.name), I18N.text(a.how)), a.icon);
-        }
-    }
-    if s.settings.sounds.interface {
-        crate::sounds::play("yup-01");
-    }
-    true
-}
-
-fn toast(s: &mut App, title: String, description: String, icon: &'static rune::Icon) {
-    let entry = opencode_ui::toast::Entry { icon: Some(icon), ..opencode_ui::toast::Entry::new(title, Some(description), false) };
-    opencode_ui::toast::show(s, entry, Some(TOAST_SECS));
 }

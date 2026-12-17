@@ -61,6 +61,8 @@ pub enum DesktopToastAction {
     Native(NativeButton),
     /// A button of the toast a check for updates ends in (`crate::updater`).
     Updater(crate::updater::UpdateButton),
+    /// Shows the achievement the toast announces.
+    Achievement(crate::achievements::announce::Earned),
     /// Stops an adopted mismatched local background service and starts the bundled CLI.
     #[cfg(not(target_arch = "wasm32"))]
     RestartLocalServer,
@@ -149,7 +151,7 @@ impl ToastHost for App {
                 label: tip.install().to_owned(),
                 dedup: tip.install().to_owned(),
             },
-            DesktopToastAction::Native(_) | DesktopToastAction::Plugin(_) | DesktopToastAction::Updater(_) => {
+            DesktopToastAction::Native(_) | DesktopToastAction::Plugin(_) | DesktopToastAction::Updater(_) | DesktopToastAction::Achievement(_) => {
                 ActionMeta { key: "toast-action", label: String::new(), dedup: String::new() }
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -165,6 +167,11 @@ impl ToastHost for App {
                 dedup: "copy-file".to_owned(),
             },
         }
+    }
+
+    fn entry_card(&self, p: &Pal, entry: &Entry) -> Option<El> {
+        let Some(DesktopToastAction::Achievement(earned)) = entry.press else { return None };
+        Some(crate::achievements::view::toast::card(p, earned, &entry.title, entry.description.as_deref()))
     }
 
     fn custom_action_blocks_escape(&self, action: &DesktopToastAction) -> bool {
@@ -192,6 +199,10 @@ impl ToastHost for App {
                 NativeButton::ExportLogs => self.export_logs(),
             },
             DesktopToastAction::Updater(button) => crate::updater::toast_pressed(self, id, button, tx),
+            DesktopToastAction::Achievement(earned) => {
+                dismiss_id(self, id);
+                crate::achievements::reveal(self, earned.at, tx);
+            }
             #[cfg(not(target_arch = "wasm32"))]
             DesktopToastAction::RestartLocalServer => crate::servers::sidecar::restart_from_toast(self, tx),
             #[cfg(not(target_arch = "wasm32"))]

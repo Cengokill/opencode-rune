@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod announce;
 pub mod events;
 mod glance;
 pub mod report;
@@ -31,6 +32,17 @@ pub struct State {
     pub canvas: ZoomPan,
     /// A story's record, shown in place of the saved one.
     pub sample: Option<Record>,
+}
+
+impl State {
+    /// Turns to `branch`, whose tree starts where it was made to, on achievement `selected`.
+    fn show(&mut self, branch: Branch, selected: Option<usize>) {
+        if self.branch != branch {
+            self.canvas = ZoomPan::default();
+        }
+        self.branch = branch;
+        self.selected = selected;
+    }
 }
 
 pub(crate) static ACHIEVEMENTS: Slot<State> = Slot::new();
@@ -69,11 +81,7 @@ pub fn reveal(s: &mut App, at: usize, tx: &mut Tx) {
     }
     if let Some(a) = opencode_feature_achievements::all().get(at) {
         let st = s.kernel.slots.get_mut(&ACHIEVEMENTS);
-        if st.branch != a.branch {
-            st.canvas = ZoomPan::default();
-        }
-        st.branch = a.branch;
-        st.selected = Some(at);
+        st.show(a.branch, Some(at));
     }
 }
 

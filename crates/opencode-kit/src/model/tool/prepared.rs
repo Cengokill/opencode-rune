@@ -165,6 +165,9 @@ impl PreparedToolCalled {
     /// The shell command the call runs, if it runs one.
     pub fn command(&self) -> Option<&str> { self.input_scan.command() }
 
+    /// The skill the call loads, if it loads one.
+    pub fn skill(&self) -> Option<&str> { self.input_scan.input_name().or_else(|| self.input_scan.input_id()) }
+
     /// Tiny synthetic `input` object containing only the short header scalars that UI-thread
     /// consumers (`agent_rows::step_of`, `speech::event`) read, without decompressing `input_cold`.
     pub fn lightweight_input_value(&self) -> Value {

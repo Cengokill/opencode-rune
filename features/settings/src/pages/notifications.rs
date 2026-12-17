@@ -33,9 +33,11 @@ fn agent_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.agent.as_dere
 fn permissions_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.permissions.as_deref().unwrap_or("none") }
 fn questions_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.questions.as_deref().unwrap_or("none") }
 fn errors_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.errors.as_deref().unwrap_or("none") }
+fn achievement_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.achievement.as_deref().unwrap_or("none") }
+fn finale_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.finale.as_deref().unwrap_or("none") }
 
 /// Picks sound `id` (or none) for an event and plays it, as Desktop previews a pick.
-fn set_sound(s: &mut dyn SettingsHost, which: fn(&mut prefs::Sounds) -> &mut Option<String>, id: &str) {
+fn set_sound(s: &mut dyn SettingsHost, which: prefs::SoundOf, id: &str) {
     let value = (id != "none").then(|| id.to_owned());
     change_settings(s, |x| *which(&mut x.sounds) = value.clone());
     if let Some(id) = value {
@@ -92,6 +94,8 @@ pub(crate) const SOUND_PREFERENCES: &[PreferenceRow] = &[
     sound_row("settings-sounds-permissions", "settings-sounds-permissions-select", key!("settings.general.sounds.permissions.title"), key!("settings.general.sounds.permissions.description"), permissions_sound, |s, id, _| set_sound(s, |x| &mut x.permissions, id), "sound audio permissions"),
     sound_row("settings-sounds-questions", "settings-sounds-questions-select", key!("settings.general.sounds.questions.title"), key!("settings.general.sounds.questions.description"), questions_sound, |s, id, _| set_sound(s, |x| &mut x.questions, id), "sound audio questions mcp elicitation input"),
     sound_row("settings-sounds-errors", "settings-sounds-errors-select", key!("settings.general.sounds.errors.title"), key!("settings.general.sounds.errors.description"), errors_sound, |s, id, _| set_sound(s, |x| &mut x.errors, id), "sound audio errors"),
+    sound_row("settings-sounds-achievement", "settings-sounds-achievement-select", key!("rune.settings.sounds.achievement.title"), key!("rune.settings.sounds.achievement.description"), achievement_sound, |s, id, _| set_sound(s, |x| &mut x.achievement, id), "sound audio achievements trophy"),
+    sound_row("settings-sounds-finale", "settings-sounds-finale-select", key!("rune.settings.sounds.finale.title"), key!("rune.settings.sounds.finale.description"), finale_sound, |s, id, _| set_sound(s, |x| &mut x.finale, id), "sound audio achievements trophy category"),
     PreferenceRow::switch(
         PreferencePage::Notifications,
         PreferenceKey::new("settings-sounds-interface", "sounds-interface-switch"),

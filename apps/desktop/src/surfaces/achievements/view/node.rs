@@ -15,13 +15,19 @@ pub(super) const SIZE: f32 = 56.0;
 pub(super) const CELL: [f32; 2] = [166.0, 106.0];
 const PIXEL: f32 = SIZE / 14.0;
 
+/// `glyph` in `ink` in the middle of a badge of `size`.
+fn middle(glyph: &'static Icon, size: f32, ink: Color) -> El {
+    let inner = (size * 0.43).round();
+    let pad = (size - inner) / 2.0;
+    icon(glyph, inner).color(ink).absolute(pad, pad)
+}
+
 /// `glyph` in `frame`, filled with `fill`.
 pub(super) fn badge(frame: &'static Icon, glyph: &'static Icon, size: f32, fill: Color, ink: Color) -> El {
-    let inner = (size * 0.43).round();
     el()
         .size(size, size)
         .child(icon(frame, size).color(fill).absolute(0.0, 0.0))
-        .child(icon(glyph, inner).color(ink).absolute((size - inner) / 2.0, (size - inner) / 2.0))
+        .child(middle(glyph, size, ink))
         .a11y_hidden()
 }
 
@@ -41,12 +47,7 @@ pub(super) fn art(p: &Pal, at: usize, seen: Seen, size: f32) -> El {
     let tone = tint(p, a.branch);
     match seen {
         Seen::Earned => badge(a.grade.frame(), a.icon, size, tone, p.bg_base),
-        Seen::Open => {
-            let inner = (size * 0.43).round();
-            let pad = (size - inner) / 2.0;
-            outline(a.grade.frame(), size, tone.mix(p.bg_base, 0.45), p.layer1)
-                .child(icon(a.icon, inner).color(p.icon).absolute(pad, pad))
-        }
+        Seen::Open => outline(a.grade.frame(), size, tone.mix(p.bg_base, 0.45), p.layer1).child(middle(a.icon, size, p.icon)),
         Seen::Glimpse | Seen::Fog | Seen::Secret => outline(a.grade.frame(), size, p.layer3, p.bg_base).child(
             col().absolute(0.0, 0.0).size(size, size).center().child(text("?").font(STRONG).color(p.faint)),
         ),

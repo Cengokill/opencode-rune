@@ -20,7 +20,7 @@ pub(super) fn panel(p: &Pal, record: &Record, at: usize, tall: bool) -> El {
 fn card(p: &Pal, record: &Record, at: usize, tall: bool) -> El {
     let a = &all()[at];
     let seen = seen(record, at);
-    let known = matches!(seen, Seen::Earned | Seen::Open);
+    let known = seen.named();
     let (name, how) = if known {
         (I18N.text(a.name), I18N.text(a.how).to_owned())
     } else {
@@ -51,7 +51,7 @@ fn card(p: &Pal, record: &Record, at: usize, tall: bool) -> El {
         .child(top)
         .child(text(how).font(BODY).color(p.text).wrap());
     if let (Seen::Open, Some((have, want))) = (seen, record.progress(at)) {
-        out = out.child(progress(p, have.min(want), want, tint(p, a.branch)));
+        out = out.child(progress(p, have, want, tint(p, a.branch)));
     }
     out = out.child(
         col()
@@ -121,7 +121,7 @@ fn fact(p: &Pal, what: &'static str, value: String) -> El {
 fn follow(p: &Pal, record: &Record, at: usize) -> El {
     let a = &all()[at];
     let seen = seen(record, at);
-    let name = if matches!(seen, Seen::Earned | Seen::Open) { I18N.text(a.name) } else { t!("rune.achievements.unknown") };
+    let name = if seen.named() { I18N.text(a.name) } else { t!("rune.achievements.unknown") };
     row()
         .key(format!("achievements-next-{}", a.id))
         .role("button")

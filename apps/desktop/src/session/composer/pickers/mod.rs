@@ -82,6 +82,9 @@ impl PickerHost for App {
             crate::attachments::stage_incompatible_audio(self);
         }
     }
+    fn picker_picked(&mut self, from: &ModelRef, to: &ModelRef) {
+        crate::achievements::report::picked(self, from, to);
+    }
     fn picker_agent_enabled(&self) -> bool {
         self.settings.show_agent
             || matches!(

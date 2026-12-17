@@ -4,6 +4,7 @@
 mod detail;
 mod header;
 mod node;
+pub mod toast;
 mod tree;
 
 use opencode_feature_achievements::{Branch, Record};
@@ -71,7 +72,6 @@ fn draw(s: &App, p: &Pal, st: &State, record: &Record, panel: [f32; 2]) -> El {
             .child(col().key("achievements-detail").w_full().h(DETAIL_H).child(detail))
     };
     col()
-        .key("achievements-page")
         .w_full()
         .h_full()
         .min_h(0.0)

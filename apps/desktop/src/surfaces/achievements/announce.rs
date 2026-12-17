@@ -1,0 +1,72 @@
+//! Announces the achievements earned: a toast (`view::toast` draws it) and a sound.
+
+use opencode_feature_achievements::{all, find};
+use opencode_i18n::{I18N, t};
+
+use super::store;
+use crate::App;
+use crate::status_toast::{self, DesktopToastAction, Entry};
+
+/// Seconds an achievement's toast shows.
+const TOAST_SECS: f64 = 8.0;
+/// Past this many at once, one toast says how many.
+const TOASTS: usize = 3;
+
+/// An achievement to announce, by its place in the catalogue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Earned {
+    pub at: usize,
+    pub moment: Moment,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    One,
+    /// The last one of its branch.
+    Last,
+    /// Too many at once for a toast each: `at` is the last of them.
+    Several,
+}
+
+/// Announces the achievements earned since the last time, in the window the person is in.
+pub(super) fn earned(s: &mut App) -> bool {
+    let earned = store::take_unsaid();
+    tell(s, &earned, |at| store::read(|record| record.completes(at)))
+}
+
+/// Announces achievements `ids` without earning them, for a scene; those in `last` complete their
+/// branch.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn say(s: &mut App, ids: &[&str], last: &[&str]) {
+    let earned: Vec<_> = ids.iter().filter_map(|id| find(id)).collect();
+    tell(s, &earned, |at| last.contains(&all()[at].id));
+}
+
+/// One toast each, or one for all when they are many; a press on it shows the achievement, the
+/// last of them when they are many. One sound for all: that of a completed branch before others.
+fn tell(s: &mut App, earned: &[usize], completes: impl Fn(usize) -> bool) -> bool {
+    let Some(&last) = earned.last() else { return false };
+    let moment = |at| if completes(at) { Moment::Last } else { Moment::One };
+    if earned.len() > TOASTS {
+        let names: Vec<_> = earned.iter().map(|&at| I18N.text(all()[at].name)).collect();
+        toast(s, t!("rune.achievements.severalEarned", total = earned.len()), names.join(" · "), Earned { at: last, moment: Moment::Several });
+    } else {
+        for &at in earned {
+            let a = &all()[at];
+            let about = format!("{} · {}", I18N.text(a.name), I18N.text(a.how));
+            toast(s, I18N.text(a.grade.earned()).to_owned(), about, Earned { at, moment: moment(at) });
+        }
+    }
+    let sounds = &s.settings.sounds;
+    let sound = if earned.iter().any(|&at| moment(at) == Moment::Last) { &sounds.finale } else { &sounds.achievement };
+    if let Some(id) = sound {
+        crate::sounds::play(id);
+    }
+    true
+}
+
+/// Its words are for a screen reader too; `view::toast` draws them.
+fn toast(s: &mut App, title: String, about: String, earned: Earned) {
+    let entry = Entry { press: Some(DesktopToastAction::Achievement(earned)), ..Entry::new(title, Some(about), false) };
+    status_toast::show(s, entry, Some(TOAST_SECS));
+}

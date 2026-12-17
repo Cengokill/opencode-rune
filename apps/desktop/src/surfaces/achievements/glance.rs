@@ -2,13 +2,13 @@
 //! ones and reports what changed. Nothing here walks a transcript or wakes the app by itself.
 
 use opencode_feature_achievements::Signal;
-use opencode_kit::integration::McpStatus;
 use opencode_kernel::Slot;
 use rune::time::Instant;
 use rune::{Tracked, Tx};
 
-use super::report::{self, did, signal};
+use super::report::{self, Hint, did, signal};
 use super::store;
+use crate::mcp::McpHost as _;
 use crate::panels::SessionPane;
 use crate::switcher::SwitcherMode;
 use crate::{App, Route};
@@ -69,13 +69,20 @@ pub(super) fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
         *slot = last;
     }
     for hint in report::take_hints() {
-        signal(s, hint.signal());
+        match hint {
+            Hint::Did(id) => did(s, id),
+            Hint::SideQuestion => signal(s, Signal::SideQuestion),
+            Hint::McpMoved => {
+                let folder = s.active_directory();
+                s.sync_mcp(&folder);
+            }
+        }
     }
     if let Some(secs) = store::save_due(*s.now_ms) {
         tx.wake_at(now + secs);
     }
     // An achievement earned while the person is elsewhere waits for them.
-    !s.plugins.window_blurred.get() && store::has_unsaid() && report::announce(s)
+    !s.plugins.window_blurred.get() && store::has_unsaid() && super::announce::earned(s)
 }
 
 fn look(s: &App, last: &mut Glance, now: f64) {
@@ -101,7 +108,7 @@ fn look(s: &App, last: &mut Glance, now: f64) {
         palette: palette.is_open() && matches!(palette.mode, SwitcherMode::All | SwitcherMode::Commands),
         context: Tracked::untracked(&s.plugins).overlay.popover_open("context", "usage"),
         tabs: s.tabs.len(),
-        mcp: s.mcp_servers("").map_or(0, |all| all.iter().filter(|m| m.status == McpStatus::Connected).count()),
+        mcp: s.kernel.slots.untracked(&crate::mcp::MCP).most_connected(),
     };
     if look != last.look {
         if look.settings {
@@ -139,6 +146,10 @@ fn watch(s: &App, last: &mut Glance, now: f64) {
     if shown != last.watched.as_ref().map(|(id, _)| &**id) {
         if let Some(session) = shown {
             signal(s, Signal::Visited { session });
+            // The folder's servers may have connected before this window listened.
+            if s.mcp_servers(&s.active_directory()).is_none() {
+                report::hint(Hint::McpMoved);
+            }
         }
         last.watched = shown.map(|id| (id.into(), now));
     }
@@ -178,18 +189,7 @@ fn preferences(s: &App, last: &mut Glance) {
         }
         last.scheme = Some(settings.scheme);
     }
-    let usual = crate::settings::Sounds::default();
-    let sounds = &settings.sounds;
-    // Turning a sound off is not choosing another one.
-    let other = [
-        (&sounds.agent, &usual.agent),
-        (&sounds.permissions, &usual.permissions),
-        (&sounds.questions, &usual.questions),
-        (&sounds.errors, &usual.errors),
-    ]
-    .iter()
-    .any(|(now, usual)| now.is_some() && now != usual);
-    if other {
+    if settings.sounds.personal() {
         did(s, "dj");
     }
     if !settings.keybinds.is_empty() {
@@ -214,6 +214,7 @@ fn panes(s: &App, last: &mut Glance) {
             continue;
         }
         match key.split(':').next() {
+            Some("context") => did(s, "jauge"),
             Some("review") => did(s, "revue"),
             Some("terminal") => did(s, "terminal"),
             Some("browser") => did(s, "web"),

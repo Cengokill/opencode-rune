@@ -10,6 +10,8 @@ use crate::words;
 
 const SECOND: i64 = 1000;
 const MINUTE: i64 = 60 * SECOND;
+/// A new session shows a moment after its run starts: this much unwatched still counts as all of it.
+const SETTLE: i64 = 2 * SECOND;
 /// Runs and messages followed at once; past it the app is not counting a person's work.
 const FOLLOWED: usize = 256;
 
@@ -161,6 +163,13 @@ impl Record {
         self.award(now)
     }
 
+    /// Marks the ones whose condition holds.
+    fn did_each(&mut self, conditions: &[(bool, &str)]) {
+        for (_, id) in conditions.iter().filter(|(met, _)| *met) {
+            self.did(id);
+        }
+    }
+
     /// The app is open now: a week since the last time is a breath of fresh air.
     fn here(&mut self, now: Now) {
         if self.last_seen > 0 && now.ms - self.last_seen >= 7 * DAY_MS {
@@ -197,7 +206,7 @@ impl Record {
             live.sent.insert(hash(sent.session), Pending { at: now.ms, chars });
         }
         self.did("hello");
-        for (met, id) in [
+        self.did_each(&[
             (sent.images > 0, "image"),
             (sent.files > 0, "fichier"),
             (sent.images + sent.files >= 5, "valise"),
@@ -207,11 +216,7 @@ impl Record {
             (chars > 10_000, "roman"),
             (now.local.hour == 3, "hibou"),
             (now.local.hour == 5, "coq"),
-        ] {
-            if met {
-                self.did(id);
-            }
-        }
+        ]);
         if chars > 0 {
             let said = hash(text);
             if said == self.last_text {
@@ -247,7 +252,7 @@ impl Record {
             if let Some(language) = words::language(edit.path) {
                 self.distinct(Meter::Languages, language);
             }
-            if edit.removed == 0 && edit.added > 0 && let Some(skill) = words::skill_of(edit.path) {
+            if edit.created && let Some(skill) = words::skill_of(edit.path) {
                 self.did("forge");
                 insert(&mut self.skills, hash(skill), 64);
             }
@@ -294,17 +299,13 @@ impl Record {
         let talk = self.talks.of(session);
         talk.replies += 1;
         let thrifty = talk.replies >= 10 && talk.read > 0 && talk.cached.saturating_mul(10) >= talk.read.saturating_mul(9);
-        for (met, id) in [
+        self.did_each(&[
             (took < 3 * SECOND, "fusee"),
             (took / SECOND == 42, "h42"),
             (run.files.len() == 1 && run.added.max(run.removed) == 1, "chirurgien"),
-            (took >= 2 * MINUTE && watched_ms >= took, "zen"),
+            (took >= 2 * MINUTE && watched_ms + SETTLE >= took, "zen"),
             (thrifty, "cache"),
-        ] {
-            if met {
-                self.did(id);
-            }
-        }
+        ]);
     }
 }
 

@@ -3,7 +3,7 @@
 //! finishes or fails in a session with an open tab (or a listed session in list-based navigation layouts), or asks
 //! a permission or a question, and as
 //! a preview when picked. The clips ship as 22 kHz mono WAV (`assets/sounds`, converted from
-//! Desktop's MP3s). Only a window with a person at it plays (`App::persists`). In a browser the
+//! Desktop's MP3s); the achievements' are this fork's (`scripts/achievement-sounds.mjs`). Only a window with a person at it plays (`App::persists`). In a browser the
 //! clips aren't in the module: the page plays them from `sounds/` beside it (`scripts/web.ps1`).
 //! A packaged macOS app plays them from its bundle (`bundle`).
 
@@ -30,6 +30,8 @@ static CLIPS: &[(&str, &[u8])] = clips![
     "staplebops-01", "staplebops-02", "staplebops-03", "staplebops-04", "staplebops-05", "staplebops-06", "staplebops-07",
     "nope-01", "nope-02", "nope-03", "nope-04", "nope-05", "nope-06", "nope-07", "nope-08", "nope-09", "nope-10", "nope-11", "nope-12",
     "yup-01", "yup-02", "yup-03", "yup-04", "yup-05", "yup-06",
+    "success-01", "success-02", "success-03", "success-04", "success-05",
+    "finale-01", "finale-02", "finale-03", "finale-04",
 ];
 
 /// Plays sound `id` now, stopping any sound still playing. Unknown ids play nothing.

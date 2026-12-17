@@ -187,6 +187,17 @@ fn card<S: ToastHost>(s: &S, p: &Pal, entry: &Entry<S::CustomAction>, content_sh
         .child(icon(&CLOSE, 16.0).color(p.icon_muted))
         .child(icon(&CLOSE, 16.0).color(p.icon).absolute(2.0, 2.0).group_opacity(0.0, 1.0));
 
+    if let Some(own) = s.entry_card(p, entry) {
+        let body = el()
+            .key("toast-head")
+            .w_full()
+            .opacity(if content_shows { 1.0 } else { 0.0 })
+            .opacity_motion(CONTENT_FADE)
+            .child(own)
+            .child(close.pin(None, Some(12.0), Some(12.0), None));
+        return frame::<S>(p, entry, body);
+    }
+
     let action_btn = entry.action.as_ref().map(|action| action_button(s, p, id, action));
     // Work under way shows the app's loader where a glyph goes.
     let lead = if entry.loading {
@@ -265,11 +276,15 @@ fn frame<S: ToastHost>(p: &Pal, entry: &Entry<S::CustomAction>, body: El) -> El 
         .elevate(p.floating)
         .transition(Transition::none())
         .motion(Spring::NONE)
-        .on_press(|_: &mut S| {})
         .child(body)
         .children(entry.progress.map(|fraction| progress_bar(p, fraction)));
     // Cengokill's fork (`glass.css`'s `.toast-v2`).
-    crate::style::glass_surface(card, p.layer1, crate::style::GLASS_FILL)
+    let card = crate::style::glass_surface(card, p.layer1, crate::style::GLASS_FILL);
+    let (id, Some(action)) = (entry.id, entry.press.clone()) else {
+        // Nothing to do, but the press must not reach what is under the toast.
+        return card.on_press(|_: &mut S| {});
+    };
+    card.hover(p.hover).press(p.pressed).hover_motion(INSTANT, INSTANT).on_press(move |s: &mut S, tx: &mut Tx| s.on_custom_action(id, action.clone(), tx))
 }
 
 /// `rune_kit::Toast::progress`'s bar: 3 pt along the card's bottom edge, inside its rounded

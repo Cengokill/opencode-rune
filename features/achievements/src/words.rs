@@ -30,8 +30,37 @@ pub fn is_test_command(command: &str) -> bool {
     })
 }
 
+/// Whether the tests a script ran passed, by the exit codes it answers with, else by what their
+/// runner printed; `None` when neither tells.
+pub fn tests_passed(answer: &str) -> Option<bool> {
+    exits(answer).or_else(|| verdict(answer))
+}
+
+/// Reads a test runner's summary: `3 passed; 1 failed`, `FAILED (errors=1)`, `# fail 0`, `OK`.
+fn verdict(answer: &str) -> Option<bool> {
+    // A script that answers an object has its line breaks escaped.
+    let answer = answer.replace("\\r", "").replace("\\n", "\n");
+    let mut passed = None;
+    for line in answer.lines() {
+        let words: Vec<_> = line.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        for (at, word) in words.iter().enumerate() {
+            let number = |at: Option<usize>| at.and_then(|at| words.get(at)).and_then(|w| w.parse::<u64>().ok());
+            let count = number(at.checked_sub(1)).or_else(|| number(Some(at + 1)));
+            // Without a number only a shout is a result: `FAIL  ./pkg`, not "what may fail".
+            let told = count.map_or_else(|| word.chars().all(char::is_uppercase), |n| n > 0);
+            match word.to_ascii_lowercase().as_str() {
+                "failed" | "failures" | "failing" | "fail" | "errors" if told => return Some(false),
+                "passed" | "passing" | "pass" if told => passed = Some(true),
+                "ok" if at == 0 && (words.len() == 1 || line.starts_with("ok")) => passed = Some(true),
+                _ => {}
+            }
+        }
+    }
+    passed
+}
+
 /// Whether every command a script reports (`"exitCode":0`) succeeded; `None` when it reports none.
-pub fn exits(answer: &str) -> Option<bool> {
+fn exits(answer: &str) -> Option<bool> {
     let codes = answer.split("\"exitCode\":").skip(1).map(|rest| {
         let rest = rest.trim_start();
         rest.strip_prefix('0').is_some_and(|after| !after.starts_with(|c: char| c.is_ascii_digit()))

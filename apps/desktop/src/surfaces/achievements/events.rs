@@ -4,12 +4,12 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
-use opencode_feature_achievements::{Edit, End, Signal, exits, is_test_command, mentions_not_found};
+use opencode_feature_achievements::{Edit, End, Signal, is_test_command, mentions_not_found, tests_passed};
 use opencode_kit::client::PreparedToolEvent;
-use opencode_kit::model::{CollapsedCallStatus, Delivery, ExecuteSummary, FileChangeStatus, PreparedToolFinish, PreparedToolPayload};
+use opencode_kit::model::{CollapsedCallStatus, Delivery, ExecuteSummary, FileChangeStatus, ModelRef, PreparedToolFinish, PreparedToolPayload};
 use serde_json::Value;
 
-use super::report::{did, ended, signal};
+use super::report::{Hint, did, ended, hint, picked, signal};
 use crate::App;
 
 /// Commands under way whose result says whether tests passed; the oldest goes first.
@@ -39,14 +39,9 @@ pub fn event(s: &App, ty: &str, data: &Value) {
             }
         }
         "session.model.selected" => {
-            let (now, before) = (&data["model"], &data["previous"]);
-            if before.is_null() {
-                return;
-            }
-            if now["id"] != before["id"] || now["providerID"] != before["providerID"] {
-                did(s, "modele");
-            } else if now["variant"] != before["variant"] {
-                did(s, "effort");
+            // What the window's own picker did not change: another client, a plugin.
+            if !data["previous"].is_null() {
+                picked(s, &ModelRef::parse(&data["previous"]), &ModelRef::parse(&data["model"]));
             }
         }
         "session.execution.started" => {
@@ -90,6 +85,7 @@ pub fn event(s: &App, ty: &str, data: &Value) {
             let name = data["name"].as_str().or_else(|| data["id"].as_str()).unwrap_or("");
             signal(s, Signal::Skill { name });
         }
+        "mcp.status.changed" => hint(Hint::McpMoved),
         "session.shell.started" => {
             did(s, "bang");
             let shell = &data["shell"];
@@ -165,6 +161,11 @@ pub fn tool(s: &App, ev: &PreparedToolEvent) {
             if let Some(name) = ev.payload.name().filter(|name| *name != "execute") {
                 used(s, session, name);
             }
+            if ev.payload.name() == Some("skill")
+                && let Some(name) = called.skill()
+            {
+                signal(s, Signal::Skill { name });
+            }
             if called.command().is_some_and(is_test_command) {
                 begin_tests(&ev.id);
             }
@@ -176,7 +177,12 @@ pub fn tool(s: &App, ev: &PreparedToolEvent) {
                     .files()
                     .iter()
                     .filter(|f| f.status != Some(FileChangeStatus::Deleted) || f.deletions > 0)
-                    .map(|f| Edit { path: &f.file, added: f.additions, removed: f.deletions })
+                    .map(|f| Edit {
+                        path: &f.file,
+                        created: f.status.map_or(f.deletions == 0, |status| status == FileChangeStatus::Added),
+                        added: f.additions,
+                        removed: f.deletions,
+                    })
                     .collect();
                 signal(s, Signal::Edited { session, edits: &edits });
             }
@@ -202,8 +208,8 @@ fn used(s: &App, session: &str, name: &str) {
     }
 }
 
-/// What a Code Mode script called: the server names each call, and says how a command ended only
-/// through what the script answers.
+/// What a Code Mode script called: the server names each call, and says how a command or a request
+/// ended only through what the script answers.
 fn inner(s: &App, session: &str, script: &ExecuteSummary, finish: &PreparedToolFinish) {
     let Some(calls) = script.collapsed.as_deref() else {
         // Too many calls for the app to keep each: their kinds are still known.
@@ -223,6 +229,10 @@ fn inner(s: &App, session: &str, script: &ExecuteSummary, finish: &PreparedToolF
     for call in calls {
         used(s, session, &call.tool);
     }
+    let answer = || finish.output_prefix(ANSWER_BYTES);
+    if calls.iter().any(|call| &*call.tool == "webfetch") && answer().is_some_and(|text| mentions_not_found(&text)) {
+        did(s, "e404");
+    }
     let mut tests = calls.iter().filter(|call| call.input_summary.command().is_some_and(is_test_command)).peekable();
     if tests.peek().is_none() {
         return;
@@ -230,7 +240,7 @@ fn inner(s: &App, session: &str, script: &ExecuteSummary, finish: &PreparedToolF
     let passed = if tests.any(|call| call.status != CollapsedCallStatus::Completed) {
         Some(false)
     } else {
-        finish.output_prefix(ANSWER_BYTES).and_then(|answer| exits(&answer))
+        answer().and_then(|text| tests_passed(&text))
     };
     if let Some(passed) = passed {
         signal(s, Signal::Tests { session, passed });

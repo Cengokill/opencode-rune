@@ -402,6 +402,11 @@ pub fn takes_chord(app: &App, ev: &KeyEvent, tx: &Tx) -> bool {
         && all(app).iter().any(|c| offered(app, c) && effective_keybind_matches(c, ev, tx))
 }
 
+/// The plugin command `ev` is the chord of, offered here or not (it may just have run and gone).
+pub fn chord(app: &App, ev: &KeyEvent, tx: &Tx) -> Option<&'static str> {
+    all(app).into_iter().find(|c| effective_keybind_matches(c, ev, tx)).map(|c| c.id)
+}
+
 /// A chord (with Ctrl, Alt or the primary key) of a command of a plugin with panels, ahead of the
 /// pane that has the keyboard, as the side region's own commands are: Toggle terminal and New
 /// terminal answer inside a focused terminal, Open review inside a focused file.

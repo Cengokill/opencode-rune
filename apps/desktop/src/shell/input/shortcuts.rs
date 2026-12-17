@@ -200,14 +200,10 @@ const _: () = {
 };
 
 fn dispatch(s: &mut App, entry: Entry, tx: &mut Tx) -> bool {
-    let ran = match entry.target {
+    match entry.target {
         Target::Command => crate::commands::run_bind(s, entry.bind, tx),
         Target::Direct(handler) => handler(s, tx),
-    };
-    if ran {
-        crate::achievements::report::signal(s, opencode_feature_achievements::Signal::Shortcut(entry.bind.id()));
     }
-    ran
 }
 
 /// Validates at start-up that every `Target::Command` row in [`TABLE`] matches a registered kernel

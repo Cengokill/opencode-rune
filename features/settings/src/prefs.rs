@@ -357,6 +357,9 @@ pub const SOUNDS: &[(&str, opencode_i18n::Key)] = &[
     ("nope-01", opencode_i18n::key!("sound.option.nope01")), ("nope-02", opencode_i18n::key!("sound.option.nope02")), ("nope-03", opencode_i18n::key!("sound.option.nope03")), ("nope-04", opencode_i18n::key!("sound.option.nope04")), ("nope-05", opencode_i18n::key!("sound.option.nope05")), ("nope-06", opencode_i18n::key!("sound.option.nope06")),
     ("nope-07", opencode_i18n::key!("sound.option.nope07")), ("nope-08", opencode_i18n::key!("sound.option.nope08")), ("nope-09", opencode_i18n::key!("sound.option.nope09")), ("nope-10", opencode_i18n::key!("sound.option.nope10")), ("nope-11", opencode_i18n::key!("sound.option.nope11")), ("nope-12", opencode_i18n::key!("sound.option.nope12")),
     ("yup-01", opencode_i18n::key!("sound.option.yup01")), ("yup-02", opencode_i18n::key!("sound.option.yup02")), ("yup-03", opencode_i18n::key!("sound.option.yup03")), ("yup-04", opencode_i18n::key!("sound.option.yup04")), ("yup-05", opencode_i18n::key!("sound.option.yup05")), ("yup-06", opencode_i18n::key!("sound.option.yup06")),
+    // The achievements' own (`scripts/achievement-sounds.mjs`).
+    ("success-01", opencode_i18n::key!("rune.sound.cristal")), ("success-02", opencode_i18n::key!("rune.sound.etincelle")), ("success-03", opencode_i18n::key!("rune.sound.arcade")), ("success-04", opencode_i18n::key!("rune.sound.harpe")), ("success-05", opencode_i18n::key!("rune.sound.quete")),
+    ("finale-01", opencode_i18n::key!("rune.sound.fanfare")), ("finale-02", opencode_i18n::key!("rune.sound.apotheose")), ("finale-03", opencode_i18n::key!("rune.sound.record")), ("finale-04", opencode_i18n::key!("rune.sound.carillon")),
 ];
 
 /// What each event plays (`sounds`): a sound id, or `None` for none.
@@ -366,9 +369,26 @@ pub struct Sounds {
     pub permissions: Option<String>,
     pub questions: Option<String>,
     pub errors: Option<String>,
+    /// An achievement earned (Cengokill's fork).
+    pub achievement: Option<String>,
+    /// The last achievement of a branch earned (Cengokill's fork).
+    pub finale: Option<String>,
     /// Interface sounds: the wordmark's.
     pub interface: bool,
 }
+
+/// The sound of one event, in [`Sounds`].
+pub type SoundOf = fn(&mut Sounds) -> &mut Option<String>;
+
+/// Each event with a sound of its own, by its name in the settings file.
+const SOUND_EVENTS: [(&str, SoundOf); 6] = [
+    ("agent", |s| &mut s.agent),
+    ("permissions", |s| &mut s.permissions),
+    ("questions", |s| &mut s.questions),
+    ("errors", |s| &mut s.errors),
+    ("achievement", |s| &mut s.achievement),
+    ("finale", |s| &mut s.finale),
+];
 
 impl Default for Sounds {
     fn default() -> Self {
@@ -378,6 +398,8 @@ impl Default for Sounds {
             permissions: on("staplebops-02"),
             questions: on("staplebops-05"),
             errors: on("nope-03"),
+            achievement: on("success-01"),
+            finale: on("finale-01"),
             interface: true,
         }
     }
@@ -385,32 +407,35 @@ impl Default for Sounds {
 
 impl Sounds {
     pub fn to_json(&self) -> serde_json::Value {
-        let pair = |s: &Option<String>, d: &str| (s.is_some(), s.clone().unwrap_or_else(|| d.to_owned()));
-        let d = Sounds::default();
-        let (ae, a) = pair(&self.agent, d.agent.as_deref().unwrap_or_default());
-        let (pe, p) = pair(&self.permissions, d.permissions.as_deref().unwrap_or_default());
-        let (qe, q) = pair(&self.questions, d.questions.as_deref().unwrap_or_default());
-        let (ee, e) = pair(&self.errors, d.errors.as_deref().unwrap_or_default());
-        serde_json::json!({
-            "agentEnabled": ae, "agent": a, "permissionsEnabled": pe, "permissions": p,
-            "questionsEnabled": qe, "questions": q, "errorsEnabled": ee, "errors": e, "interfaceEnabled": self.interface,
-        })
+        let (mut now, mut usual) = (self.clone(), Sounds::default());
+        let mut json = serde_json::Map::new();
+        for (event, of) in SOUND_EVENTS {
+            let (now, usual) = (of(&mut now).take(), of(&mut usual).take());
+            json.insert(format!("{event}Enabled"), now.is_some().into());
+            json.insert(event.to_owned(), now.or(usual).unwrap_or_default().into());
+        }
+        json.insert("interfaceEnabled".to_owned(), self.interface.into());
+        json.into()
     }
 
     /// Desktop's shape: each event's `<kind>Enabled` and its sound id.
     pub fn from_json(v: &serde_json::Value) -> Sounds {
-        let d = Sounds::default();
-        let read = |kind: &str, d: &Option<String>| {
-            let on = v[format!("{kind}Enabled")].as_bool().unwrap_or(true);
-            on.then(|| v[kind].as_str().filter(|id| SOUNDS.iter().any(|(s, _)| s == id)).map(str::to_owned).or_else(|| d.clone())).flatten()
-        };
-        Sounds {
-            agent: read("agent", &d.agent),
-            permissions: read("permissions", &d.permissions),
-            questions: read("questions", &d.questions),
-            errors: read("errors", &d.errors),
-            interface: v["interfaceEnabled"].as_bool().unwrap_or(true),
+        let mut sounds = Sounds { interface: v["interfaceEnabled"].as_bool().unwrap_or(true), ..Sounds::default() };
+        for (event, of) in SOUND_EVENTS {
+            let sound = of(&mut sounds);
+            if v[format!("{event}Enabled")].as_bool() == Some(false) {
+                *sound = None;
+            } else if let Some(id) = v[event].as_str().filter(|id| SOUNDS.iter().any(|(s, _)| s == id)) {
+                *sound = Some(id.to_owned());
+            }
         }
+        sounds
+    }
+
+    /// Whether the person gave an event another sound than its usual one; turning one off is not.
+    pub fn personal(&self) -> bool {
+        let (mut now, mut usual) = (self.clone(), Sounds::default());
+        SOUND_EVENTS.iter().any(|(_, of)| of(&mut now).is_some() && of(&mut now) != of(&mut usual))
     }
 }
 
