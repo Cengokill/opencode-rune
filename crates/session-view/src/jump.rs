@@ -15,7 +15,7 @@ use crate::follow::{self, Effect, Event, Follow};
 use crate::knobs::{JUMP_PLACE, JUMP_STYLE};
 use crate::palette::{Elevate as _, Pal};
 use crate::returning::{self, Returning};
-use crate::style::{DOCK_SIDE, UI_SMALL, activity_ring_sized, activity_ring_static};
+use crate::style::{DOCK_SIDE, UI_SMALL, busy_glyph, busy_glyph_static};
 
 /// ⌥⇧⌘K › Jump to latest: visual surface/placement style and horizontal position.
 pub const GROUP: Group = Group::new("Jump to latest", "jump-latest", &[JUMP_STYLE, JUMP_PLACE])
@@ -779,7 +779,7 @@ pub fn over_scroll_counted<S: TimelineHost>(s: &S, p: &Pal, id: &str, scroll_fad
 }
 
 fn older_loading_pill(p: &Pal, sw_quiet: bool) -> El {
-    let ring = if sw_quiet { activity_ring_static(p, 12.0) } else { activity_ring_sized(p, 12.0) };
+    let ring = if sw_quiet { busy_glyph_static(p, 12.0) } else { busy_glyph(&crate::palette::kit(p), 12.0) };
     let bg = if p.forced { p.bg_base } else { crate::composer::composer_fill(p) };
     let label_ink = if p.forced { p.text } else { p.muted };
     let pill = row()

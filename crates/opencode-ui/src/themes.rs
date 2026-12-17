@@ -321,6 +321,13 @@ pub fn unregister_plugin(plugin_id: &str) {
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
+/// Moves [`generation`] with the themes unchanged: something else that palette-keyed memos
+/// draw changed (today, the [`crate::seasonal`] look).
+pub(crate) fn invalidate() {
+    GENERATION.fetch_add(1, Ordering::Release);
+    crate::palette::prune_stale();
+}
+
 /// Which registration of the themes is current: it moves each time [`register`] adds or
 /// changes one. Caches of a theme's colours key on it with the theme's index.
 pub fn generation() -> u64 {

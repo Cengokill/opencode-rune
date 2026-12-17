@@ -9,6 +9,7 @@ pub mod fonts;
 pub mod knobs;
 pub mod language;
 pub mod renderer;
+pub(crate) mod seasonal;
 pub mod text_rendering;
 
 #[cfg(any(target_os = "macos", target_arch = "wasm32"))]
@@ -301,12 +302,13 @@ pub fn apply_args(app: &mut App) {
 pub fn poll(s: &mut App, tx: &mut Tx) -> bool {
     renderer::poll_renderer_recovery();
     fonts::ensure_for_knobs(rune::Tracked::untracked(&s.diag.knobs).as_ref(), Some(tx));
+    let date_changed = seasonal::poll(s, tx);
     let system = s.appearance_state.motion.system.get();
     if system == s.appearance_state.motion.applied {
-        return false;
+        return date_changed;
     }
     s.appearance_state.motion.applied = system;
-    s.apply_reduce_motion()
+    s.apply_reduce_motion() || date_changed
 }
 
 impl App {

@@ -5,10 +5,12 @@
 use opencode_i18n::{key, t};
 use opencode_ui::palette::Pal;
 use opencode_ui::popup::PopupHost;
+use opencode_ui::seasonal::{Event, Mode, Motion, glyph};
+use opencode_ui::style::{busy_glyph, busy_glyph_static};
 use opencode_ui::terminal_font::{
     ResolveMode, TERMINAL_FALLBACK, is_live_resolvable, resolve_custom,
 };
-use rune::{El, Family, Link, LinkPaint, Span, TextEdit, TextStyle, Tx, col, el, text};
+use rune::{El, Family, Link, LinkPaint, Span, TextEdit, TextStyle, Tx, col, el, row, text};
 
 use super::{BODY, header, page, select, select_some, text_field, text_field_with_commit};
 use crate::host::SettingsHost;
@@ -244,7 +246,58 @@ const LIQUID_GLASS: PreferenceRow = PreferenceRow::switch(
     |x, on| x.liquid_glass = on,
 );
 
-pub(crate) const PREFERENCES: &[PreferenceRow] = &[COLOR_SCHEME, LIQUID_GLASS, REDUCE_MOTION, SMOOTH_TIMELINE];
+fn seasonal_label(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Auto => t!("rune.seasonal.auto"),
+        Mode::Mono => t!("rune.seasonal.mono"),
+        Mode::Off => t!("rune.seasonal.off"),
+    }
+}
+
+const SEASONAL: PreferenceRow = PreferenceRow::select(
+    PreferencePage::Appearance,
+    PreferenceKey::new("settings-seasonal", "settings-seasonal-select"),
+    key!("rune.seasonal.title"),
+    RowDescription::Static(key!("rune.seasonal.description")),
+    |_| map_options(&Mode::ALL, Mode::name, seasonal_label),
+    ChoiceCurrent::Static(|s| s.seasonal.name()),
+    ChoiceWrite::Setting(|x, id| x.seasonal = Mode::parse(id)),
+)
+.keywords("animation holiday event indicator spinner");
+
+/// The ring and each illustration, in colour and monochrome, with its date. A preview only: it
+/// plays all year and changes nothing.
+fn seasonal_gallery(p: &Pal, quiet: bool) -> El {
+    let tile = |key: &'static str, colour: El, mono: Option<El>, name: &'static str, date: &'static str| {
+        col()
+            .key(key)
+            .w(96.0)
+            .gap(4.0)
+            .items_center()
+            .child(row().h(20.0).gap(10.0).center().child(colour).children(mono))
+            .child(text(name).font(BODY).color(p.text))
+            .child(text(date).font(BODY).color(p.muted))
+    };
+    let of = |key, event, name, date| {
+        let motion = if quiet { Motion::Still } else { Motion::Loop };
+        let at = |mono| glyph(event, 16.0, p.dark, mono, motion);
+        tile(key, at(None), Some(at(Some(p.muted))), name, date)
+    };
+    row()
+        .key("settings-seasonal-gallery")
+        .w_full()
+        .gap(8.0)
+        .padding(12.0)
+        .flex_wrap()
+        .items_start()
+        .child(tile("ring", if quiet { busy_glyph_static(p, 16.0) } else { busy_glyph(&opencode_ui::palette::kit(p), 16.0) }, None, t!("rune.seasonal.standard"), t!("rune.seasonal.date.standard")))
+        .child(of("fish", Event::Fish, t!("rune.seasonal.fish"), t!("rune.seasonal.date.fish")))
+        .child(of("bell", Event::Bell, t!("rune.seasonal.bell"), t!("rune.seasonal.date.bell")))
+        .child(of("pumpkin", Event::Pumpkin, t!("rune.seasonal.pumpkin"), t!("rune.seasonal.date.pumpkin")))
+        .child(of("gift", Event::Gift, t!("rune.seasonal.gift"), t!("rune.seasonal.date.gift")))
+}
+
+pub(crate) const PREFERENCES: &[PreferenceRow] = &[COLOR_SCHEME, LIQUID_GLASS, REDUCE_MOTION, SEASONAL, SMOOTH_TIMELINE];
 
 fn pick_text_renderer(s: &mut dyn SettingsHost, id: &str, _tx: &mut Tx) {
     s.set_text_renderer(TextRenderer::parse(Some(id)));
@@ -358,6 +411,8 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
             ),
         ),
         preferences::render_row(s, p, &REDUCE_MOTION),
+        preferences::render_row(s, p, &SEASONAL),
+        ("settings-seasonal-gallery", seasonal_gallery(p, s.software_decorative_reduced())),
         preferences::render_row(s, p, &SMOOTH_TIMELINE),
         (
             "settings-text-renderer",
