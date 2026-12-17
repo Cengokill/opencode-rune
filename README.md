@@ -1,132 +1,112 @@
-<p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset="https://opencode.ai/brand/files/opencode-wordmark-transparent-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset="https://opencode.ai/brand/files/opencode-wordmark-transparent-light.svg" media="(prefers-color-scheme: light)">
-      <img src="https://opencode.ai/brand/files/opencode-wordmark-transparent-light.svg" alt="OpenCode" height="44">
-    </picture>
-  </a>
-</p>
+<p align="left"><img src="docs/assets/readme/icon.png" width="108" alt="OpenCode (Rune) icon"></p>
 
-<h3 align="center">OpenCode (Rune)</h3>
+# OpenCode (Rune)
 
-<p align="center">
-  OpenCode Desktop, rewritten from scratch in Rust on <a href="https://github.com/anomalyco/rune">Rune</a>.<br>
-  10–100× faster and lighter. Native on macOS, Windows, and Linux — and the same app in the browser over WebGPU.
-</p>
+I use OpenCode every day, and I wanted a desktop app that starts instantly, stays light and does the small things I kept missing. OpenCode (Rune) is OpenCode Desktop rewritten from scratch in Rust on [Rune](https://github.com/anomalyco/rune), with no Electron and no DOM.
 
-<p align="center">
-  <a href="https://opencode.ai"><picture><source srcset="https://opencode.ai/brand/badges/opencode-built-with-a-dark-20.svg" media="(prefers-color-scheme: dark)"><source srcset="https://opencode.ai/brand/badges/opencode-built-with-a-light-20.svg" media="(prefers-color-scheme: light)"><img src="https://opencode.ai/brand/badges/opencode-built-with-a-light-20.svg" alt="Built with OpenCode" height="20"></picture></a>
-  <img src="https://img.shields.io/badge/engine-Rune-242424?style=flat-square&labelColor=161616" alt="Engine: Rune" height="20">
-  <img src="https://img.shields.io/badge/backends-Metal%20%C2%B7%20DX12%20%C2%B7%20Vulkan%20%C2%B7%20WebGPU-242424?style=flat-square&labelColor=161616" alt="Backends: Metal, DX12, Vulkan, WebGPU" height="20">
-</p>
+This repository is a fork of [anomalyco/opencode-rune](https://github.com/anomalyco/opencode-rune). It follows the official `dev` branch and adds its own features on top: a new look, conversation export and import, achievements, context tools, an offline package and a French interface.
 
-<p align="center">
-  <picture>
-    <source srcset="docs/assets/app-hero-dark.png" media="(prefers-color-scheme: dark)">
-    <source srcset="docs/assets/app-hero-light.png" media="(prefers-color-scheme: light)">
-    <img src="docs/assets/app-hero-light.png" alt="OpenCode (Rune) session with native GPU generative UI, vector flowchart, and split diff review" width="100%">
-  </picture>
-</p>
+It is open source, so take what is useful to you.
 
-## Try the `dev` build
+<picture>
+  <source srcset="docs/assets/readme/session-dark.png" media="(prefers-color-scheme: dark)">
+  <img src="docs/assets/readme/session-light.png" alt="A session with vertical tabs grouped by project, a code block, the response time, the width slider and the context gauge">
+</picture>
 
-No Electron, no DOM, no Chromium at startup. Download the latest `dev` build:
+## Installation
 
-| Platform | Download (`dev`) |
-| --- | --- |
-| **macOS** | [Apple Silicon (`.dmg`)](https://anoma.ly/release/opencode/desktop-rune/dev/macos-arm64-dmg) · [Intel (`.dmg`)](https://anoma.ly/release/opencode/desktop-rune/dev/macos-x64-dmg) |
-| **Windows** | [x64 setup](https://anoma.ly/release/opencode/desktop-rune/dev/windows-x64-setup) · [arm64 setup](https://anoma.ly/release/opencode/desktop-rune/dev/windows-arm64-setup) |
-| **Linux x64** | [AppImage](https://anoma.ly/release/opencode/desktop-rune/dev/linux-x64-appimage) · [DEB](https://anoma.ly/release/opencode/desktop-rune/dev/linux-x64-deb) · [RPM](https://anoma.ly/release/opencode/desktop-rune/dev/linux-x64-rpm) |
-| **Linux arm64** | [AppImage](https://anoma.ly/release/opencode/desktop-rune/dev/linux-arm64-appimage) · [DEB](https://anoma.ly/release/opencode/desktop-rune/dev/linux-arm64-deb) · [RPM](https://anoma.ly/release/opencode/desktop-rune/dev/linux-arm64-rpm) |
+### Download
 
-<sub>Set <code>chmod +x</code> on Linux AppImage files. macOS and Windows <code>dev</code> builds auto-update in the background. Want to test a pull request alongside <code>dev</code>? See <a href="docs/trying-opencode-rune.md">docs/trying-opencode-rune.md</a>. Release channels and signing: <a href="docs/releasing.md">docs/releasing.md</a>.</sub>
+Get the Windows x64 setup or ZIP from the [latest release](https://github.com/Cengokill/opencode-rune/releases/latest). The builds are not signed, and a release can be older than the `develop` branch: build from source to get everything listed here.
 
-## What's inside
+### Without network
 
-<p align="center">
-  <img src="docs/assets/showcase-terminal.png" alt="Side tabs, session timeline, and Ghostty-VT terminal pane" width="49%">
-  <img src="docs/assets/showcase-diagram.png" alt="Native GPU vector sequence diagram in light mode" width="49%">
-</p>
-<p align="center">
-  <img src="docs/assets/showcase-appearance.png" alt="Settings Appearance showing Windfoil GPU outline text rendering" width="49%">
-  <img src="docs/assets/showcase-egg.png" alt="New-session wordmark Easter egg: 800-pin 3D GPU board and lodger" width="49%">
-</p>
+On a Windows x64 PC with no network, clone or copy this repository and run the app and its OpenCode server straight from `offline/`, without Rust or Node.js:
 
-- **Windfoil GPU text.** Draws each glyph's exact coverage directly from its vector outline on the GPU, so text stays sharp while zooming or moving.
-- **Zero Chromium at startup.** The built-in browser pane (`⌃⌘B` / `Ctrl+Alt+B`) fetches an isolated CEF sidecar (`apps/browser-engine`) lazily on demand. If you never open it, you never pay for it.
-- **Real native engines.** **Ghostty-VT** (`libghostty-vt`) terminal tabs, virtualized syntax-highlighted code and split diffs (`opencode-code-view`), native GPU ```` ```ui ```` generative UI and vector diagrams (`rune-parts`), lazy-downloaded Word/Excel/PowerPoint previews (`apps/office-engine` + `office-protocol`), local **Hex** voice dictation (`hex-client`), crash-safe SQLite with an mmap draft journal (`opencode-storage`), and 63 locales with RTL.
-- **0 ms UI iteration.** Built-in Psychoscript JS plugins (`plugins/*`) reload live in place with `--plugin-hot` without touching `rustc`.
-- **Headless eyes, zero tests.** By policy, this repo has no automated tests or mocks (*"Application code is truth"*, see [AGENTS.md](AGENTS.md)). The binary renders any scene or 111-story playground view offscreen to PNG (`--snap`), dumps its live element tree (`--tree`), and replays scripted input (`--script`).
-- **Weird things built right in.** Pull on the final `e` of the wordmark on a new-session tab — something lives inside it, and pulling it out pops the letters into an 800-pin 3D GPU board and Brick Breaker with synthesized sound (`features/egg`). Press `⌘⇧⌥R` (`Dev › Rewind`) to freeze the last minute of layout frames and scrub a glitch frame by frame.
-
-## Run from source
-
-```sh
-cargo run -p opencode-desktop -- --live
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\offline.ps1
 ```
 
-For fast local iteration (skips debuginfo, Office fonts, and standalone story modules, and enables Psychoscript JS `--plugin-hot` live reload):
+## Features
 
-```sh
-scripts/dev-fast.sh          # macOS / Linux
-pwsh scripts/dev-fast.ps1    # Windows
+### Sessions and conversations
+- Export conversations to one JSON file per session, and import them back with a review of what is new, unchanged or continued
+- Long press a message, yours or the agent's, to lift it and drop it on the folder to fork the conversation
+- Tab groups by project with coloured pills, vertical or horizontal tabs, snoozing and archiving
+- Last message date on each row of the home screen
+- "My skills" button that opens the OpenCode skills folder
+
+![Home screen with projects, export and import buttons and sessions sorted by day](docs/assets/readme/home.png)
+
+### Context and timing
+- Context gauge in the header with tokens used and cost; click it for the Context panel, translated into French
+- Automatic compaction and its buffer, set from the app with the official OpenCode server
+- Optional status bar under the composer with project, branch, agent, model, effort and context
+- Response time and total session time, and live throughput in tokens per second while the model writes
+
+### Look and feel
+- Compositor light and dark theme, capsule buttons with a halo that follows the pointer
+- Liquid glass popovers, toasts and dialogs; iOS style switches
+- Conversation width slider in the header, widening by itself for tables
+- Long prompts fold from the top
+- Seasonal activity indicators on a few dates of the year, which can be turned off
+
+![Appearance settings with the Compositor theme, liquid glass and event animations](docs/assets/readme/appearance.png)
+
+![Sidebar showing the seasonal activity indicator on running sessions](docs/assets/readme/seasonal.png)
+
+### Achievements
+- 138 achievements in a progress tree, with ranks and points, counted on your computer only
+- Animated, clickable notification when you unlock one, with a choice of sounds
+
+![Achievement tree with the notification of a newly unlocked achievement](docs/assets/readme/achievements.png)
+
+### From upstream
+- GPU text rendering, Ghostty terminal tabs, code and split diffs, diagrams and generative UI
+- Built-in browser pane fetched only when you open it, Office file previews, local voice dictation
+- JavaScript plugins that reload live, and more than 60 languages
+
+### Updates
+- Release builds check this fork's GitHub releases and open the release page; nothing installs by itself
+- "What's new" window with the release notes, in French or English
+
+## Requirements
+
+- Windows 10 or 11, x64, for the builds published here (the code also builds on macOS and Linux)
+- Rust (the version in `rust-toolchain.toml`), plus Node.js or Bun, to build from source
+
+## Translations
+
+The interface is complete in French and English. Other languages come from upstream, so the features added by this fork may show in English.
+
+## Building
+
+Run the app with fast rebuilds and plugin hot reload; the pinned OpenCode server is downloaded once and placed next to it:
+
+```powershell
+pwsh scripts/dev-fast.ps1
 ```
 
-To scaffold a new Psychoscript JS plugin (`plugins/<id>/`) or decoupled Rust feature crate (`features/<id>/`), run `scripts/new-feature.sh` (or `pwsh scripts/new-feature.ps1`). See [docs/fast-builds.md](docs/fast-builds.md) for profiles, `sccache`, and fast linkers, and [`crates/opencode-plugin-spec/docs/writing-a-plugin.md`](crates/opencode-plugin-spec/docs/writing-a-plugin.md) for the plugin guide.
+On macOS or Linux, run `scripts/dev-fast.sh`. For a plain run, use `cargo run -p opencode-desktop -- --live`. To try the interface without a real model, see [`scripts/fake-model`](scripts/fake-model/README.md). Profiles and linkers are covered in [docs/fast-builds.md](docs/fast-builds.md).
 
-### Other targets
+The screenshots above are rendered offscreen by the app itself, from its built-in sample data:
 
-| Target | Command |
-| --- | --- |
-| **Standalone `session-view` playground** (no server) | `cargo run -p session-view --example read_only` |
-| **Local macOS `.app`** (`~/Applications/OpenCode (Rune).app`) | `apps/desktop/scripts/dev.sh` (or `--release`) |
-| **Browser `wasm32`/WebGPU** (`apps/web`) | `pwsh scripts/web.ps1` |
-
-> **Release builds:** `--profile release` is what ships — fat LTO, one codegen unit, plus the PGO profiles in `apps/desktop/pgo/` via `pwsh apps/desktop/scripts/release.ps1` (Windows x64) and `apps/desktop/scripts/build-app.sh` (Apple Silicon macOS). A plain `cargo build --release` omits the PGO profile and takes 25–60 minutes and ~10 GB RAM for one `rustc`. Use `--profile release-quick` or `--profile release-thin` for fast optimized iteration ([docs/fast-builds.md](docs/fast-builds.md)).
-
-## Architecture
-
-Organized by **progressive disclosure** across four tiers: start at Tier 1 and step down only when a feature needs lower-level metal. Full crate inventory, dependency graph, and wiring guide live in [ARCHITECTURE.md](ARCHITECTURE.md).
-
-<p align="center">
-  <picture>
-    <source srcset="docs/assets/architecture-dark.svg" media="(prefers-color-scheme: dark)">
-    <source srcset="docs/assets/architecture-light.svg" media="(prefers-color-scheme: light)">
-    <img src="docs/assets/architecture-light.svg" alt="OpenCode (Rune) four-tier progressive disclosure architecture" width="100%">
-  </picture>
-</p>
-
-| Tier | Path | Purpose |
-| --- | --- | --- |
-| **Tier 1** | `plugins/*` | Built-in Psychoscript JS plugins (panels, dialogs, commands, server sources); hot-reloads without touching Rust |
-| **Tier 2** | `features/*` | Decoupled Rust feature crates (`opencode-feature-*`) with zero cross-feature deps and non-generic `&mut dyn *Host` boundaries |
-| **Tier 3** | `crates/*` | Shell kernel (`opencode-kernel`), UI foundation (`opencode-ui`), headless runtime (`opencode-runtime`), platform/storage/search/i18n/plugin-runtime libraries, and embeddable crates (`session-view`, `opencode-code-view`, `opencode-kit`, `rune-parts`, `terminal`, `browser-pane`, `office-preview`, `project-icon`, `hex-client`, `otlp-lite`) |
-| **Tier 4** | `apps/*` | Host shells and packaging: `apps/desktop` (`opencode-desktop` lib + native bin), `apps/web` (`opencode-web` wasm32/WebGPU), `apps/installer` (`opencode-rune-setup`), and `apps/browser-engine` (on-demand CEF sidecar, excluded from workspace) |
-
-<details>
-<summary><strong>Embedding <code>session-view</code> in another Rune app</strong></summary>
-
-<br>
-
-Add git dependencies from this repository pinned to a commit rev matching your `anomalyco/rune` pin:
-
-```toml
-opencode-kit = { git = "https://github.com/anomalyco/opencode-rune", rev = "<rev>" }
-session-view = { git = "https://github.com/anomalyco/opencode-rune", rev = "<rev>" }
+```powershell
+target\dev-fast\opencode-desktop.exe --scene achievements --size 1440x900 --scale 2 --theme dark --language fr --snap achievements.png
 ```
 
-Hold a `session_view::ViewState` on your app state (calling `view.setup(waker, headless)` during setup), implement `session_view::TimelineHost` (using `session_view::delegate_view_state!` for the state accessors), drive `session_view::poll(s, now, tx)` each frame, and render `session_view::read_only(s, p, id, transcript)` or `session_view::timeline_area(s, p, id, transcript, pills, header)` alongside `session_view::overlays(s, p, cx)`. See [`crates/session-view/examples/read_only.rs`](crates/session-view/examples/read_only.rs) for a complete minimal host.
+## Contributing
 
-</details>
+The repository has no automated tests: check a change by running the app, then run the guardrails.
 
-## Checks
-
-This repo has no automated tests (see [AGENTS.md](AGENTS.md)). Verify changes by running the app and the cheap pre-push guardrails (architecture layers, file size, folder shape, dialog sizes, and generated tables; rules in [ARCHITECTURE.md](ARCHITECTURE.md)):
-
-```sh
-scripts/guardrails.sh          # macOS / Linux / Git Bash
-pwsh scripts/guardrails.ps1    # Windows PowerShell
+```powershell
+pwsh scripts/guardrails.ps1
 ```
 
-Run `scripts/clippy.sh` separately for workspace-wide `-D warnings` checks across feature sets.
+See [AGENTS.md](AGENTS.md) for the working rules and [ARCHITECTURE.md](ARCHITECTURE.md) for the crates and where each thing lives.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+OpenCode and Rune are the work of [Anomaly](https://anoma.ly). The layout of this page follows [Compositor](https://github.com/robbietilton/Compositor).
