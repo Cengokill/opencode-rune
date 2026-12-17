@@ -1087,3 +1087,18 @@ pub struct ImageState {
     pub error: Option<String>,
 }
 impl_record!(ImageState, ["status", "width", "height", "error"], [], []);
+
+/// Initial playback options for `Video.Open`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoOpenOptions {
+    /// Start playing immediately. Defaults to false.
+    pub playing: Option<bool>,
+    /// Start muted. Defaults to false.
+    pub muted: Option<bool>,
+    /// Loop playback at end-of-stream. Defaults to false.
+    pub r#loop: Option<bool>,
+    /// Initial audio gain in `[0, 1]`. Defaults to 1.
+    pub volume: Option<f64>,
+}
+impl_record!(VideoOpenOptions, ["playing", "muted", "loop", "volume"], [], []);

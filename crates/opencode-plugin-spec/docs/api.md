@@ -179,6 +179,7 @@ The OpenCode server this window works with: the server of the session or draft i
 | `.CanWrite` | `() => boolean` | The app may change things on it. |
 | `.PairAsync` | `(options?: ServerRequestOptions) => Promise<PairingCode \| null>` | Requests a short-lived device pairing code from the server (`POST /api/pair`). Returns `null \| undefined` on failure. Async (`Promise`). Since 1.15. |
 | `.RpcAsync` | `(rpcId: string, method: string, input?: any, options?: ServerRequestOptions) => Promise<ServerResponse>` | Calls a server plugin RPC method (`POST /api/rpc/<rpcId>/<method>`). Async (`Promise`). Since 1.15. |
+| `.SetCompactionAsync` | `(change: CompactionChange, options?: ServerRequestOptions) => Promise<WriteFileResult>` | Writes auto-compaction settings to the global OpenCode config file of a server on this machine, keeping the file's comments. The server reloads the file by itself; `GET /api/config` tells when it has. Fails for a server on another machine. Async (`Promise`). Since 1.19. |
 | `.Connected` | `Signal<[boolean]>` | Fires as its event connection goes up or down. |
 
 ### Servers
@@ -4753,6 +4754,15 @@ Outcome of `Workspace.WriteFileAsync`.
 |---|---|---|
 | `ok` | `boolean` | True when the file was written atomically. Since 1.14. |
 | `error` | `string \| undefined` | Why the write failed or was refused. Since 1.14. |
+
+### CompactionChange
+
+What `Server.SetCompactionAsync` changes. A field left out stays as it is.
+
+| Field | Type | Description |
+|---|---|---|
+| `auto` | `boolean \| undefined` | Whether the server compacts sessions on its own. Since 1.19. |
+| `buffer` | `string \| undefined` | The share of the model's window kept free, such as `"20%"`; `""` goes back to the server's default. Since 1.19. |
 
 ### DirEntry
 

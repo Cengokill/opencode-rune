@@ -39,6 +39,7 @@ pub const KEY_IS_LIVE: Key = Key::new("IsLive");
 pub const KEY_CAN_WRITE: Key = Key::new("CanWrite");
 pub const KEY_PAIR_ASYNC: Key = Key::new("PairAsync");
 pub const KEY_RPC_ASYNC: Key = Key::new("RpcAsync");
+pub const KEY_SET_COMPACTION_ASYNC: Key = Key::new("SetCompactionAsync");
 
 /// Typed host implementation trait for `Server`.
 pub trait Service: 'static {
@@ -60,6 +61,8 @@ pub trait Service: 'static {
     fn pair_async(&self, ctx: &mut HostCtx<'_>, options: Option<spec::ServerRequestOptions>, done: TypedCompleter<Option<spec::PairingCode>>) -> JsResult<()>;
     /// Calls a server plugin RPC method (`POST /api/rpc/<rpcId>/<method>`).
     fn rpc_async(&self, ctx: &mut HostCtx<'_>, rpc_id: String, method: String, input: Option<Val>, options: Option<spec::ServerRequestOptions>, done: TypedCompleter<spec::ServerResponse>) -> JsResult<()>;
+    /// Writes auto-compaction settings to the global OpenCode config file of a server on this machine, keeping the file's comments. The server reloads the file by itself; `GET /api/config` tells when it has. Fails for a server on another machine.
+    fn set_compaction_async(&self, ctx: &mut HostCtx<'_>, change: spec::CompactionChange, options: Option<spec::ServerRequestOptions>, done: TypedCompleter<spec::WriteFileResult>) -> JsResult<()>;
 }
 
 /// Registers the contract-bound `Server` methods on `obj` using static keys after checking `half`.
@@ -103,12 +106,18 @@ pub fn register<S: Service>(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, s
         let p0 = arg_opt_record::<spec::ServerRequestOptions>(ctx, args, 0, "ServerRequestOptions")?;
         svc_7.pair_async(ctx, p0, TypedCompleter::new(done))
     })?;
+    let svc_8 = Rc::clone(&svc);
     async_method(ctx, obj, KEY_RPC_ASYNC.as_str(), move |ctx, args, done| {
         let p0 = arg_str(ctx, args, 0)?;
         let p1 = arg_str(ctx, args, 1)?;
         let p2 = arg_opt_val(args, 2);
         let p3 = arg_opt_record::<spec::ServerRequestOptions>(ctx, args, 3, "ServerRequestOptions")?;
-        svc.rpc_async(ctx, p0, p1, p2, p3, TypedCompleter::new(done))
+        svc_8.rpc_async(ctx, p0, p1, p2, p3, TypedCompleter::new(done))
+    })?;
+    async_method(ctx, obj, KEY_SET_COMPACTION_ASYNC.as_str(), move |ctx, args, done| {
+        let p0 = arg_decode::<spec::CompactionChange>(ctx, args, 0, "CompactionChange")?;
+        let p1 = arg_opt_record::<spec::ServerRequestOptions>(ctx, args, 1, "ServerRequestOptions")?;
+        svc.set_compaction_async(ctx, p0, p1, TypedCompleter::new(done))
     })?;
     Ok(())
 }

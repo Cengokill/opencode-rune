@@ -668,6 +668,16 @@ impl server_binding::Service for ServerHost {
         super::net::pair_spec(options, done, !self.window)
     }
 
+    fn set_compaction_async(
+        &self,
+        _ctx: &mut HostCtx<'_>,
+        change: spec::CompactionChange,
+        options: Option<spec::ServerRequestOptions>,
+        done: TypedCompleter<spec::WriteFileResult>,
+    ) -> JsResult<()> {
+        super::net::set_compaction_spec(change, options, done, !self.window)
+    }
+
     fn rpc_async(
         &self,
         ctx: &mut HostCtx<'_>,

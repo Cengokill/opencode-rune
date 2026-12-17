@@ -2,6 +2,7 @@
 //! `Http.FetchAsync` (text & binary `Uint8Array`), and Workspace's files and downloads. Each
 //! returns a native JS `Promise` settled when the worker finishes.
 
+mod compaction;
 mod http;
 mod response;
 
@@ -17,6 +18,8 @@ use crate::plugin_host::cx;
 use crate::plugin_host::plugin::Kind;
 use crate::plugin_host::vm::Vmx;
 use response::dispatch_server_response;
+
+pub(super) use compaction::set_compaction_spec;
 
 pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
     http_binding::register(ctx, obj, spec_half(vmx.half.kind), Rc::new(http::HttpHost))

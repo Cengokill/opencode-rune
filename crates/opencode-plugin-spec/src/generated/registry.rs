@@ -276,7 +276,7 @@ impl ServiceName {
         match self {
             Self::Sessions => &["Get", "List", "Routed", "Open", "Changed", "RoutedChanged"],
             Self::Models => &["Get", "List", "SetBadges", "SetGoUsage", "Changed"],
-            Self::Server => &["RequestAsync", "Resource", "Invalidate", "OnEvent", "EncodeUri", "Version", "IsLocal", "IsLive", "CanWrite", "PairAsync", "RpcAsync", "Connected"],
+            Self::Server => &["RequestAsync", "Resource", "Invalidate", "OnEvent", "EncodeUri", "Version", "IsLocal", "IsLive", "CanWrite", "PairAsync", "RpcAsync", "SetCompactionAsync", "Connected"],
             Self::Servers => &["List", "Current", "Health", "Connect", "Endpoint", "Changed"],
             Self::Http => &["FetchAsync"],
             Self::Process => &["Spawn", "RunAsync"],

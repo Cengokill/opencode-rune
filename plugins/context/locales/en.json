@@ -43,6 +43,8 @@
   "ctx.compact.auto": "Auto",
   "ctx.compact.hint": "A lower value uses less of your limit. OpenCode summarizes older messages sooner.",
   "ctx.compact.failed": "Could not change auto-compact",
+  "ctx.compact.overridden": "Another OpenCode config file sets a different value for this session.",
+  "ctx.compact.remote": "Change this in the OpenCode config file of the machine that runs the server.",
   "ctx.compact.on": "Auto-compact on",
   "ctx.compact.off": "Auto-compact off",
   "ctx.compact.disable": "Turn off",

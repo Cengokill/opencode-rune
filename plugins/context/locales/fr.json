@@ -43,6 +43,8 @@
   "ctx.compact.auto": "Auto",
   "ctx.compact.hint": "Une valeur plus basse consomme moins de votre limite. OpenCode résume plus tôt les anciens messages.",
   "ctx.compact.failed": "Impossible de modifier le compactage automatique",
+  "ctx.compact.overridden": "Un autre fichier de configuration d’OpenCode fixe une valeur différente pour cette session.",
+  "ctx.compact.remote": "À modifier dans le fichier de configuration d’OpenCode de la machine où tourne le serveur.",
   "ctx.compact.on": "Compactage automatique activé",
   "ctx.compact.off": "Compactage automatique désactivé",
   "ctx.compact.disable": "Désactiver",

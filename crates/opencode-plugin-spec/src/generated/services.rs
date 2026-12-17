@@ -48,6 +48,7 @@ pub static SERVER_SERVICE: ServiceSpec = ServiceSpec {
         MethodSpec { name: "CanWrite", yields: false, halves: &[], params: &[], ret: "boolean" },
         MethodSpec { name: "PairAsync", yields: true, halves: &[], params: &[ParamSpec { name: "options", ty: "ServerRequestOptions", optional: true }], ret: "PairingCode?" },
         MethodSpec { name: "RpcAsync", yields: true, halves: &[], params: &[ParamSpec { name: "rpcId", ty: "string", optional: false }, ParamSpec { name: "method", ty: "string", optional: false }, ParamSpec { name: "input", ty: "any", optional: true }, ParamSpec { name: "options", ty: "ServerRequestOptions", optional: true }], ret: "ServerResponse" },
+        MethodSpec { name: "SetCompactionAsync", yields: true, halves: &[], params: &[ParamSpec { name: "change", ty: "CompactionChange", optional: false }, ParamSpec { name: "options", ty: "ServerRequestOptions", optional: true }], ret: "WriteFileResult" },
     ],
     signals: &[SignalSpec { name: "Connected", halves: &[] }],
 };

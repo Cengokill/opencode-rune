@@ -2297,6 +2297,10 @@
       { "name": "ok", "type": "boolean", "since": "1.14", "doc": "True when the file was written atomically." },
       { "name": "error", "type": "string?", "since": "1.14", "doc": "Why the write failed or was refused." }
     ] },
+    { "name": "CompactionChange", "kind": "record", "rust": true, "doc": "What `Server.SetCompactionAsync` changes. A field left out stays as it is.", "fields": [
+      { "name": "auto", "type": "boolean?", "since": "1.19", "doc": "Whether the server compacts sessions on its own." },
+      { "name": "buffer", "type": "string?", "since": "1.19", "doc": "The share of the model's window kept free, such as `\"20%\"`; `\"\"` goes back to the server's default." }
+    ] },
     { "name": "DirEntry", "kind": "record", "rust": true, "doc": "One directory entry returned by `Workspace.ListDirAsync`.", "fields": [
       { "name": "name", "type": "string", "since": "1.14", "doc": "File or directory name." },
       { "name": "path", "type": "string", "since": "1.14", "doc": "Workspace-relative path using `/` separators." },
@@ -2684,6 +2688,7 @@
       { "name": "CanWrite", "kind": "method", "sig": "() -> boolean", "doc": "The app may change things on it." },
       { "name": "PairAsync", "kind": "method", "sig": "(options: ServerRequestOptions?) -> PairingCode?", "yields": true, "since": "1.15", "doc": "Requests a short-lived device pairing code from the server (`POST /api/pair`). Returns `null | undefined` on failure." },
       { "name": "RpcAsync", "kind": "method", "sig": "(rpcId: string, method: string, input: any?, options: ServerRequestOptions?) -> ServerResponse", "yields": true, "since": "1.15", "doc": "Calls a server plugin RPC method (`POST /api/rpc/<rpcId>/<method>`)." },
+      { "name": "SetCompactionAsync", "kind": "method", "sig": "(change: CompactionChange, options: ServerRequestOptions?) -> WriteFileResult", "yields": true, "since": "1.19", "doc": "Writes auto-compaction settings to the global OpenCode config file of a server on this machine, keeping the file's comments. The server reloads the file by itself; `GET /api/config` tells when it has. Fails for a server on another machine." },
       { "name": "Connected", "kind": "signal", "payload": "boolean", "doc": "Fires as its event connection goes up or down." }
     ] },
     { "name": "Servers", "halves": ["window", "app"], "rust": true, "doc": "The servers the app lists.", "members": [

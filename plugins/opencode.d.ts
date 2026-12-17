@@ -8652,6 +8652,20 @@ interface WriteFileResult {
     error?: string;
 }
 
+/** What `Server.SetCompactionAsync` changes. A field left out stays as it is. */
+interface CompactionChange {
+    /**
+     * Whether the server compacts sessions on its own.
+     * @since 1.19
+     */
+    auto?: boolean;
+    /**
+     * The share of the model's window kept free, such as `"20%"`; `""` goes back to the server's default.
+     * @since 1.19
+     */
+    buffer?: string;
+}
+
 /** One directory entry returned by `Workspace.ListDirAsync`. */
 interface DirEntry {
     /**
@@ -9892,6 +9906,11 @@ interface ServerService {
      * @since 1.15
      */
     RpcAsync(rpcId: string, method: string, input?: any, options?: ServerRequestOptions): Promise<ServerResponse>;
+    /**
+     * Writes auto-compaction settings to the global OpenCode config file of a server on this machine, keeping the file's comments. The server reloads the file by itself; `GET /api/config` tells when it has. Fails for a server on another machine. Async: returns a Promise (call with `await` from an async handler, task or signal callback).
+     * @since 1.19
+     */
+    SetCompactionAsync(change: CompactionChange, options?: ServerRequestOptions): Promise<WriteFileResult>;
     /** Fires as its event connection goes up or down. */
     readonly Connected: Signal<[boolean]>;
 }

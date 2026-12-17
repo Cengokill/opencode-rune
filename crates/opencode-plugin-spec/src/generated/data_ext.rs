@@ -11,21 +11,6 @@ use serde_json::Value;
 use super::*;
 use crate::{ColorSpec, impl_record};
 
-/// Initial playback options for `Video.Open`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VideoOpenOptions {
-    /// Start playing immediately. Defaults to false.
-    pub playing: Option<bool>,
-    /// Start muted. Defaults to false.
-    pub muted: Option<bool>,
-    /// Loop playback at end-of-stream. Defaults to false.
-    pub r#loop: Option<bool>,
-    /// Initial audio gain in `[0, 1]`. Defaults to 1.
-    pub volume: Option<f64>,
-}
-impl_record!(VideoOpenOptions, ["playing", "muted", "loop", "volume"], [], []);
-
 /// Playback state and metadata of a video handle, from `Video.State`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -499,6 +484,17 @@ pub struct WriteFileResult {
     pub error: Option<String>,
 }
 impl_record!(WriteFileResult, ["ok", "error"], [], []);
+
+/// What `Server.SetCompactionAsync` changes. A field left out stays as it is.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompactionChange {
+    /// Whether the server compacts sessions on its own.
+    pub auto: Option<bool>,
+    /// The share of the model's window kept free, such as `"20%"`; `""` goes back to the server's default.
+    pub buffer: Option<String>,
+}
+impl_record!(CompactionChange, ["auto", "buffer"], [], []);
 
 /// One directory entry returned by `Workspace.ListDirAsync`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
