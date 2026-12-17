@@ -203,7 +203,7 @@ pub static RANKS: [Rank; 7] = [
     Rank { from: 350, name: key!("rune.achievements.rank.artisan") },
     Rank { from: 650, name: key!("rune.achievements.rank.master") },
     Rank { from: 1000, name: key!("rune.achievements.rank.architect") },
-    Rank { from: 1330, name: key!("rune.achievements.rank.legend") },
+    Rank { from: 1340, name: key!("rune.achievements.rank.legend") },
 ];
 
 /// The rank `points` gives and the next one, if any.

@@ -96,7 +96,10 @@ pub(super) fn apply(host: &mut impl PickerHost, kind: Kind, key: &str) -> bool {
         }
         Kind::Project => return false,
     }
-    host.picker_picked(&from, &selected.model);
+    // Another agent brings its own model and effort along: nobody picked those.
+    if kind != Kind::Agent {
+        host.picker_picked(&from, &selected.model);
+    }
     host.commit_selection(selected, kind);
     true
 }

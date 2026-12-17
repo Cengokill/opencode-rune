@@ -51,11 +51,6 @@ pub fn read<R>(f: impl FnOnce(&Record) -> R) -> R {
     with(|store| f(&store.record))
 }
 
-/// Whether a run of `session` is counted as at work.
-pub fn runs(session: &str) -> bool {
-    with(|store| store.live.runs(session))
-}
-
 /// Counts `signal` and keeps what it earned for [`take_unsaid`].
 pub fn step(signal: Signal<'_>, now: Now) {
     with(|store| {

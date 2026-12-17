@@ -10,6 +10,10 @@ use std::cell::RefCell;
 
 use super::store;
 use crate::App;
+use crate::pickers::PickerHost as _;
+
+/// The server's agent for plan mode (`packages/core/src/plugin/plan.ts`).
+const PLAN: &str = "plan";
 
 /// What happened where no window is at hand; the next tick counts it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +109,8 @@ pub fn sent(s: &App, session: &str, prompt: &Prompt) {
             images,
             files,
             mentions,
+            // The prompt names its agent only when that changes the session's.
+            plans: prompt.agent.as_deref().unwrap_or(&s.selection().agent) == PLAN,
             quotes: prompt.comments.iter().any(|c| matches!(c, PromptComment::Quote(_))),
             line_comment: prompt.comments.iter().any(|c| c.file().is_some()),
             project: &project,

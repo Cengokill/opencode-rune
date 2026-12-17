@@ -1558,7 +1558,7 @@ All remaining external Rust dependencies locked in `Cargo.lock` and `apps/browse
 
 ## 8. Achievement Icons (Lucide, ISC / MIT)
 
-`features/achievements/src/icons.rs` embeds 143 icons of Lucide 1.46.0 (`https://lucide.dev`), some of them derived from Feather.
+`features/achievements/src/icons.rs` embeds 145 icons of Lucide 1.46.0 (`https://lucide.dev`), some of them derived from Feather.
 
 ```text
 ISC License

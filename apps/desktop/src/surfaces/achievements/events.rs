@@ -105,9 +105,12 @@ pub fn event(s: &App, ty: &str, data: &Value) {
             if ty.ends_with("enqueued") && item["type"] != "user" {
                 return;
             }
+            // At rest a prompt goes through the inbox too, and starts at once.
+            if !rune::Tracked::untracked(&s.running).contains(session) {
+                return;
+            }
             match Delivery::parse(&item["delivery"]) {
-                // A prompt is admitted as a steer even at rest: only one sent to a run turns it.
-                Some(Delivery::Steer) if super::store::runs(session) => did(s, "virage"),
+                Some(Delivery::Steer) => did(s, "virage"),
                 Some(Delivery::Queue) => {
                     let queued = s.inboxes.get(session).map_or(0, |inbox| inbox.queued().count());
                     signal(s, Signal::Queued(queued as u64));

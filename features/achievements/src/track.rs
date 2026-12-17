@@ -44,13 +44,6 @@ pub struct Live {
     finished: i64,
 }
 
-impl Live {
-    /// Whether a run of `session` is at work.
-    pub fn runs(&self, session: &str) -> bool {
-        self.runs.contains_key(&hash(session))
-    }
-}
-
 impl Record {
     /// Counts `signal`; the achievements it earned, by their place in [`crate::all`].
     pub fn step(&mut self, live: &mut Live, signal: Signal<'_>, now: Now) -> Vec<usize> {
@@ -211,6 +204,7 @@ impl Record {
             (sent.files > 0, "fichier"),
             (sent.images + sent.files >= 5, "valise"),
             (sent.mentions > 0, "mention"),
+            (sent.plans, "architecte"),
             (sent.quotes, "citer"),
             (sent.line_comment, "lynx"),
             (chars > 10_000, "roman"),

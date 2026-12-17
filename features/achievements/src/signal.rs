@@ -53,6 +53,8 @@ pub struct Sent<'a> {
     /// Attached files that are not images.
     pub files: usize,
     pub mentions: usize,
+    /// Whether it goes to the agent that plans without changing anything.
+    pub plans: bool,
     /// Whether it quotes the conversation.
     pub quotes: bool,
     /// Whether it carries a comment on lines of a file.

@@ -31,6 +31,7 @@ const fn reach(meter: Meter, target: u64) -> Goal {
 table! {
     Start {
         "hello" "" Task open TERMINAL (Goal::Once) "rune.achievements.hello.name" "rune.achievements.hello.how"
+        "attente" "hello" Task open HOURGLASS (reach(Meter::Queued, 1)) "rune.achievements.attente.name" "rune.achievements.attente.how"
         "projet" "hello" Task open FOLDER_OPEN (Goal::Once) "rune.achievements.projet.name" "rune.achievements.projet.how"
         "projets5" "projet" Objective open MAP (reach(Meter::Projects, 5)) "rune.achievements.projets5.name" "rune.achievements.projets5.how"
         "projets15" "projets5" Challenge open BUILDING_2 (reach(Meter::Projects, 15)) "rune.achievements.projets15.name" "rune.achievements.projets15.how"
@@ -82,6 +83,7 @@ table! {
         "but" "outil" Task open FLAG (Goal::Once) "rune.achievements.but.name" "rune.achievements.but.how"
         "but1" "but" Objective open TARGET (Goal::Once) "rune.achievements.but1.name" "rune.achievements.but1.how"
         "reveil" "but" Objective open ALARM_CLOCK (Goal::Once) "rune.achievements.reveil.name" "rune.achievements.reveil.how"
+        "architecte" "outil" Task open DRAFTING_COMPASS (Goal::Once) "rune.achievements.architecte.name" "rune.achievements.architecte.how"
         "virage" "outil" Task open SIGNPOST (Goal::Once) "rune.achievements.virage.name" "rune.achievements.virage.how"
         "file" "virage" Objective open TICKET (reach(Meter::Queued, 3)) "rune.achievements.file.name" "rune.achievements.file.how"
     }
