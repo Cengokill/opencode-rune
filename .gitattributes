@@ -1,4 +1,5 @@
 * text=auto eol=lf
+*.rgba binary
 # Vendored license text, kept byte for byte.
 apps/desktop/assets/fonts/IBMPlexMono-LICENSE.txt -text
 # LLVM's profile-guided optimisation profiles.

@@ -420,10 +420,10 @@ pub fn register_shell_commands(b: &mut KernelBuilder<App>) {
         CommandEntry::<App>::from_key("zoom-reset", opencode_i18n::key!("desktop.menu.actualSize"), order::ZOOM_RESET, |s, tx| s.zoom_by(0, tx))
             .bind_id(Bind::ZoomReset.id()),
     );
-    // Beyond Desktop: the same link as Help & feedback (`settings/general/general.tsx`), from the composer.
+    // Beyond Desktop: this fork's issues, as Help & feedback opens, from the composer.
     b.add_command(
         CommandEntry::<App>::from_key("feedback", opencode_i18n::key!("rune.command.feedback"), order::FEEDBACK, |_, tx| {
-            crate::open_in::open_external(tx, "https://opencode.ai/desktop-feedback");
+            crate::open_in::open_external(tx, "https://github.com/Cengokill/opencode-rune/issues");
         })
         .describe(opencode_i18n::key!("rune.command.feedback.description"))
         .slash("feedback"),

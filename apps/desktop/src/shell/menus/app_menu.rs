@@ -5,7 +5,7 @@
 
 use crate::popup::MenuButton as _;
 use opencode_ui::focus::FocusExt;
-use rune::{El, Key, KeyEvent, Mods, Tx, icon};
+use rune::{El, Icon, Key, KeyEvent, Mods, Tx, icon};
 
 use rune_theme_opencode::icons as ic;
 
@@ -19,23 +19,12 @@ const KEY: &str = "app-menu";
 /// The menu's width (`.desktop-app-menu`).
 const W: f32 = 160.0;
 
+/// The Settings button's gear: a thin, rounded, eight-toothed outline around a ring (issue #14).
+static GEAR: Icon = Icon { name: "titlebar-gear", view: 16.0, body: r#"<path d="M6.74 2.95L6.94 1.28L9.06 1.28L9.26 2.95L10.68 3.54L12.00 2.50L13.50 4.00L12.46 5.32L13.05 6.74L14.72 6.94L14.72 9.06L13.05 9.26L12.46 10.68L13.50 12.00L12.00 13.50L10.68 12.46L9.26 13.05L9.06 14.72L6.94 14.72L6.74 13.05L5.32 12.46L4.00 13.50L2.50 12.00L3.54 10.68L2.95 9.26L1.28 9.06L1.28 6.94L2.95 6.74L3.54 5.32L2.50 4.00L4.00 2.50L5.32 3.54Z" stroke-width="1.1" stroke-linejoin="round" stroke="currentColor" fill="none"/><circle cx="8" cy="8" r="2.3" stroke-width="1.1" stroke="currentColor" fill="none"/>"# };
+
 /// Help › Share feedback and Report a bug. Unlike Desktop (`packages/app/src/shell/commands/desktop-menu.ts`),
-/// a dev build sends them to this repo; stable's go to `anomalyco/opencode`, where Desktop's do (its
-/// `template=` names use `_`, but the repo's templates are `feature-request.yml` and `bug-report.yml`).
-const STABLE: bool = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-    Some(channel) => matches!(channel.as_bytes(), b"stable"),
-    None => false,
-};
-pub(crate) const FEEDBACK_URL: &str = if STABLE {
-    "https://github.com/anomalyco/opencode/issues/new?template=feature-request.yml"
-} else {
-    "https://github.com/anomalyco/opencode-rune/issues/new?labels=enhancement"
-};
-pub(crate) const BUG_URL: &str = if STABLE {
-    "https://github.com/anomalyco/opencode/issues/new?template=bug-report.yml"
-} else {
-    "https://github.com/anomalyco/opencode-rune/issues/new?labels=bug"
-};
+/// this fork sends both to its own issues.
+pub(crate) const ISSUES_URL: &str = "https://github.com/Cengokill/opencode-rune/issues";
 
 /// What an item does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,8 +36,8 @@ pub(crate) enum Act {
     CloseWindow,
     /// macOS's File › Close All, Close Window's Option alternate.
     CloseAll,
-    /// An Edit item: the key it sends to the focused field.
-    Edit(EditKey),
+    /// macOS's Edit › Delete: the Delete key to the focused field. This fork's ≡ has no Edit menu.
+    Delete,
     ToggleSidebar,
     ToggleTerminal,
     Reload,
@@ -71,17 +60,6 @@ pub(crate) enum Act {
     Open(&'static str),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum EditKey {
-    Undo,
-    Redo,
-    Cut,
-    Copy,
-    Paste,
-    Delete,
-    SelectAll,
-}
-
 /// An item's keys: its command's, as the keymap binds it here, or the menu's accelerator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Keys {
@@ -100,25 +78,9 @@ const fn it(title: opencode_i18n::Key, act: Act, keys: Keys) -> Row {
 }
 
 /// `DESKTOP_MENU`, as Windows shows it: the app menu is macOS's alone. A submenu's English
-/// name is what plugins' menubar items name it by.
-const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
-    ("File", opencode_i18n::key!("desktop.menu.file"), &[
-        it(opencode_i18n::key!("desktop.menu.newSession"), Act::NewSession, Keys::Command(Bind::TabNew)),
-        it(opencode_i18n::key!("desktop.menu.settings"), Act::Settings, Keys::Command(Bind::Settings)),
-        it(opencode_i18n::key!("desktop.menu.newWindow"), Act::NewWindow, Keys::Fixed("Ctrl+Shift+N")),
-        None,
-        it(opencode_i18n::key!("desktop.menu.closeWindow"), Act::CloseWindow, Keys::Fixed("Ctrl+Shift+W")),
-    ]),
-    ("Edit", opencode_i18n::key!("desktop.menu.edit"), &[
-        it(opencode_i18n::key!("desktop.menu.undo"), Act::Edit(EditKey::Undo), Keys::Fixed("Ctrl+Z")),
-        it(opencode_i18n::key!("desktop.menu.redo"), Act::Edit(EditKey::Redo), Keys::Fixed("Ctrl+Y")),
-        None,
-        it(opencode_i18n::key!("desktop.menu.cut"), Act::Edit(EditKey::Cut), Keys::Fixed("Ctrl+X")),
-        it(opencode_i18n::key!("desktop.menu.copy"), Act::Edit(EditKey::Copy), Keys::Fixed("Ctrl+C")),
-        it(opencode_i18n::key!("desktop.menu.paste"), Act::Edit(EditKey::Paste), Keys::Fixed("Ctrl+V")),
-        it(opencode_i18n::key!("desktop.menu.delete"), Act::Edit(EditKey::Delete), Keys::None),
-        it(opencode_i18n::key!("desktop.menu.selectAll"), Act::Edit(EditKey::SelectAll), Keys::Fixed("Ctrl+A")),
-    ]),
+/// name is what plugins' menubar items name it by. Unlike Desktop, this fork leaves File and
+/// Edit out (issue #14): the titlebar's gear opens Settings, and their keys keep working.
+const MENUS: [(&str, opencode_i18n::Key, &[Row]); 4] = [
     ("View", opencode_i18n::key!("desktop.menu.view"), &[
         it(opencode_i18n::key!("desktop.menu.toggleSidebar"), Act::ToggleSidebar, Keys::Command(Bind::Sidebar)),
         it(opencode_i18n::key!("desktop.menu.toggleTerminal"), Act::ToggleTerminal, Keys::Plugin(crate::keymap::TERMINAL_TOGGLE)),
@@ -151,15 +113,39 @@ const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
         it(opencode_i18n::key!("desktop.menu.exportLogs"), Act::ExportLogs, Keys::None),
         it(opencode_i18n::key!("plugin.updater.menu.check"), Act::CheckForUpdates, Keys::None),
         None,
-        it(opencode_i18n::key!("desktop.menu.shareFeedback"), Act::Open(FEEDBACK_URL), Keys::None),
-        it(opencode_i18n::key!("desktop.menu.reportBug"), Act::Open(BUG_URL), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.shareFeedback"), Act::Open(ISSUES_URL), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.reportBug"), Act::Open(ISSUES_URL), Keys::None),
     ]),
 ];
 
 /// The button at the titlebar row's start (`IconButton` ghost-muted, large) in its 36pt slot
-/// (`h-7 w-9 px-1`): lit as pressed while its menu is open.
+/// (`h-7 w-9 px-1`): lit as pressed while its menu is open. This fork puts a Settings gear in a
+/// slot of its own before it (issue #14).
 pub fn button(s: &App, p: &Pal) -> El {
-    rune::row().key("app-menu-slot").size(36.0, 28.0).center().child(glyph_button(s, p))
+    let menu = rune::row().key("app-menu-slot").size(36.0, 28.0).center().child(glyph_button(s, p));
+    rune::row().key("app-menu-row").center_y().child(settings_button(s, p)).child(menu)
+}
+
+/// Opens Settings, lit as pressed while they are open.
+fn settings_button(s: &App, p: &Pal) -> El {
+    let open = s.settings_open();
+    let label = opencode_i18n::t!("sidebar.settings");
+    let b = rune::el()
+        .key("titlebar-settings")
+        .role("button")
+        .label_static(label)
+        .help(label)
+        .help_keys(Bind::Settings.keycaps())
+        .size(28.0, 28.0)
+        .radius(6.0)
+        .focus_inset(p)
+        .center()
+        .hover(if open { rune::Color::TRANSPARENT } else { p.hover })
+        .press(p.pressed)
+        .hover_motion(crate::view::INSTANT, crate::view::INSTANT)
+        .on_press(|s: &mut App, tx: &mut Tx| run(s, Act::Settings, tx))
+        .child(icon(&GEAR, 16.0).color(if open { p.icon } else { p.icon_muted }));
+    if open { b.fill(p.pressed) } else { b }
 }
 
 fn glyph_button(s: &App, p: &Pal) -> El {
@@ -177,7 +163,7 @@ fn glyph_button(s: &App, p: &Pal) -> El {
         .hover(if open { rune::Color::TRANSPARENT } else { p.hover })
         .press(p.pressed)
         .hover_motion(crate::view::INSTANT, crate::view::INSTANT)
-        // Desktop remembers the focused field and puts it back for the Edit items.
+        // Pressing it leaves the focused field's selection alone.
         .keeps_text_selection()
         .menu_button(KEY, open_menu)
         .child(icon(&ic::MENU, 16.0).color(if open { p.icon } else { p.icon_muted }))
@@ -280,13 +266,7 @@ fn act_slug(act: Act) -> &'static str {
         Act::CloseTab => "close-tab",
         Act::CloseWindow => "close-window",
         Act::CloseAll => "close-all",
-        Act::Edit(EditKey::Undo) => "undo",
-        Act::Edit(EditKey::Redo) => "redo",
-        Act::Edit(EditKey::Cut) => "cut",
-        Act::Edit(EditKey::Copy) => "copy",
-        Act::Edit(EditKey::Paste) => "paste",
-        Act::Edit(EditKey::Delete) => "delete",
-        Act::Edit(EditKey::SelectAll) => "select-all",
+        Act::Delete => "delete",
         Act::ToggleSidebar => "toggle-sidebar",
         Act::ToggleTerminal => "toggle-terminal",
         Act::Reload => "reload",
@@ -391,13 +371,7 @@ pub(crate) fn run(s: &mut App, act: Act, tx: &mut Tx) {
         }
         Act::CloseWindow => s.close_window(tx),
         Act::CloseAll => s.close_all_windows(tx),
-        Act::Edit(key) => {
-            // Back to the field focused as the menu opened, then the key (`windows-menu.tsx:69`).
-            if let Some(field) = s.popup.remembered().map(str::to_owned) {
-                tx.focus(field, false);
-            }
-            tx.send_key(edit_key(key));
-        }
+        Act::Delete => tx.send_key(KeyEvent { key: Key::Delete, mods: Mods::default() }),
         Act::ToggleSidebar => {
             s.toggle_sidebar(tx);
         }
@@ -435,20 +409,4 @@ pub(crate) fn run(s: &mut App, act: Act, tx: &mut Tx) {
             crate::open_in::open_external(tx, url);
         }
     }
-}
-
-/// The key an Edit item sends, as Electron's `webContents` edit commands act on the focused
-/// field: Rune's text fields take the primary modifier's letters, and Delete.
-fn edit_key(key: EditKey) -> KeyEvent {
-    let primary = Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() };
-    let (key, mods) = match key {
-        EditKey::Undo => (Key::Command('z'), primary),
-        EditKey::Redo => (Key::Command('z'), Mods { shift: true, ..primary }),
-        EditKey::Cut => (Key::Command('x'), primary),
-        EditKey::Copy => (Key::Command('c'), primary),
-        EditKey::Paste => (Key::Command('v'), primary),
-        EditKey::Delete => (Key::Delete, Mods::default()),
-        EditKey::SelectAll => (Key::Command('a'), primary),
-    };
-    KeyEvent { key, mods }
 }

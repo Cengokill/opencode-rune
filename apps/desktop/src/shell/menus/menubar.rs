@@ -14,7 +14,7 @@ use opencode_i18n::t;
 use rune::{AppHandle, MenuError, MenuItem, Tx};
 
 use crate::App;
-use crate::app_menu::{Act, BUG_URL, EditKey, FEEDBACK_URL, run};
+use crate::app_menu::{Act, ISSUES_URL, run};
 use crate::keymap::Bind;
 
 /// Lifecycle of one registered window's [`AppHandle`] in `HANDLES`.
@@ -281,7 +281,7 @@ fn file() -> Vec<MenuItem<App>> {
 
 /// Delete, between the standard Paste and Select All; it sends the focused field Delete.
 fn edit() -> Vec<MenuItem<App>> {
-    vec![act_item(Some("Edit"), "Edit/Delete", t!("desktop.menu.delete"), Act::Edit(EditKey::Delete)).after("paste:")]
+    vec![act_item(Some("Edit"), "Edit/Delete", t!("desktop.menu.delete"), Act::Delete).after("paste:")]
 }
 
 /// Reload and Toggle Full Screen take the keys Electron's roles give them; Developer Tools are
@@ -320,8 +320,8 @@ fn help() -> Vec<MenuItem<App>> {
         act_item(m, "Help/SupportForum", t!("desktop.menu.supportForum"), Act::Open("https://discord.com/invite/opencode")),
         act_item(m, "Help/ExportLogs", t!("desktop.menu.exportLogs"), Act::ExportLogs),
         MenuItem::separator().menu("Help"),
-        act_item(m, "Help/ShareFeedback", t!("desktop.menu.shareFeedback"), Act::Open(FEEDBACK_URL)),
-        act_item(m, "Help/ReportBug", t!("desktop.menu.reportBug"), Act::Open(BUG_URL)),
+        act_item(m, "Help/ShareFeedback", t!("desktop.menu.shareFeedback"), Act::Open(ISSUES_URL)),
+        act_item(m, "Help/ReportBug", t!("desktop.menu.reportBug"), Act::Open(ISSUES_URL)),
     ]
 }
 

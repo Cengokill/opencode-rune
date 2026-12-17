@@ -7,9 +7,11 @@
 pub mod notices;
 
 use std::cell::Cell;
+use std::sync::OnceLock;
 
 use opencode_i18n::t;
-use rune::{Cursor, El, Icon, Link, LinkPaint, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Cursor, El, Icon, Link, LinkPaint, SurfaceFit, TextStyle, Tx, col, el, icon, row, text};
+use rune::Pixels;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::Pal;
 
@@ -29,6 +31,35 @@ const WRITERS: [&str; 16] = [
     "thdxr", "adamdotdev", "rekram1-node", "kitlangton", "iamdavidhill", "jayair", "fwang", "brendonovich", "nexxeln", "hona", "kommander", "jlongster", "vimtor", "r44vcorp", "simonklee", "arvsrn",
 ];
 const ILLUSTRATORS: [&str; 4] = ["usrnk1", "ludvigrask_", "arvsrn", "iamdavidhill"];
+
+/// This fork's maintainer and repository (issue #14); Desktop's page has neither.
+const FORK_OWNER: (&str, &str) = ("Cengokill", "https://github.com/Cengokill");
+const FORK_REPO: (&str, &str) = ("github.com/Cengokill/opencode-rune", "https://github.com/Cengokill/opencode-rune");
+/// The maintainer's GitHub photo, embedded as 128 x 128 straight RGBA so the page needs no request.
+const PHOTO: &[u8] = include_bytes!("../../assets/cengokill.rgba");
+const PHOTO_PX: u32 = 128;
+
+fn fork_block<H: SettingsHost + 'static>(p: &Pal) -> El {
+    static PIXELS: OnceLock<Pixels> = OnceLock::new();
+    let pixels = PIXELS.get_or_init(|| Pixels::from_rgba(PHOTO_PX, PHOTO_PX, PHOTO.to_vec()));
+    let hover = LinkPaint::new().color(p.text).underline(p.text);
+    let link = |key: &str, (words, url): (&'static str, &'static str), color| {
+        text(words)
+            .key(key.to_owned())
+            .dir(rune::Direction::Ltr)
+            .font(BODY)
+            .color(color)
+            .link(Link::new(0..words.len(), url).role("link").label(words).hover(hover))
+            .on_link(|s: &mut H, url: &str, tx: &mut Tx| crate::open_external(s, url, tx))
+    };
+    col()
+        .key("settings-about-fork")
+        .items_center()
+        .gap(8.0)
+        .child(el().key("settings-about-photo").size(64.0, 64.0).radius(32.0).a11y_hidden().pixels_fit(pixels, SurfaceFit::Fill))
+        .child(link("settings-about-owner", FORK_OWNER, p.text))
+        .child(link("settings-about-repo", FORK_REPO, p.faint))
+}
 
 static LEGAL: Icon = Icon { name: "about-legal", view: 91.0, body: include_str!("../../assets/legal.svg.body") };
 #[cfg(not(target_arch = "wasm32"))]
@@ -143,6 +174,7 @@ fn build_about_page<H: SettingsHost + 'static>(s: &H, p: &Pal, others: u32, vers
         .pb(80.0)
         .gap(24.0)
         .items_center()
+        .child(fork_block::<H>(p))
         .child(col().key("settings-about-intro").items_center().gap(14.0).child(version_button).child(line("license", t!("settings.about.license"), false)))
         .child(wordmark)
         .child(
