@@ -102,11 +102,19 @@ impl App {
         self.dock_face_str().is_some()
     }
 
+    /// The person's answer; `auto_accept` answers through the feature itself.
     pub fn reply_permission(&mut self, id: &str, decision: &str) {
+        crate::achievements::report::did(self, "permission");
+        if decision == "reject" {
+            crate::achievements::report::did(self, "refus");
+        }
         opencode_feature_timeline_extras::permission::reply_permission(self, id, decision);
     }
 
     pub(crate) fn send_form(&mut self, id: &str, action: Action) {
+        if matches!(action, Action::Reply { .. }) {
+            crate::achievements::report::did(self, "question");
+        }
         opencode_feature_timeline_extras::permission::send_form(self, id, action);
     }
 

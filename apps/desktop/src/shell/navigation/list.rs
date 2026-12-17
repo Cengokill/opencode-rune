@@ -313,6 +313,8 @@ pub fn view(s: &App, p: &Pal) -> El {
     // Under New navigation Sessions mode, Home hosts inline search (`homeSearch`, `opencode#67795`).
     let home = action_btn(p, "nav-home", home_glyph, t!("navigation.allSessions"), home_active);
     let automations = action_btn(p, "nav-automations", &crate::automations::CLOCK, t!("automations.title"), auto_active);
+    let achievements_active = *s.route == Route::Achievements && !s.settings_open();
+    let achievements = action_btn(p, "nav-achievements", crate::achievements::TROPHY, t!("rune.achievements.title"), achievements_active);
     let settings_btn = action_btn(p, "nav-settings", &ic::SETTINGS_GEAR, t!("sidebar.settings"), s.settings_open());
     let actions = col()
         .key("nav-sessions-actions")
@@ -323,6 +325,7 @@ pub fn view(s: &App, p: &Pal) -> El {
             s.toggle_home(tx);
         }))
         .child(automations.on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)))
+        .child(achievements.on_press(|s: &mut App, tx: &mut Tx| crate::achievements::toggle(s, tx)))
         .child(settings_btn.on_press(|s: &mut App, tx: &mut Tx| s.toggle_settings(tx)));
 
     let bar = row().key("nav-sessions-bar").w_full().h(28.0).mt(10.0).mb(4.0).px(8.0).center_y().justify_between();

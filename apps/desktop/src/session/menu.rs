@@ -371,6 +371,7 @@ impl App {
     }
 
     pub(crate) fn export_session_on(&mut self, server: &ServerKey, id: &str) {
+        crate::achievements::report::did(self, "export");
         export_session_on(self, server, id);
     }
 }

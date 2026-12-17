@@ -126,6 +126,15 @@ impl PreparedToolPayload {
         }
     }
 
+    /// The tool's name as far as the event or the stream's worker knows it.
+    #[inline]
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Self::Called(c) => c.wire_name.as_deref().or(c.scanned_name.as_deref()),
+            Self::Finished(f) => f.wire_name.as_deref().or(f.scanned_name.as_deref()),
+        }
+    }
+
     pub fn heap_bytes(&self) -> usize {
         match self {
             Self::Called(c) => c.heap_bytes(),
@@ -152,6 +161,9 @@ impl PreparedToolCalled {
             input_cold,
         }
     }
+
+    /// The shell command the call runs, if it runs one.
+    pub fn command(&self) -> Option<&str> { self.input_scan.command() }
 
     /// Tiny synthetic `input` object containing only the short header scalars that UI-thread
     /// consumers (`agent_rows::step_of`, `speech::event`) read, without decompressing `input_cold`.
@@ -197,6 +209,14 @@ impl PreparedToolCalled {
 }
 
 impl PreparedToolFinish {
+    /// What the result says, read without the call's own input.
+    pub fn summary(&self) -> &super::ToolSummary { self.prepared.summary() }
+
+    /// The first bytes of what the call answered, at most `max_bytes`.
+    pub fn output_prefix(&self, max_bytes: usize) -> Option<std::borrow::Cow<'_, str>> {
+        self.prepared.output_prefix(&super::ToolStatus::Completed, max_bytes)
+    }
+
     /// Parses `content` / `error`, scans and splices `metadata` (skipping tool-specific dead-member
     /// splicing when `known_name` is `None` so reconnect fallbacks stay lossless), and compresses
     /// all settled `ColdStr` fields off the UI poll loop.

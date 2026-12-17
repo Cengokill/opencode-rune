@@ -1,0 +1,16 @@
+[package]
+name = "opencode-feature-achievements"
+version = "0.0.1"
+description = "Achievement catalogue, counters and unlock tree for OpenCode (Rune)"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+opencode-i18n = { path = "../../crates/opencode-i18n" }
+rune.workspace = true
+rustc-hash.workspace = true
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

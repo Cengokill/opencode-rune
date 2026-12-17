@@ -23,6 +23,7 @@ pub(crate) const NAV_HOME: &str = "shell-nav-home";
 pub(crate) const NAV_SEARCH: &str = "shell-nav-search";
 pub(crate) const NAV_NEW: &str = "shell-nav-new";
 pub(crate) const NAV_AUTOMATIONS: &str = "shell-nav-automations";
+pub(crate) const NAV_ACHIEVEMENTS: &str = "shell-nav-achievements";
 
 /// Memoized narrow titlebar tabs trigger while the tabs drawer is closed, keyed on active tab
 /// identity/title/status/avatar, visible tab count, palette, readability, scale, touch, and locale.
@@ -144,7 +145,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
     // Consolidated navigation searches inline on Home (`titlebar.tsx`, #64668).
     let proto = s.settings.navigation_prototype();
     let search = (!proto).then(|| search_button(p));
-    let nav = row().key("titlebar-nav").gap(2.0).mr(-2.0).center_y().child(layout_button(s, p)).child(home_button(s, p)).children(search).child(automations_button(s, p));
+    let nav = row().key("titlebar-nav").gap(2.0).mr(-2.0).center_y().child(layout_button(s, p)).child(home_button(s, p)).children(search).child(automations_button(s, p)).child(achievements_button(s, p));
     let pinned_bar = super::sidebar::pinned_area::horizontal(s, p);
     let strip = top_strip(s, p, cx, proto);
     let bar = bar.leading(nav);
@@ -259,6 +260,14 @@ fn automations_button(s: &App, p: &Pal) -> El {
         .help(t!("automations.title"))
         .matched(NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
         .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
+}
+
+fn achievements_button(s: &App, p: &Pal) -> El {
+    let open = *s.route == Route::Achievements && !s.settings_open();
+    nav_button(p, "achievements", t!("rune.achievements.title"), crate::achievements::TROPHY, open)
+        .help(t!("rune.achievements.title"))
+        .matched(NAV_ACHIEVEMENTS).matched_crop().motion(GLIDE)
+        .on_press(|s: &mut App, tx: &mut Tx| crate::achievements::toggle(s, tx))
 }
 
 fn search_button(p: &Pal) -> El {

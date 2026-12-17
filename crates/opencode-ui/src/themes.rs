@@ -31,6 +31,11 @@ pub struct Info {
     tokens: Tokens,
 }
 
+impl Info {
+    /// Whether the app itself brings this theme.
+    pub fn provided(&self) -> bool { !self.plugin_owned }
+}
+
 type TokenMaps = [Map<String, Value>; 2];
 
 #[cfg(not(target_arch = "wasm32"))]

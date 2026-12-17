@@ -259,6 +259,7 @@ pub(crate) use app::{FIXTURE, arg, attended, auto_focus_composer, flag, harness_
 mod tab_profile;
 pub use shell::nav::route::Route;
 pub use shell::panels;
+pub use surfaces::achievements;
 pub use surfaces::automations;
 pub use surfaces::code_view;
 #[cfg(not(target_arch = "wasm32"))]

@@ -50,7 +50,7 @@ pub(crate) mod width;
 pub(crate) use chrome::*;
 pub(crate) use palette_sync::{WindowPalette, sync_window_palette};
 use regions::{
-    automations_region, draft_region, home_region, pin_to_main, project_servers_stamp,
+    achievements_region, automations_region, draft_region, home_region, pin_to_main, project_servers_stamp,
     settings_region, shell_region_stamp, sidebar_region,
 };
 pub(crate) use settings_window::window_title as settings_window_title;
@@ -59,6 +59,7 @@ pub(super) use window_slots::resolve_window_slots;
 pub use composer::*;
 pub(crate) use draft::*;
 pub(crate) use header::*;
+pub(crate) use header::plugins::summary as context_used;
 pub(crate) use home::{home, home_modifiers};
 #[cfg(feature = "stories")]
 pub(crate) use home::session_row;
@@ -445,7 +446,7 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
     let win_w = if s.side_mounted() { measured_w } else { 0.0 };
     let home_needs_panel = !s.settings_open() && *s.route == Route::Home && !s.project_navigation();
     let need_panel_sz = home_needs_panel
-        || (!s.settings_open() && matches!(*s.route, Route::Draft(_) | Route::Automations))
+        || (!s.settings_open() && matches!(*s.route, Route::Draft(_) | Route::Automations | Route::Achievements))
         || s.composer_ext.attach.drop.present();
     let panel_sz = if need_panel_sz {
         cx.layout_size("panel").map_or((0.0, 0.0), |[w, h]| (w, h))
@@ -541,6 +542,7 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
                 },
             ),
             Route::Automations => automations_region(s, p, [panel_sz.0, panel_sz.1]),
+            Route::Achievements => achievements_region(s, p, [panel_sz.0, panel_sz.1]),
             Route::Session { id, .. } => session_page(s, p, id),
             Route::Draft(_) => draft_region(s, p, panel_sz),
         } });

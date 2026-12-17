@@ -318,6 +318,7 @@ pub(super) fn region_inputs(s: &App, p: &Pal) -> impl std::hash::Hash {
         (
             matches!(rune::Tracked::untracked(&s.route), Route::Home),
             matches!(rune::Tracked::untracked(&s.route), Route::Automations),
+            matches!(rune::Tracked::untracked(&s.route), Route::Achievements),
         ),
         // Native gutters are measured after layout, outside Tracked state. A list must
         // rebuild once when its scrollbar appears/disappears, even if its rows are unchanged.
@@ -344,6 +345,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
         let route = rune::Tracked::untracked(&s.route);
         let home = *route == Route::Home && !settings_open;
         let automations_open = *route == Route::Automations && !settings_open;
+        let achievements_open = *route == Route::Achievements && !settings_open;
         let nav_proto = s.settings.navigation_prototype();
         let proj_nav = s.project_navigation();
         let actions_inputs = (
@@ -351,14 +353,14 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
             opencode_i18n::locale().id(),
             session_view::scroller::device_scale().to_bits(),
             crate::keymap::overrides::version(),
-            (home, automations_open, settings_open, nav_proto, proj_nav),
+            (home, automations_open, achievements_open, settings_open, nav_proto, proj_nav),
         );
         rune::region_with("sidebar-actions", actions_inputs, || {
             col()
                 .key("sidebar-actions")
                 .w_full()
                 .gap(3.0)
-                .children(actions(p, home, automations_open, settings_open, nav_proto, proj_nav))
+                .children(actions(p, [home, automations_open, achievements_open, settings_open], nav_proto, proj_nav))
         })
     });
     let header_slots = crate::plugin_host::sidebar_header_slots(s, p);
@@ -430,7 +432,9 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
 
 /// Home, Search sessions and New session; Customize trades Home for Settings at the end;
 /// Consolidated lists New session, Sessions and Settings (`titlebar.tsx`, #64668).
-fn actions(p: &Pal, home: bool, automations_open: bool, settings_open: bool, nav_proto: bool, proj_nav: bool) -> Vec<El> {
+/// `open` says which of Home, Automations, Achievements and Settings shows.
+fn actions(p: &Pal, open: [bool; 4], nav_proto: bool, proj_nav: bool) -> Vec<El> {
+    let [home, automations_open, achievements_open, settings_open] = open;
     let new = || action_row(p, "new", &ic::EDIT, t!("command.session.new"), crate::keymap::Bind::TabNew.keycaps(), false)
         .matched(super::titlebar::NAV_NEW).matched_crop().motion(GLIDE)
         .preserve_focus_on_press(true)
@@ -462,16 +466,23 @@ fn actions(p: &Pal, home: bool, automations_open: bool, settings_open: bool, nav
             .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
             .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
     };
-    let mut out = Vec::with_capacity(4);
+    let achievements = || {
+        action_row(p, "sidebar-achievements", crate::achievements::TROPHY, t!("rune.achievements.title"), vec![], achievements_open)
+            .matched(super::titlebar::NAV_ACHIEVEMENTS).matched_crop().motion(GLIDE)
+            .on_press(|s: &mut App, tx: &mut Tx| crate::achievements::toggle(s, tx))
+    };
+    let mut out = Vec::with_capacity(5);
     if nav_proto {
         out.push(new());
         out.push(home_row());
         out.push(automations());
+        out.push(achievements());
         out.push(settings());
     } else if proj_nav {
         out.push(new());
         out.push(search());
         out.push(automations());
+        out.push(achievements());
         out.push(settings());
     } else {
         // Cengokill's fork (`titlebar.tsx`, `firstSidebarAction`): on Windows Home stays in the titlebar
@@ -481,6 +492,7 @@ fn actions(p: &Pal, home: bool, automations_open: bool, settings_open: bool, nav
         }
         out.push(search());
         out.push(automations());
+        out.push(achievements());
         out.push(new());
     }
     out

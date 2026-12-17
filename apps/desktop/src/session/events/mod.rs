@@ -200,6 +200,7 @@ impl App {
             Incoming::ToolEvent(ev) => self.apply_tool_event_shared(ev, keep_tool_event_data),
             Incoming::Event { ty, mut data } => {
                 let done = self.apply_event_shared(&ty, &data);
+                crate::achievements::events::event(self, &ty, &data);
                 if ty == "session.tool.progress" {
                     tool_progress::strip_tool_progress_metadata(&mut data, keep_tool_progress_meta);
                 }

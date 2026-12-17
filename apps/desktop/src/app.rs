@@ -494,7 +494,7 @@ impl App {
                 let on_sidecar = match &*self.route {
                     Route::Session { server, .. } => server.is_sidecar(),
                     Route::Draft(id) => self.tabs.iter().any(|t| t.is_draft() && t.id == *id && t.server.is_sidecar()),
-                    Route::Home | Route::Automations => false,
+                    Route::Home | Route::Automations | Route::Achievements => false,
                 };
                 if on_sidecar {
                     *self.route = Route::Home;
@@ -772,7 +772,7 @@ impl App {
             match &*self.route {
                 Route::Session { id, .. } => self.session(id).map(|s| s.directory.clone()),
                 Route::Draft(_) => Some(self.draft_dir().to_owned()),
-                Route::Home | Route::Automations => None,
+                Route::Home | Route::Automations | Route::Achievements => None,
             }
         };
         let dir = start_location::resolve(self, here);

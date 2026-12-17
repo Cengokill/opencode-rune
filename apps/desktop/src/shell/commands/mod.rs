@@ -224,6 +224,7 @@ pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         .commands
         .find_default_key(s, ev, tx, |id| crate::keymap::overrides::command(id).is_some())
     {
+        crate::achievements::report::signal(s, opencode_feature_achievements::Signal::Shortcut(entry.id));
         (entry.run)(s, tx);
         return true;
     }

@@ -18,6 +18,7 @@ Decoupled Rust feature crates in a flat, parallel layer with zero cross-feature 
 
 | Path | Crate | Scope |
 | --- | --- | --- |
+| `features/achievements` | `opencode-feature-achievements` | Achievements (Cengokill's fork): catalogue, pixel frames and icons, local counts (`Record::step` over reported `Signal`s), ranks, and the tree's visibility rules; the page, hooks and toast are in `apps/desktop/src/surfaces/achievements` |
 | `features/annotations` | `opencode-feature-annotations` | Timeline/terminal quote toolbar, composer comment cards, floating quote-comment editor, and code/diff line comments |
 | `features/composer-input` | `opencode-feature-composer-input` | Composer attachments, remote upload runner/toast, file dropzone overlay, suggestions state machine, history popover, slash commands, and prompt history |
 | `features/connect` | `opencode-feature-connect` | Provider and integration connect dialog, catalog sync, picker catalog reads, and ChatGPT plan welcome |
