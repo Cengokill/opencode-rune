@@ -8,6 +8,8 @@
 // The version is, in order: --version, OPENCODE_CLI_VERSION, scripts/opencode-cli.version (the one
 // this app was tried with), then the channel's npm tag. --target defaults to this machine.
 // A --dest that already holds an exact version is left alone, without touching the network.
+// The repository's own copy of the pinned Windows x64 server (offline/, scripts/offline-pack.mjs) is
+// used before npm.
 // --offline-ok (scripts/dev-fast.*) keeps the version already in --dest when the download fails.
 // For a pinned version (--version or OPENCODE_CLI_VERSION), wait up to <sec> for npm publication
 // (OPENCODE_CLI_WAIT_SECONDS; default: 0).
@@ -17,6 +19,7 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
+  appendFileSync,
   chmodSync,
   copyFileSync,
   createWriteStream,
@@ -308,7 +311,38 @@ async function main() {
   }
 }
 
+/** Joins the server kept in offline/ into `tgzPath`; false when offline/ holds another version or none. */
+function joinOffline(spec, versionSpec, tgzPath) {
+  if (spec !== CLI_BINARIES["windows-x64"]) return false;
+  const dir = join(dirname(dirname(fileURLToPath(import.meta.url))), "offline", "windows-x64");
+  if (!versionSpec || readTrimmed(join(dir, "server.version")) !== versionSpec) return false;
+  const expected = /^([0-9a-f]{64}) {2}server\.tgz$/m.exec(readTrimmed(join(dir, "SHA256SUMS")))?.[1];
+  const hasher = createHash("sha256");
+  writeFileSync(tgzPath, "");
+  for (const name of readdirSync(dir).filter((name) => /^server\.tgz\.\d{3}$/.test(name)).sort()) {
+    const part = readFileSync(join(dir, name));
+    hasher.update(part);
+    appendFileSync(tgzPath, part);
+  }
+  if (hasher.digest("hex") === expected) return true;
+  console.error(`fetch-cli: warning: the server in ${dir} is damaged or incomplete; using npm`);
+  return false;
+}
+
 async function download(args, spec, destDir, versionSpec) {
+  const work = mkdtempSync(join(tmpdir(), "opencode-cli-"));
+  try {
+    const tgzPath = join(work, "cli.tgz");
+    const offlineVersion = versionSpec.replace(/^v/, "");
+    const version = joinOffline(spec, offlineVersion, tgzPath) ? offlineVersion : await downloadTarball(args, spec, versionSpec, tgzPath);
+    stage(spec, destDir, version, tgzPath, work);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** Downloads and checks npm's tarball into `tgzPath`, and returns the version it is. */
+async function downloadTarball(args, spec, versionSpec, tgzPath) {
   const wait = publicationWait(args, spec.pkg, versionSpec);
   const queryVersion = wait ? wait.version : versionSpec;
   const metaUrl = `https://registry.npmjs.org/${spec.pkg}/${encodeURIComponent(queryVersion)}`;
@@ -325,52 +359,50 @@ async function download(args, spec, destDir, versionSpec) {
   const tgzRes = await fetchTarball(tarballUrl, wait, `${spec.pkg}@${version}`);
   if (!tgzRes.body) throw new Error("Empty tarball response");
 
-  const work = mkdtempSync(join(tmpdir(), "opencode-cli-"));
-  try {
-    const tgzPath = join(work, "cli.tgz");
-    const hasher = integrity?.startsWith("sha512-") ? createHash("sha512") : null;
-    const nodeStream = Readable.fromWeb(tgzRes.body);
-    if (hasher) {
-      nodeStream.on("data", (chunk) => hasher.update(chunk));
-    }
-    await pipeline(nodeStream, createWriteStream(tgzPath));
-
-    if (hasher) {
-      const actual = "sha512-" + hasher.digest("base64");
-      if (actual !== integrity) {
-        throw new Error(`SHA-512 integrity mismatch for ${spec.pkg}@${version}: got ${actual}, expected ${integrity}`);
-      }
-    }
-
-    execFileSync(tarBinary(), ["-xzf", tgzPath, "-C", work], { stdio: "inherit" });
-    const extracted = join(work, "package", "bin", spec.bin);
-    if (!existsSync(extracted)) {
-      throw new Error(`Missing expected binary ${extracted} in ${spec.pkg}@${version}`);
-    }
-
-    mkdirSync(destDir, { recursive: true });
-    const { bin: destBin, ver: destVer } = stagedPaths(spec, destDir);
-    clearDestination(destDir, destBin, destVer);
-    copyFileSync(extracted, destBin);
-    if (spec.os !== "win32" && process.platform !== "win32") {
-      chmodSync(destBin, 0o755);
-    }
-    const size = statSync(destBin).size;
-    if (size === 0) {
-      throw new Error(`Bundled CLI is empty: ${destBin}`);
-    }
-    if (spec.os === "darwin" && process.platform === "darwin") {
-      const actualArch = execFileSync("lipo", ["-archs", destBin], { encoding: "utf8" }).trim();
-      if (actualArch !== spec.lipo) {
-        throw new Error(`Bundled CLI arch '${actualArch}', expected '${spec.lipo}'`);
-      }
-      execFileSync("codesign", ["--force", "--sign", "-", destBin], { stdio: "inherit" });
-    }
-    writeFileSync(destVer, `${version}\n`, "utf8");
-    console.error(`fetch-cli: staged ${destBin} (${version}, ${size} bytes)`);
-  } finally {
-    rmSync(work, { recursive: true, force: true });
+  const hasher = integrity?.startsWith("sha512-") ? createHash("sha512") : null;
+  const nodeStream = Readable.fromWeb(tgzRes.body);
+  if (hasher) {
+    nodeStream.on("data", (chunk) => hasher.update(chunk));
   }
+  await pipeline(nodeStream, createWriteStream(tgzPath));
+
+  if (hasher) {
+    const actual = "sha512-" + hasher.digest("base64");
+    if (actual !== integrity) {
+      throw new Error(`SHA-512 integrity mismatch for ${spec.pkg}@${version}: got ${actual}, expected ${integrity}`);
+    }
+  }
+  return version;
+}
+
+/** Puts the tarball's binary and its version into --dest. */
+function stage(spec, destDir, version, tgzPath, work) {
+  execFileSync(tarBinary(), ["-xzf", tgzPath, "-C", work], { stdio: "inherit" });
+  const extracted = join(work, "package", "bin", spec.bin);
+  if (!existsSync(extracted)) {
+    throw new Error(`Missing expected binary ${extracted} in ${spec.pkg}@${version}`);
+  }
+
+  mkdirSync(destDir, { recursive: true });
+  const { bin: destBin, ver: destVer } = stagedPaths(spec, destDir);
+  clearDestination(destDir, destBin, destVer);
+  copyFileSync(extracted, destBin);
+  if (spec.os !== "win32" && process.platform !== "win32") {
+    chmodSync(destBin, 0o755);
+  }
+  const size = statSync(destBin).size;
+  if (size === 0) {
+    throw new Error(`Bundled CLI is empty: ${destBin}`);
+  }
+  if (spec.os === "darwin" && process.platform === "darwin") {
+    const actualArch = execFileSync("lipo", ["-archs", destBin], { encoding: "utf8" }).trim();
+    if (actualArch !== spec.lipo) {
+      throw new Error(`Bundled CLI arch '${actualArch}', expected '${spec.lipo}'`);
+    }
+    execFileSync("codesign", ["--force", "--sign", "-", destBin], { stdio: "inherit" });
+  }
+  writeFileSync(destVer, `${version}\n`, "utf8");
+  console.error(`fetch-cli: staged ${destBin} (${version}, ${size} bytes)`);
 }
 
 main().catch((err) => {

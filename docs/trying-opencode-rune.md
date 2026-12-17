@@ -19,6 +19,20 @@
 
 On macOS and Windows, the `dev` app checks `https://anoma.ly/release` 10 seconds after launch and once an hour. When a new `dev` build is published (checked every six hours when app files changed, publishing all 18 targets), the app downloads and verifies the update in the background and switches to it on your next restart; Linux uses manual downloads. Opening the browser pane (`⌃⌘B` on macOS, `Ctrl+Alt+B` on Windows/Linux) downloads the Browser Engine sidecar from `https://anoma.ly/release` without GitHub sign-in (where published). The app also fetches it on its own once it has been idle for 30 seconds (throttled, and resumed if cut short), so the pane usually opens without a wait. Turn that off in **Settings › Download browser in the background**.
 
+### Windows without network
+
+`offline/windows-x64/` holds the built app (the commit in `app.commit`) and its OpenCode server, so a clone of this branch is enough. Neither Rust nor Node.js is needed:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\offline.ps1
+```
+
+The first run checks the files and unpacks them into `target\offline` (about 600 MB); later runs start the app directly. The app is not signed, so Windows or a company policy may refuse it. The browser engine and the Office preview engine are separate downloads and stay unavailable without network, as do models hosted on the Internet: point OpenCode to a model your network can reach.
+
+`scripts/dev-fast.ps1` takes the server from the same folder instead of npm, but building the app still needs Rust and its dependencies.
+
+To renew the files after a change, with network: build the app with `apps/installer/scripts/package.ps1 -Out <folder> -StageOnly`, then run `node scripts/offline-pack.mjs --stage <folder>/stage`. Every renewal adds about 250 MB to the Git history for good.
+
 ## 2. Try a pull request side by side
 
 Every open pull request in `anomalyco/opencode-rune` that touches the desktop app posts a comment with links to a macOS Apple Silicon `.dmg` (`OpenCode-Rune-PR-<N>-macos-arm64.dmg`) and unsigned Windows setups (`OpenCode-Rune-PR-<N>-windows-x64-setup.exe`, `OpenCode-Rune-PR-<N>-windows-arm64-setup.exe`).
