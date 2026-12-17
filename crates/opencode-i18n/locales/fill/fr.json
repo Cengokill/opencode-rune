@@ -1303,5 +1303,10 @@
   "usage.go.window.monthly": "Mensuel",
   "usage.go.window.rolling": "5 heures",
   "usage.go.window.weekly": "Hebdomadaire",
-  "workspace.status.unchecked": "Le dossier du projet est introuvable, git ne peut donc pas vérifier les modifications apportées à cet arbre de travail. Tout son contenu sera supprimé."
+  "workspace.status.unchecked": "Le dossier du projet est introuvable, git ne peut donc pas vérifier les modifications apportées à cet arbre de travail. Tout son contenu sera supprimé.",
+  "desktop.localNetworkUsage": "OpenCode se connecte aux appareils de votre réseau local pour les serveurs SSH que vous ajoutez, les commandes que vous lancez dans ses terminaux et les sites que vous ouvrez dans le volet du navigateur.",
+  "dialog.provider.claudeAgent.note": "Propulsé par Claude Code",
+  "session.goActive.body": "Passez à un modèle OpenCode Go pour continuer.",
+  "session.goActive.choose": "Choisir un modèle Go",
+  "session.goActive.title": "OpenCode Go est actif."
 }

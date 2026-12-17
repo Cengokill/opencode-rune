@@ -22,5 +22,6 @@
   "command.open": "Ouvrir la revue",
   "load.failed": "Impossible de charger les modifications",
   "load.timeout": "Le serveur a mis trop de temps à répondre",
-  "offline": "Impossible de joindre ce serveur"
+  "offline": "Impossible de joindre ce serveur",
+  "sidebar.noChanges": "Aucun fichier modifié. Utilisez Ouvrir un fichier pour parcourir l’espace de travail."
 }
