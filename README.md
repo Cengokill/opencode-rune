@@ -92,7 +92,7 @@ On macOS or Linux, run `scripts/dev-fast.sh`. For a plain run, use `cargo run -p
 The screenshots above are rendered offscreen by the app itself, from its built-in sample data:
 
 ```powershell
-target\dev-fast\opencode-desktop.exe --scene achievements --size 1440x900 --scale 2 --theme dark --language fr --snap achievements.png
+target\dev-fast\opencode-desktop.exe --scene achievements --size 1440x900 --scale 2 --theme dark --language en --snap achievements.png
 ```
 
 ## Contributing
