@@ -46,6 +46,7 @@ url.workspace = true
 browser-policy = { path = "../../crates/browser-policy" }
 harness-log = { path = "../../crates/harness-log" }
 opencode-code-view = { path = "../../crates/opencode-code-view" }
+opencode-feature-achievements = { path = "../../features/achievements" }
 opencode-feature-annotations = { path = "../../features/annotations" }
 opencode-feature-composer-input = { path = "../../features/composer-input" }
 opencode-feature-connect = { path = "../../features/connect" }
@@ -89,7 +90,7 @@ rune-parts = { path = "../../crates/rune-parts", features = ["view"] }
 rune-psychoscript = { workspace = true, default-features = false, features = ["runtime", "serde"] }
 rune-register.workspace = true
 rune.workspace = true
-rune-kit = { workspace = true, features = ["markdown", "mermaid", "math"] }
+rune-kit = { workspace = true, features = ["markdown", "mermaid", "math", "zoom-pan"] }
 rune-perf-monitor = { workspace = true, optional = true }
 rune-theme-opencode.workspace = true
 rustc-hash.workspace = true

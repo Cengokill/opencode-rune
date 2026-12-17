@@ -459,12 +459,16 @@ impl ComposerHost for App {
     }
     fn composer_on_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let perf_spans = crate::shell::perf::active_span_handle(self);
-        crate::shell::perf::spans::record_opt(
+        let ran = crate::shell::perf::spans::record_opt(
             perf_spans.as_ref(),
             crate::shell::perf::spans::INPUT_ON_KEY,
             Some("composer.on_key"),
             || self.composer_on_key_inner(ev, tx),
-        )
+        );
+        if ran {
+            crate::achievements::report::shortcut(self, ev, tx);
+        }
+        ran
     }
 }
 

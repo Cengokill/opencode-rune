@@ -147,7 +147,7 @@ impl App {
         let hidden_route = match &*self.route {
             Route::Session { server, .. } => excluded(self, server),
             Route::Draft(id) => self.tabs.iter().any(|t| t.is_draft() && t.id == *id && !self.tab_visible(t)),
-            Route::Home | Route::Automations => false,
+            Route::Home | Route::Automations | Route::Achievements => false,
         };
         if hidden_route {
             let next = self
@@ -687,7 +687,7 @@ impl App {
                 let root = crate::session_state::tab_root_of(self, server, id);
                 self.tabs.iter().find(|t| t.id == root && !t.is_draft() && t.server == *server).map(Tab::uid)
             }
-            Route::Home | Route::Automations => None,
+            Route::Home | Route::Automations | Route::Achievements => None,
         }
     }
 

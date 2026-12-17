@@ -376,6 +376,7 @@ impl App {
             child_summary,
             ..Done::default()
         };
+        crate::achievements::events::tool(self, &ev);
         let data = Arc::new(ev.lightweight_event_data());
         let prepared_tool = if keep_tool_event_data {
             Some(Box::new(RawPreparedTool::new(ev)))

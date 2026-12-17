@@ -158,6 +158,12 @@ impl Mcp {
         self.servers.get(dir).map(Vec::as_slice)
     }
 
+    /// The most servers connected together in one folder, of the folders read.
+    pub fn most_connected(&self) -> usize {
+        let connected = |list: &Vec<McpServer>| list.iter().filter(|m| m.status == McpStatus::Connected).count();
+        self.servers.values().map(connected).max().unwrap_or(0)
+    }
+
     /// A row's toggle is running: it takes no new toggle.
     pub fn is_busy(&self, dir: &str, name: &str) -> bool {
         self.toggles.iter().any(|t| t.dir == dir && t.name == name)

@@ -47,6 +47,7 @@ pub mod registry {
         waker: Option<rune::Waker>,
         done: Completer,
     ) -> Option<u64> {
+        crate::achievements::report::hint(crate::achievements::report::Hint::Did("cravate"));
         opencode_feature_office::registry::open(kind, bytes, size, waker, move |ans| {
             done.complete(map([
                 ("size", Data::Integer(ans.size as i64)),

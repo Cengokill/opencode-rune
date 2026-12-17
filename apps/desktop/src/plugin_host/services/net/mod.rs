@@ -186,6 +186,7 @@ fn request(
     } else {
         Some(Data::from_val(ctx, body_val).to_json())
     };
+    crate::achievements::report::requested(&method, &path);
     dispatch_server_response(app_half, is_builtin_goal, explicit_server, method, path, body, params, done)
 }
 
@@ -196,6 +197,7 @@ pub(super) fn pair_spec(
     app_half: bool,
 ) -> JsResult<()> {
     let (explicit_server, params) = server_opts_from_spec(options);
+    crate::achievements::report::requested("POST", "/api/pair");
     let done = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
     let done_err = done.clone();
     dispatch_server(

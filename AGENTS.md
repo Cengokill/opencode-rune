@@ -52,6 +52,15 @@ The official OpenCode desktop app (`https://github.com/anomalyco/opencode`, most
 - **Match it:** when behaviour here differs from it, or a change here would alter what a user sees, read the official source, match it, and cite the file in a comment (e.g. `packages/app/...`).
 - **Don't copy bugs:** keep a difference only where the official behaviour is plainly a bug; use judgement and say so in a comment at the site.
 
+## Achievements
+
+Every feature added to the app comes with an achievement tied to it, in the same change, almost always. Leave it out only when it would be of no use (a fix, a refactor, a setting nobody would go looking for) and say so in the pull request.
+
+- **Worth earning:** it makes people discover the feature or use it well. Its text says plainly what to do, with no jargon. A simple first use is a `Task` near the root of its branch; `Objective` and `Challenge` ones follow it.
+- **Within reach:** its condition is reported reliably by the app or the server, and can be met with the default settings. Never guess a condition: one that can't be met keeps its whole branch out of reach. One that asks for something a server can have off is `extra` in the table, not `open`: shown and worth its points, but not needed to complete a branch or to reach the last rank.
+- **Where:** a row in `features/achievements/src/table.rs` with an icon of its own (`icons.rs`, count in `THIRD_PARTY_NOTICES.md`), its name and condition in both `crates/opencode-i18n/locales/rune/en.json` and `fr.json`, and the report where it happens (`apps/desktop/src/surfaces/achievements/{events,glance,report}.rs`, or a `Signal` counted in `features/achievements/src/track.rs`). Keep the last rank (`RANKS` in `catalog.rs`) at the points of all achievements together, `extra` ones aside.
+- **Check it** in the running app: not earned just before the condition holds, earned as soon as it does, and kept until the one before it is earned.
+
 ## Explicit state machines
 
 No implicit state machines. Any behaviour with modes or phases is an explicit state machine. Examples: lifecycle, connection and reconnect, streaming, send/queue/steer, drag, popovers and menus, focus, dialogs, quit, update, animation, and request/retry.

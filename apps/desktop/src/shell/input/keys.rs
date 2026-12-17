@@ -5,12 +5,16 @@ use crate::{App, Route, knobs};
 
 pub(crate) fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let perf_spans = crate::shell::perf::active_span_handle(s);
-    crate::shell::perf::spans::record_opt(
+    let ran = crate::shell::perf::spans::record_opt(
         perf_spans.as_ref(),
         crate::shell::perf::spans::INPUT_ON_KEY,
         Some("input.on_key"),
         || on_key_inner(s, ev, tx),
-    )
+    );
+    if ran {
+        crate::achievements::report::shortcut(s, ev, tx);
+    }
+    ran
 }
 
 fn on_key_inner(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {

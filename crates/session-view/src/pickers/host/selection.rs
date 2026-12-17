@@ -5,6 +5,7 @@ use crate::pickers::{Choice, Effort, Kind, Selection, same_model};
 
 pub(super) fn apply(host: &mut impl PickerHost, kind: Kind, key: &str) -> bool {
     let mut selected = host.selection();
+    let from = selected.model.clone();
     let session = host.picker_scope();
     let draft = host.picker_draft();
     // An open session's selection owns the effort it shows, whatever is saved or
@@ -94,6 +95,10 @@ pub(super) fn apply(host: &mut impl PickerHost, kind: Kind, key: &str) -> bool {
             pk.prefs.set_speed(&std_key, sp);
         }
         Kind::Project => return false,
+    }
+    // Another agent brings its own model and effort along: nobody picked those.
+    if kind != Kind::Agent {
+        host.picker_picked(&from, &selected.model);
     }
     host.commit_selection(selected, kind);
     true

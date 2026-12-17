@@ -3,7 +3,7 @@
 //! finishes or fails in a session with an open tab (or a listed session in list-based navigation layouts), or asks
 //! a permission or a question, and as
 //! a preview when picked. The clips ship as 22 kHz mono WAV (`assets/sounds`, converted from
-//! Desktop's MP3s). Only a window with a person at it plays (`App::persists`). In a browser the
+//! Desktop's MP3s); the achievements' are this fork's (`scripts/achievement-sounds.mjs`). Only a window with a person at it plays (`App::persists`). In a browser the
 //! clips aren't in the module: the page plays them from `sounds/` beside it (`scripts/web.ps1`).
 //! A packaged macOS app plays them from its bundle (`bundle`).
 
@@ -30,6 +30,12 @@ static CLIPS: &[(&str, &[u8])] = clips![
     "staplebops-01", "staplebops-02", "staplebops-03", "staplebops-04", "staplebops-05", "staplebops-06", "staplebops-07",
     "nope-01", "nope-02", "nope-03", "nope-04", "nope-05", "nope-06", "nope-07", "nope-08", "nope-09", "nope-10", "nope-11", "nope-12",
     "yup-01", "yup-02", "yup-03", "yup-04", "yup-05", "yup-06",
+    "success-01", "success-02", "success-03", "success-04", "success-05", "success-06",
+    "success-06-start", "success-06-context", "success-06-agents", "success-06-code",
+    "success-06-workshop", "success-06-endurance", "success-06-meanwhile", "success-06-secrets",
+    "finale-01", "finale-02", "finale-03", "finale-04",
+    "finale-01-start", "finale-01-context", "finale-01-agents", "finale-01-code",
+    "finale-01-workshop", "finale-01-endurance", "finale-01-meanwhile", "finale-01-secrets",
 ];
 
 /// Plays sound `id` now, stopping any sound still playing. Unknown ids play nothing.
@@ -40,6 +46,12 @@ pub fn play(id: &str) {
     if let Some((_, wav)) = CLIPS.iter().find(|(c, _)| *c == id) {
         platform::play(id, wav);
     }
+}
+
+/// Plays the `variant` of sound `id`, or `id` itself when it has none.
+pub fn play_variant(id: &str, variant: &str) {
+    let own = CLIPS.iter().map(|(c, _)| *c).find(|c| c.strip_prefix(id).and_then(|rest| rest.strip_prefix('-')) == Some(variant));
+    play(own.unwrap_or(id));
 }
 
 /// Bounded claim set for sounds already played this run (`MAX_CLAIMED` in

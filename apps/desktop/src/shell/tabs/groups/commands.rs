@@ -96,6 +96,7 @@ pub fn create(s: &mut App, seed: Option<&str>) -> Option<String> {
         history::prune_manual_meta(d);
     });
     canonicalize_now(s);
+    crate::achievements::report::did(s, "groupe");
     Some(uid)
 }
 

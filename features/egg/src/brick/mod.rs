@@ -102,6 +102,9 @@ pub struct Game {
 }
 
 impl Game {
+    /// Bricks broken since the ball last touched the paddle, as far as they multiply the score.
+    pub fn combo(&self) -> u32 { self.rally.combo.min(8) }
+
     /// Mounts the game at `now` (`mountGame`): the ball where the lodger is, the paddle over the
     /// composer. `logo` is the wordmark box, in panel points.
     pub fn new(now: f64, w: f64, h: f64, logo: Option<[f64; 4]>, composer: Box, ball: [f64; 2]) -> Game {

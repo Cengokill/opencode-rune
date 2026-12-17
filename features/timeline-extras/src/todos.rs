@@ -118,7 +118,8 @@ fn latest_plan_tool(messages: &[Message], from: usize) -> Option<(usize, &ToolPa
         })
 }
 
-fn parse(input: &Value) -> Vec<Todo> {
+/// The todos a `todowrite` call's `input` writes.
+pub fn parse(input: &Value) -> Vec<Todo> {
     let Some(items) = input["todos"].as_array() else { return Vec::new() };
     items
         .iter()

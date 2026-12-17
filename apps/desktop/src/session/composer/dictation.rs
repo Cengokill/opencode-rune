@@ -158,6 +158,10 @@ impl DictationHost for App {
         self.launch.inbox_wake.clone()
     }
 
+    fn dictated(&mut self) {
+        crate::achievements::report::did(self, "dictee");
+    }
+
     fn submit_prompt(&mut self, kind: SubmitKind, tx: &mut Tx) {
         let mode = match kind {
             SubmitKind::Default => crate::send::SubmitMode::Default,

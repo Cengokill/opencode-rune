@@ -149,6 +149,8 @@ pub trait DictationHost: opencode_kernel::AppEnv {
     fn hex_support_dir(&self) -> Option<PathBuf>;
     /// Window waker used by the Hex presence watcher and dictation thread.
     fn dictation_waker(&self) -> Option<Waker>;
+    /// Dictated words went into the composer.
+    fn dictated(&mut self) {}
     /// Submits the composer prompt after dictation finishes when Send or Return ended recording.
     fn submit_prompt(&mut self, kind: SubmitKind, tx: &mut Tx);
 }
@@ -674,4 +676,5 @@ fn insert(host: &mut dyn DictationHost, words: &str) {
         put.push(' ');
     }
     c.insert(&put);
+    host.dictated();
 }

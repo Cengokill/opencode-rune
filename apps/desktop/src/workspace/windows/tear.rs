@@ -208,6 +208,7 @@ mod native {
             w.life = super::super::life::Life::Torn;
             let id = w.id.clone();
             let Some(handle) = open(self, w, Some(frame), true) else { return };
+            crate::achievements::report::did(self, "large");
             self.gestures.tab_drag.hand_off();
             self.window.tear = Tear::Out(Out { tab, id, handle, offset, over: None, lone });
         }

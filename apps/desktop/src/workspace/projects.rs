@@ -77,7 +77,7 @@ impl ProjectsHost for App {
                     .iter()
                     .find(|t| t.id == root && !t.is_draft() && t.server == *server)
             }
-            Route::Home | Route::Automations => None,
+            Route::Home | Route::Automations | Route::Achievements => None,
         };
         tab.map(crate::tabs::Tab::summary)
     }
@@ -100,7 +100,7 @@ impl ProjectsHost for App {
 
     fn current_route(&self) -> KitRoute {
         match &*self.route {
-            Route::Home | Route::Automations => KitRoute::Home,
+            Route::Home | Route::Automations | Route::Achievements => KitRoute::Home,
             Route::Draft(id) => KitRoute::Draft(id.clone()),
             Route::Session { server, id } => KitRoute::Session { server: server.clone(), session_id: id.clone() },
         }

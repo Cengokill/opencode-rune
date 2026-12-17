@@ -55,6 +55,8 @@ pub trait PickerHost: ComposerHost {
     /// The picks kept for `scope` changed: a host that keeps them across a relaunch writes
     /// them (`selection-machine.ts` `persist.write`).
     fn picker_changed(&mut self, _scope: &str) {}
+    /// The person picked `to` where `from` ran, in a session or a draft.
+    fn picker_picked(&mut self, _from: &ModelRef, _to: &ModelRef) {}
     /// Whether switching agents is enabled by host settings (`general.showCustomAgents`).
     fn picker_agent_enabled(&self) -> bool { true }
     /// Whether the toolbar shows the agent's picker (`packages/app/src/composer/model.ts`

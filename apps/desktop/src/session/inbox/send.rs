@@ -264,6 +264,7 @@ impl App {
         if let Route::Session { id, .. } = (*self.route).clone() {
             crate::surfaces::browser::rpc::person_came(self, &id);
         }
+        crate::achievements::report::sent(self, self.active_session_id().unwrap_or(""), &prompt);
         if prompt.command.is_some() {
             // `send_command` moves `composer_ext.attach.files` into `PendingExec` on send so
             // they never leak into the next prompt and restore cleanly if the command fails.
@@ -552,8 +553,13 @@ impl App {
             Source::Live { writes: Some(tx), .. } => {
                 // What a write asks the server for, the window has shown already: the server's
                 // other windows draw it too.
+                // An empty title asks the server to find one: nobody named the session.
+                let named = matches!(&w, Write::Rename { title, .. } if !title.is_empty());
                 let sent = tx.send(w).is_ok();
                 crate::windows::peer::touch(self);
+                if sent && named {
+                    crate::achievements::report::did(self, "nom");
+                }
                 Ok(sent)
             }
             _ => Err(Unsent::NoWriter),

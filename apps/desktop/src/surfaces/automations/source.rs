@@ -358,6 +358,7 @@ fn apply_fixture_mutation(s: &mut App, server: &ServerKey, id: &str, op: Operati
 
 pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    let mut ran = false;
 
     let landed: Vec<BgResult> = {
         let st = s.kernel.slots.untracked(&AUTOMATIONS);
@@ -386,6 +387,7 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
                             changed |=
                                 srv.rows != rows || !matches!(srv.phase, FetchPhase::Loaded { .. });
                             srv.rows = rows;
+                            ran |= srv.rows.iter().any(|row| row.running || row.run_count > 0);
                             srv.phase = FetchPhase::Loaded { last_at: now };
                         }
                         Ok(AutomationEndpoint::Unsupported) => {
@@ -472,6 +474,9 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
             }
         }
     }
+    if ran {
+        crate::achievements::report::did(s, "reveil");
+    }
 
     let open = *s.route == Route::Automations && !s.settings_open();
     let stamp_now = |s: &App| PollStamp {
@@ -551,7 +556,7 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     let active_dir = match &*s.route {
         Route::Session { id, .. } => s.session_untracked(id).map(|i| i.directory.clone()),
         Route::Draft(_) => Some(s.draft_dir().to_owned()),
-        Route::Home | Route::Automations => None,
+        Route::Home | Route::Automations | Route::Achievements => None,
     };
     let active_srv = crate::servers::runtime::active(s).clone();
     // Probe at most one already-warm location per server when Automations opens (return tab or
