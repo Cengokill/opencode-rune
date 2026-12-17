@@ -6,7 +6,7 @@ use opencode_i18n::{key, t};
 use opencode_ui::palette::Pal;
 use opencode_ui::popup::PopupHost;
 use opencode_ui::seasonal::{Event, Mode, Motion, glyph};
-use opencode_ui::style::busy_glyph;
+use opencode_ui::style::{busy_glyph, busy_glyph_static};
 use opencode_ui::terminal_font::{
     ResolveMode, TERMINAL_FALLBACK, is_live_resolvable, resolve_custom,
 };
@@ -267,7 +267,7 @@ const SEASONAL: PreferenceRow = PreferenceRow::select(
 
 /// The ring and each illustration, in colour and monochrome, with its date. A preview only: it
 /// plays all year and changes nothing.
-fn seasonal_gallery(p: &Pal) -> El {
+fn seasonal_gallery(p: &Pal, quiet: bool) -> El {
     let tile = |key: &'static str, colour: El, mono: Option<El>, name: &'static str, date: &'static str| {
         col()
             .key(key)
@@ -279,7 +279,8 @@ fn seasonal_gallery(p: &Pal) -> El {
             .child(text(date).font(BODY).color(p.muted))
     };
     let of = |key, event, name, date| {
-        let at = |mono| glyph(event, 16.0, p.dark, mono, Motion::Loop);
+        let motion = if quiet { Motion::Still } else { Motion::Loop };
+        let at = |mono| glyph(event, 16.0, p.dark, mono, motion);
         tile(key, at(None), Some(at(Some(p.muted))), name, date)
     };
     row()
@@ -289,7 +290,7 @@ fn seasonal_gallery(p: &Pal) -> El {
         .padding(12.0)
         .flex_wrap()
         .items_start()
-        .child(tile("ring", busy_glyph(&opencode_ui::palette::kit(p), 16.0), None, t!("rune.seasonal.standard"), t!("rune.seasonal.date.standard")))
+        .child(tile("ring", if quiet { busy_glyph_static(p, 16.0) } else { busy_glyph(&opencode_ui::palette::kit(p), 16.0) }, None, t!("rune.seasonal.standard"), t!("rune.seasonal.date.standard")))
         .child(of("fish", Event::Fish, t!("rune.seasonal.fish"), t!("rune.seasonal.date.fish")))
         .child(of("bell", Event::Bell, t!("rune.seasonal.bell"), t!("rune.seasonal.date.bell")))
         .child(of("pumpkin", Event::Pumpkin, t!("rune.seasonal.pumpkin"), t!("rune.seasonal.date.pumpkin")))
@@ -411,7 +412,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         ),
         preferences::render_row(s, p, &REDUCE_MOTION),
         preferences::render_row(s, p, &SEASONAL),
-        ("settings-seasonal-gallery", seasonal_gallery(p)),
+        ("settings-seasonal-gallery", seasonal_gallery(p, s.software_decorative_reduced())),
         preferences::render_row(s, p, &SMOOTH_TIMELINE),
         (
             "settings-text-renderer",

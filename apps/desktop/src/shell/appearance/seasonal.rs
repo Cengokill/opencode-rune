@@ -22,6 +22,8 @@ pub(crate) enum Clock {
 
 enum Event {
     Poll { mode: Mode, now_ms: i64 },
+    /// A story holds one look.
+    Pin(Look),
 }
 
 struct Effects {
@@ -31,7 +33,13 @@ struct Effects {
 }
 
 fn step(clock: &mut Clock, event: Event) -> Effects {
-    let Event::Poll { mode, now_ms } = event;
+    let (mode, now_ms) = match event {
+        Event::Poll { mode, now_ms } => (mode, now_ms),
+        Event::Pin(look) => {
+            *clock = Clock::Pinned(look);
+            return Effects { publish: Some(look), wake_ms: None };
+        }
+    };
     let still = |due_ms: i64| (now_ms < due_ms && now_ms >= due_ms - 60_000).then(|| due_ms - now_ms);
     match *clock {
         Clock::Pinned(look) => Effects { publish: Some(look), wake_ms: None },
@@ -52,8 +60,12 @@ pub(crate) static CLOCK: Slot<Clock> = Slot::new();
 
 /// Holds `look` in this window until the app closes (stories).
 pub(crate) fn pin(s: &mut App, look: Look) {
-    *s.kernel.slots.get_mut(&CLOCK) = Clock::Pinned(look);
-    set_look(look);
+    let mut clock = *s.kernel.slots.get(&CLOCK);
+    let effects = step(&mut clock, Event::Pin(look));
+    *s.kernel.slots.get_mut(&CLOCK) = clock;
+    if let Some(look) = effects.publish {
+        set_look(look);
+    }
 }
 
 fn shown(clock: Clock) -> Look {

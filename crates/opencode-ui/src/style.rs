@@ -644,6 +644,12 @@ pub fn activity_ring_static(p: &Pal, size: f32) -> El {
     if let Some(glyph) = seasonal_glyph(&k, size, busy_ink(&k), seasonal::Motion::Still) {
         return glyph;
     }
+    busy_glyph_static(p, size)
+}
+
+/// [`busy_glyph`] at rest, for loading that is not a working conversation: no [`crate::seasonal`] look.
+pub fn busy_glyph_static(p: &Pal, size: f32) -> El {
+    let k = crate::palette::kit(p);
     el().role("progressbar")
         .label(rune::labels::label(rune::Label::Loading))
         .size(size, size)

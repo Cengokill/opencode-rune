@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 
 pub mod host;
+mod derived;
 mod mode_card;
 pub mod new_navigation;
 pub mod row_layout;
@@ -18,6 +19,8 @@ pub mod jobs;
 pub mod pages;
 mod rows;
 pub use rows::*;
+pub use derived::families;
+use derived::{parse_leader_key, theme_id};
 pub mod preferences;
 pub mod prefs;
 pub mod search;
@@ -241,7 +244,8 @@ impl Default for Settings {
             tab_groups: None,
             sidebar_sections: None,
             smooth_timeline: None,
-            readability: None, seasonal: opencode_ui::seasonal::Mode::default(),
+            readability: None,
+            seasonal: opencode_ui::seasonal::Mode::default(),
             styled_menus: None,
             snooze_tabs: None,
             new_code_mode_timeline: None,
@@ -331,7 +335,8 @@ impl Settings {
         m.insert("notifications".into(), self.notify.to_json());
         m.insert("permissions".into(), json!({ "autoApprove": self.auto_accept, "projects": self.project_auto_accept }));
         m.insert("theme".into(), json!(self.theme));
-        m.insert("reduceMotion".into(), json!(self.reduce_motion.name())); m.insert("seasonalAnimations".into(), json!(self.seasonal.name()));
+        m.insert("reduceMotion".into(), json!(self.reduce_motion.name()));
+        m.insert("seasonalAnimations".into(), json!(self.seasonal.name()));
         m.insert("textRenderer".into(), json!(self.text_renderer.name()));
         m.insert("renderer".into(), json!(self.renderer.name()));
         m.insert("terminalFont".into(), json!(self.terminal_font));
@@ -592,34 +597,6 @@ impl Settings {
         if let Some(window) = system_contrast_window { return window.luminance() < 0.5; }
         matches!(self.scheme, Scheme::Dark) || (self.scheme == Scheme::System && system_dark)
     }
-}
-
-/// The sans and mono font family lists `settings` picks, as `AppSpec::families` and
-/// `Tx::set_font_families` take them: a typed family before the default.
-pub fn families(settings: &Settings) -> (String, String) {
-    let pick = |custom: &str, chosen: &Font, base: &Font| {
-        if custom.is_empty() { chosen.family.to_owned() } else { format!("{}, {}", css_family(custom), base.family) }
-    };
-    (
-        pick(&settings.ui_font_name, &UI_FONTS[settings.ui_font.min(UI_FONTS.len() - 1)], &UI_FONTS[0]),
-        pick(&settings.code_font_name, &CODE_FONTS[settings.code_font.min(CODE_FONTS.len() - 1)], &CODE_FONTS[0]),
-    )
-}
-
-fn parse_leader_key(raw: Option<&str>) -> Option<String> {
-    let s = raw?.trim();
-    if s.is_empty() || s.eq_ignore_ascii_case("none") {
-        return None;
-    }
-    s.parse::<rune::Chord>().ok().map(|c| c.to_string())
-}
-
-/// A saved theme id: one of Desktop's, or a plugin's (`<plugin>:<id>`), kept as written since
-/// plugins register their themes after the settings load.
-fn theme_id(id: &str) -> String {
-    if id.contains(':') { return id.to_owned(); }
-    let all = opencode_ui::themes::all();
-    all.get(opencode_ui::themes::index(id)).map_or_else(|| opencode_ui::themes::DEFAULT.to_owned(), |t| t.id.clone())
 }
 
 /// The preferences, from memory (the boot packet before the first frame): Desktop's
