@@ -43,7 +43,8 @@ pub(super) fn say(s: &mut App, ids: &[&str], last: &[&str]) {
 }
 
 /// One toast each, or one for all when they are many; a press on it shows the achievement, the
-/// last of them when they are many. One sound for all: that of a completed branch before others.
+/// last of them when they are many. One sound for all, in the variant of its branch: that of a
+/// completed branch before others, then that of the last one.
 fn tell(s: &mut App, earned: &[usize], completes: impl Fn(usize) -> bool) -> bool {
     let Some(&last) = earned.last() else { return false };
     let moment = |at| if completes(at) { Moment::Last } else { Moment::One };
@@ -58,9 +59,10 @@ fn tell(s: &mut App, earned: &[usize], completes: impl Fn(usize) -> bool) -> boo
         }
     }
     let sounds = &s.settings.sounds;
-    let sound = if earned.iter().any(|&at| moment(at) == Moment::Last) { &sounds.finale } else { &sounds.achievement };
+    let completed = earned.iter().copied().rfind(|&at| moment(at) == Moment::Last);
+    let sound = if completed.is_some() { &sounds.finale } else { &sounds.achievement };
     if let Some(id) = sound {
-        crate::sounds::play(id);
+        crate::sounds::play_variant(id, all()[completed.unwrap_or(last)].branch.key());
     }
     true
 }

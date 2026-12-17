@@ -82,6 +82,28 @@ const harp = (f) => {
   };
 };
 
+/** A lute: pairs of gut strings, a hair apart, over a round wooden body. */
+const lute = (f) => {
+  const [one, two] = [harp(f), harp(f * 1.003)];
+  let low = 0;
+  return (t) => {
+    low += 0.3 * (one(t) + 0.7 * two(t) - low);
+    return (low + 0.25 * Math.sin(TAU * f * t) * strike(t, 0.003, 0.25)) * Math.exp(-t / 0.9);
+  };
+};
+
+/** A small hand drum: the skin's pitch falls under the slap. */
+const tabor = (f) => {
+  const random = noise(7);
+  let phase = 0;
+  let slap = 0;
+  return (t) => {
+    phase += (TAU * f * (1 + 0.8 * Math.exp(-t / 0.02))) / RATE;
+    slap += 0.2 * (random() - slap);
+    return Math.sin(phase) * strike(t, 0.002, 0.16) + 1.2 * slap * strike(t, 0.001, 0.02);
+  };
+};
+
 /** Brass: a saw whose overtones open with the breath. */
 const brass = (hold) => (f) => (t) => {
   const breath = swell(t, 0.035, hold, 0.16);
@@ -225,6 +247,64 @@ class Tune {
   }
 }
 
+/** `note`, or each of `notes`, `steps` semitones up, as frequencies. */
+const up = (notes, steps) => (Array.isArray(notes) ? notes.map((note) => up(note, steps)) : pitch(notes) * 2 ** (steps / 12));
+
+/**
+ * What tells a branch's achievements apart (`Branch::key`): the same tune `shift` semitones up, and
+ * a light touch `add`ed after its last chord. `at` is when, `on` a note so many semitones over the
+ * chord's root. `third` is the chord's, so many semitones from the major one.
+ */
+const BRANCHES = {
+  /** Two more steps up. */
+  start: { shift: 0, add: (tune, at, on) => tune.run(lute, [on(12), on(16)], at, 0.1, [0.34, 0.3]) },
+  /** The chord once more, spread out. */
+  context: { shift: -2, add: (tune, at, on) => tune.run(harp, [on(0), on(4), on(7), on(12)], at, 0.07, [0.38, 0.5]) },
+  /** A call, answered. */
+  agents: { shift: 2, add: (tune, at, on) => tune.play(lute, on(7), at, 0.36).play(lute, on(12), at + 0.17, 0.32) },
+  /** Two quick knocks on wood. */
+  code: { shift: -1, add: (tune, at, on) => tune.run(marimba, [on(12), on(7)], at, 0.09, [0.26, 0.22]) },
+  /** A glint of glass. */
+  workshop: { shift: 3, add: (tune, at, on) => tune.run(glass(0.35), [on(12), on(19)], at, 0.08, [0.36, 0.28]) },
+  /** Two more steps of the drum. */
+  endurance: { shift: -3, add: (tune, at) => tune.run(tabor, [95, 80], at, 0.15, [0.28, 0.34]) },
+  /** A blip of the console. */
+  meanwhile: { shift: 1, add: (tune, at, on) => tune.run(pulse(0.05, 0.5), [on(12), on(16), on(19)], at, 0.07, [0.4, 0.32]) },
+  /** A minor chord, and a bell far off. */
+  secrets: { shift: 0, third: -1, add: (tune, at, on) => tune.play(bell(0.5), on(7), at, 0.36) },
+};
+const PLAIN = { shift: 0, add: (tune) => tune };
+
+/** Tavern: a lute's run up to its chord, a hand drum under both. */
+const tavern = ({ shift, third = 0, add }) => () => {
+  const tune = new Tune(1.9)
+    .play(tabor, 95, 0, 0.7)
+    .run(lute, up(["D3", "A3", "D4", "F4"], shift), 0, 0.085, [0.8, 0.9])
+    .play(lute, [...up(["G3", "D4", "G4"], shift), up("B4", shift + third)], 0.38, 0.6)
+    .play(tabor, 95, 0.38, 0.8);
+  return add(tune, 0.6, (steps) => up("G4", shift + steps + (steps % 12 === 4 ? third : 0))).room(0.2, 0.9);
+};
+
+/** Fanfare: a call of brass, drums, and the chord it calls for. */
+const fanfare = ({ shift, third = 0, add }) => () => {
+  const tune = new Tune(3.3)
+    .run(brass(0.07), Array(3).fill(up(["G4", "D4"], shift)), 0, 0.125, [0.5, 0.65])
+    .play(brass(0.24), [...up(["C5", "G4"], shift), up("E4", shift + third), up("C4", shift)], 0.375, 0.6)
+    .play(brass(0.2), up(["Bb4", "F4", "D4", "Bb3"], shift), 0.72, 0.6)
+    .play(brass(1.1), [...up(["C5", "G4"], shift), up("E5", shift + third), ...up(["C4", "C3"], shift)], 1.02, 0.6)
+    .run(timpani, up(["G2", "G2", "G2", "C3"], shift), 0, 0.125, [0.4, 0.8])
+    .play(timpani, up("Bb2", shift), 0.72, 0.7).play(timpani, up("C2", shift), 1.02, 1.1)
+    .play(air(0.01, 0.6), 6_000, 1.02, 0.3)
+    .run(glass(0.5), [up("C6", shift), up("E6", shift + third), ...up(["G6", "C7"], shift)], 1.12, 0.09, [0.4, 0.25]);
+  return add(tune, 2.3, (steps) => up("C5", shift + steps + (steps % 12 === 4 ? third : 0))).room(0.34, 1.8);
+};
+
+/** Tune `id`, then the one of each branch. */
+const ofBranches = (id, compose) => ({
+  [id]: compose(PLAIN),
+  ...Object.fromEntries(Object.entries(BRANCHES).map(([branch, change]) => [`${id}-${branch}`, compose(change)])),
+});
+
 /** How loud a sound is, next to the other clips' 0.02 (a tap) to 0.14 (an alert). */
 const LOUDNESS = { success: 0.085, finale: 0.12 };
 
@@ -242,21 +322,11 @@ const TUNES = {
   "success-04": () => new Tune(1.8).run(harp, ["G4", "B4", "D5", "F#5", "A5", "D6"], 0, 0.05, [0.6, 0.95]).play(glass(0.6), ["D6", "A6"], 0.3, 0.22).room(0.32, 1.4),
   /** Quest: two short chords of brass, a bell over the second. */
   "success-05": () => new Tune(1.5).play(brass(0.09), ["G3", "D4", "G4", "B4"], 0, 0.5).play(brass(0.42), ["C4", "G4", "C5", "E5"], 0.17, 0.62).play(glass(0.6), ["C6", "G6"], 0.18, 0.3).play(timpani, "C3", 0.17, 0.5).room(0.3, 1.3),
+  ...ofBranches("success-06", tavern),
 
   // The last achievement of a branch: longer, and unmistakable.
 
-  /** Fanfare: a call of brass, drums, and the chord it calls for. */
-  "finale-01": () =>
-    new Tune(3.3)
-      .run(brass(0.07), [["G4", "D4"], ["G4", "D4"], ["G4", "D4"]], 0, 0.125, [0.5, 0.65])
-      .play(brass(0.24), ["C5", "G4", "E4", "C4"], 0.375, 0.6)
-      .play(brass(0.2), ["Bb4", "F4", "D4", "Bb3"], 0.72, 0.6)
-      .play(brass(1.1), ["C5", "G4", "E5", "C4", "C3"], 1.02, 0.6)
-      .run(timpani, ["G2", "G2", "G2", "C3"], 0, 0.125, [0.4, 0.8])
-      .play(timpani, "Bb2", 0.72, 0.7).play(timpani, "C2", 1.02, 1.1)
-      .play(air(0.01, 0.6), 6_000, 1.02, 0.3)
-      .run(glass(0.5), ["C6", "E6", "G6", "C7"], 1.12, 0.09, [0.4, 0.25])
-      .room(0.34, 1.8),
+  ...ofBranches("finale-01", fanfare),
   /** Apotheosis: a harp opens on a choir that rises to its chord. */
   "finale-02": () =>
     new Tune(4.4)

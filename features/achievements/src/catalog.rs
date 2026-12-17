@@ -85,6 +85,20 @@ impl Branch {
         Self::Secrets,
     ];
 
+    /// Its name in files, such as its variant of a sound.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Context => "context",
+            Self::Agents => "agents",
+            Self::Code => "code",
+            Self::Workshop => "workshop",
+            Self::Endurance => "endurance",
+            Self::Meanwhile => "meanwhile",
+            Self::Secrets => "secrets",
+        }
+    }
+
     pub fn name(self) -> Key {
         match self {
             Self::Start => key!("rune.achievements.branch.debut"),

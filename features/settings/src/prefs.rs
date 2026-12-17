@@ -358,7 +358,7 @@ pub const SOUNDS: &[(&str, opencode_i18n::Key)] = &[
     ("nope-07", opencode_i18n::key!("sound.option.nope07")), ("nope-08", opencode_i18n::key!("sound.option.nope08")), ("nope-09", opencode_i18n::key!("sound.option.nope09")), ("nope-10", opencode_i18n::key!("sound.option.nope10")), ("nope-11", opencode_i18n::key!("sound.option.nope11")), ("nope-12", opencode_i18n::key!("sound.option.nope12")),
     ("yup-01", opencode_i18n::key!("sound.option.yup01")), ("yup-02", opencode_i18n::key!("sound.option.yup02")), ("yup-03", opencode_i18n::key!("sound.option.yup03")), ("yup-04", opencode_i18n::key!("sound.option.yup04")), ("yup-05", opencode_i18n::key!("sound.option.yup05")), ("yup-06", opencode_i18n::key!("sound.option.yup06")),
     // The achievements' own (`scripts/achievement-sounds.mjs`).
-    ("success-01", opencode_i18n::key!("rune.sound.cristal")), ("success-02", opencode_i18n::key!("rune.sound.etincelle")), ("success-03", opencode_i18n::key!("rune.sound.arcade")), ("success-04", opencode_i18n::key!("rune.sound.harpe")), ("success-05", opencode_i18n::key!("rune.sound.quete")),
+    ("success-01", opencode_i18n::key!("rune.sound.cristal")), ("success-02", opencode_i18n::key!("rune.sound.etincelle")), ("success-03", opencode_i18n::key!("rune.sound.arcade")), ("success-04", opencode_i18n::key!("rune.sound.harpe")), ("success-05", opencode_i18n::key!("rune.sound.quete")), ("success-06", opencode_i18n::key!("rune.sound.taverne")),
     ("finale-01", opencode_i18n::key!("rune.sound.fanfare")), ("finale-02", opencode_i18n::key!("rune.sound.apotheose")), ("finale-03", opencode_i18n::key!("rune.sound.record")), ("finale-04", opencode_i18n::key!("rune.sound.carillon")),
 ];
 
@@ -398,7 +398,7 @@ impl Default for Sounds {
             permissions: on("staplebops-02"),
             questions: on("staplebops-05"),
             errors: on("nope-03"),
-            achievement: on("success-01"),
+            achievement: on("success-06"),
             finale: on("finale-01"),
             interface: true,
         }
