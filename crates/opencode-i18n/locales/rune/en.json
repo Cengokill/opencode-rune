@@ -1066,7 +1066,7 @@
   "rune.achievements.earned.feat": "Feat accomplished",
   "rune.achievements.branchDone": "Category complete: {{branch}}",
   "rune.achievements.severalEarned": "Achievements earned: {{total}}",
-  "rune.achievements.earnedOn": "Earned on {{date}}",
+  "rune.achievements.earnedOn": "Earned on {{date}} at {{time}}",
   "rune.achievements.state.earned": "Earned",
   "rune.achievements.state.open": "To earn",
   "rune.achievements.state.locked": "Locked",

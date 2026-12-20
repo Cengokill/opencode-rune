@@ -28,10 +28,15 @@ fn card(p: &Pal, record: &Record, at: usize, tall: bool) -> El {
         (t!("rune.achievements.unknown"), t!("rune.achievements.after", name = I18N.text(before)))
     };
     let state = match (seen, record.earned(at)) {
-        (_, Some(ms)) => t!(
-            "rune.achievements.earnedOn",
-            date = date::format(Style::MonthDayYear, opencode_ui::style::moment(LocalTime::at(ms)))
-        ),
+        // The exact moment, seconds included (Cengokill's fork).
+        (_, Some(ms)) => {
+            let at = LocalTime::at(ms);
+            t!(
+                "rune.achievements.earnedOn",
+                date = date::format(Style::MonthDayYear, opencode_ui::style::moment(at)),
+                time = format!("{:02}:{:02}:{:02}", at.hour, at.minute, at.second)
+            )
+        }
         (Seen::Open, None) => t!("rune.achievements.state.open").to_owned(),
         _ => t!("rune.achievements.state.locked").to_owned(),
     };
