@@ -467,7 +467,9 @@ pub(in crate::shell::view) fn composer_dock_with(
     };
     let (mut dock_buf, mut dock_owned) = ([0u8; 160], String::new());
     let dock_key = super::super::session::stack_region_key(&mut dock_buf, &mut dock_owned, "composer-dock-", target);
-    rune::region_with(dock_key, (dock_hash, is_child, missing, free_limited, body_hash), || {
+    // Issue #11: with the status bar on, the dock gives some of its bottom padding to the bar.
+    let lift = if crate::session::composer::status_bar::enabled(s) { super::status_bar::LIFT } else { 0.0 };
+    rune::region_with(dock_key, (dock_hash, is_child, missing, free_limited, body_hash, lift.to_bits()), || {
         // Child/subagent sessions hide the prompt composer, queue, and free-limit panel, showing
         // only any active question/permission dock (mb-2) above the quiet `SubagentBar`
         // (`packages/app/src/session/composer/session-composer-region.tsx:41,68-111`).
@@ -542,7 +544,7 @@ pub(in crate::shell::view) fn composer_dock_with(
                 .w_full()
                 .center()
                 .px(super::super::DOCK_SIDE)
-                .pb(super::super::DOCK_SIDE)
+                .pb(super::super::DOCK_SIDE - lift)
                 .children(queue)
                 .children(go_tray)
                 .child(body)

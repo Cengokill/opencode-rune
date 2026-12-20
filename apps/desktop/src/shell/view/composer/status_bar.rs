@@ -13,10 +13,13 @@ use crate::popup::{self, Item, Menu, MenuButton as _};
 use super::super::header::plugins::{Summary, compact_progress_circle, summary, toggle_context_popover};
 
 const BAR_H: f32 = 28.0;
+/// Points the bar rides up toward the box (`dock.rs` takes them off the dock's bottom padding).
+pub(in crate::shell::view) const LIFT: f32 = 4.0;
 const GAUGE_KEY: &str = "status-context";
 
-/// The bar for session `id`, or `None` while it is off. Its row is 36 pt tall for 28 pt buttons,
-/// which sit at its top so they stay close under the box.
+/// The bar for session `id`, or `None` while it is off. The composer dock gives up `LIFT` points
+/// of its bottom padding while the bar is on (`dock.rs`) and the bar takes them back below, so the box
+/// stays where it was and the bar sits that much closer to it.
 pub(in crate::shell::view) fn bar(s: &App, p: &Pal, id: &str) -> Option<El> {
     if !crate::session::composer::status_bar::enabled(s) {
         return None;
@@ -64,7 +67,7 @@ pub(in crate::shell::view) fn draft_bar(s: &App, p: &Pal) -> Option<El> {
         .min_h(36.0)
         .px(8.0)
         .gap(2.0)
-        .items_start()
+        .center_y()
         .child(el().key("status-room").grow(1.0).min_w(0.0))
         .children(super::pickers_for_bar(s, p));
     Some(col().key("status-bar").w_full().child(line))
@@ -120,7 +123,7 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
             });
         });
 
-    let mut line = row().key("status-bar-line").w_full().min_h(36.0).px(8.0).gap(2.0).items_start().child(project_btn).child(place_btn);
+    let mut line = row().key("status-bar-line").w_full().min_h(36.0).px(8.0).gap(2.0).center_y().child(project_btn).child(place_btn);
     if let Some(branch) = branch {
         let (copied, bproj) = (branch.clone(), pproj);
         let branch_btn = ghost("status-branch", &branch)
@@ -162,5 +165,5 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
             .child(compact_progress_circle(p, u.percent.unwrap_or(0)));
         line = line.child(gauge);
     }
-    col().key("status-bar").w_full().center().px(DOCK_SIDE).child(line.max_w(session_view::style::dock_w() - 2.0 * DOCK_SIDE))
+    col().key("status-bar").w_full().center().px(DOCK_SIDE).pb(LIFT).child(line.max_w(session_view::style::dock_w() - 2.0 * DOCK_SIDE))
 }
