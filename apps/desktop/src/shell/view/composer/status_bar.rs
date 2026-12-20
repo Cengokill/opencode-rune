@@ -195,17 +195,34 @@ fn usage_words(u: &Summary) -> String {
     }
 }
 
-/// The gauge's figures over it while it is hovered or focused, white on black in either theme, as
-/// the Claude Code app's (Cengokill's fork, a deliberate difference from the app's own tooltips).
+/// The gauge's figures centred over it while it is hovered or focused, white on black in either
+/// theme, as the Claude Code app's (Cengokill's fork, a deliberate difference from the app's own tooltips).
+/// Where the pane ends too soon for that, it moves left just enough to stay whole.
 fn usage_tip(words: String) -> El {
-    row()
+    // Room on both sides of the gauge for the widest figures, so the box centres on it.
+    const ROOM: f32 = 120.0;
+    let tip = row()
         .key("context-tip")
-        .pin(None, None, Some(0.0), Some(BAR_H + 4.0))
         .px(8.0)
         .py(4.0)
         .radius(6.0)
         .fill(rune::Color::BLACK)
         .a11y_hidden()
         .group_opacity(0.0, 1.0)
-        .child(text(words).font(TIP_TEXT).color(rune::Color::WHITE).nowrap())
+        .child(text(words).font(TIP_TEXT).color(rune::Color::WHITE).nowrap());
+    let shift = tip_shift();
+    row()
+        .key("context-tip-room")
+        .pin(Some(-ROOM - shift), None, Some(shift - ROOM), Some(BAR_H + 4.0))
+        .justify_center()
+        .child(tip)
+}
+
+/// How far left of centre the tooltip sits so it ends 8 points inside the session's pane.
+fn tip_shift() -> f32 {
+    let right = rune::memo::layout_with("session", |r| (r[0] + r[2]).round() as i32);
+    let middle = rune::memo::layout_with(GAUGE_KEY, |r| (r[0] + r[2] / 2.0).round() as i32);
+    let width = rune::memo::layout_with("context-tip", |r| r[2].ceil() as i32);
+    let (Some(right), Some(middle), Some(width)) = (right, middle, width) else { return 0.0 };
+    (middle + (width + 1) / 2 + 8 - right).max(0) as f32
 }
