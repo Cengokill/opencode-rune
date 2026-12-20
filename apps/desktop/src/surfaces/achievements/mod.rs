@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod announce;
+pub mod beacon;
 pub mod events;
 mod glance;
 pub mod report;
@@ -46,6 +47,8 @@ impl State {
 }
 
 pub(crate) static ACHIEVEMENTS: Slot<State> = Slot::new();
+/// The sidebar button's state (`beacon`).
+pub(crate) static BEACON: Slot<beacon::Beacon> = Slot::new();
 
 /// Opens the page, or goes back to the tab it was opened from when it already shows.
 pub fn toggle(s: &mut App, tx: &mut Tx) {
@@ -67,6 +70,7 @@ pub fn open(s: &mut App, tx: &mut Tx) {
         *s.gestures.home_return_tab = Some(cur);
     }
     *s.route = Route::Achievements;
+    beacon::send(s, beacon::Event::Opened, tx);
     report::signal(s, Signal::Did("curieux"));
     if !rune::Tracked::untracked(&s.running).is_empty() {
         report::signal(s, Signal::Did("touriste"));
@@ -94,6 +98,7 @@ impl Feature<App> for AchievementsFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&ACHIEVEMENTS);
+        builder.register_slot(&BEACON);
         builder.register_slot(&glance::GLANCE);
         builder.add_command(
             CommandEntry::<App>::from_key(
@@ -105,5 +110,6 @@ impl Feature<App> for AchievementsFeature {
             .section("view"),
         );
         builder.schedule(crate::tick::stage::REACT_STATUS, "achievements.poll", glance::poll);
+        builder.schedule(crate::tick::stage::REACT_STATUS, "achievements.beacon", beacon::poll);
     }
 }

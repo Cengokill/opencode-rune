@@ -40,18 +40,53 @@ static CLIPS: &[(&str, &[u8])] = clips![
 
 /// Plays sound `id` now, stopping any sound still playing. Unknown ids play nothing.
 pub fn play(id: &str) {
+    play_at(id, 100);
+}
+
+/// Plays sound `id` at `percent` of its volume (0 to 100).
+pub fn play_at(id: &str, percent: u8) {
     if crate::headless() {
         return;
     }
     if let Some((_, wav)) = CLIPS.iter().find(|(c, _)| *c == id) {
-        platform::play(id, wav);
+        platform::play(id, wav, percent.min(100));
     }
 }
 
-/// Plays the `variant` of sound `id`, or `id` itself when it has none.
-pub fn play_variant(id: &str, variant: &str) {
+/// Plays the `variant` of sound `id` at `percent`, or `id` itself when it has none.
+pub fn play_variant_at(id: &str, variant: &str, percent: u8) {
     let own = CLIPS.iter().map(|(c, _)| *c).find(|c| c.strip_prefix(id).and_then(|rest| rest.strip_prefix('-')) == Some(variant));
-    play(own.unwrap_or(id));
+    play_at(own.unwrap_or(id), percent);
+}
+
+/// Whether `id` is one of the achievements' clips, which follow their own volume
+/// (Cengokill's fork).
+pub fn is_achievement(id: &str) -> bool {
+    id.starts_with("success-") || id.starts_with("finale-")
+}
+
+/// Bytes of silence after a scaled clip.
+#[cfg(target_os = "windows")]
+const TAIL: usize = 128 * 1024;
+
+/// The 16-bit PCM `wav` with every sample scaled to `percent`: its own bytes when it is not that.
+#[cfg(target_os = "windows")]
+fn scaled(wav: &[u8], percent: u8) -> Option<Vec<u8>> {
+    let is = |at: usize, tag: &[u8]| wav.get(at..at + tag.len()) == Some(tag);
+    let bits = wav.get(34..36).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    if !(is(0, b"RIFF") && is(8, b"WAVE") && is(36, b"data") && bits == Some(16)) {
+        return None;
+    }
+    // `PlaySound` may read past the end of a clip in memory; the clips linked into the program are
+    // followed by silence, so a copy in the heap gets silence after it too, not what the heap holds.
+    let mut out = Vec::with_capacity(wav.len() + TAIL);
+    out.extend_from_slice(wav);
+    out.resize(wav.len() + TAIL, 0);
+    for sample in out.get_mut(44..wav.len())?.as_chunks_mut::<2>().0 {
+        let v = i32::from(i16::from_le_bytes(*sample)) * i32::from(percent) / 100;
+        *sample = (v as i16).to_le_bytes();
+    }
+    Some(out)
 }
 
 /// Bounded claim set for sounds already played this run (`MAX_CLAIMED` in
@@ -179,6 +214,7 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
 #[allow(unsafe_code)]
 mod platform {
     use std::ffi::c_void;
+    use std::sync::Mutex;
 
     const SND_ASYNC: u32 = 0x0001;
     const SND_NODEFAULT: u32 = 0x0002;
@@ -189,13 +225,24 @@ mod platform {
         fn PlaySoundW(sound: *const u16, module: *mut c_void, flags: u32) -> i32;
     }
 
-    /// `PlaySound` straight from the clip in memory: asynchronous, replacing what plays.
-    pub fn play(_: &str, wav: &'static [u8]) {
-        // SAFETY: `wav` is a whole WAV file that lives for the program, as SND_MEMORY with
-        // SND_ASYNC needs; a null module is allowed with SND_MEMORY.
+    /// The quieter copy of the clip that plays, kept until the next sound replaces it.
+    static QUIET: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+    /// `PlaySound` straight from the clip in memory: asynchronous, replacing what plays. Below
+    /// full volume the clip's samples are scaled first, as `PlaySound` has no volume.
+    pub fn play(_: &str, wav: &'static [u8], percent: u8) {
+        let quiet = if percent < 100 { super::scaled(wav, percent) } else { None };
+        let mut held = QUIET.lock().unwrap_or_else(|e| e.into_inner());
+        let old = quiet.map(|q| std::mem::replace(&mut *held, q));
+        let data: &[u8] = if old.is_some() { &held } else { wav };
+        // SAFETY: `data` is a whole WAV file that stays alive and unmoved until the next call:
+        // `wav` lives for the program, and the scaled copy sits in `QUIET`, which this lock keeps
+        // and only a later call replaces, after its own `PlaySoundW` has stopped this one. SND_MEMORY
+        // with SND_ASYNC needs this; a null module is allowed with SND_MEMORY.
         unsafe {
-            PlaySoundW(wav.as_ptr().cast(), std::ptr::null_mut(), SND_ASYNC | SND_NODEFAULT | SND_MEMORY);
+            PlaySoundW(data.as_ptr().cast(), std::ptr::null_mut(), SND_ASYNC | SND_NODEFAULT | SND_MEMORY);
         }
+        drop(old);
     }
 }
 
@@ -209,8 +256,9 @@ mod platform {
         static PLAYING: RefCell<Option<web_sys::HtmlAudioElement>> = const { RefCell::new(None) };
     }
 
-    pub fn play(id: &str, _: &'static [u8]) {
+    pub fn play(id: &str, _: &'static [u8], percent: u8) {
         let Ok(audio) = web_sys::HtmlAudioElement::new_with_src(&format!("sounds/{id}.wav")) else { return };
+        audio.set_volume(f64::from(percent) / 100.0);
         // A page may play sound only after the person has used it; until then the browser refuses,
         // and the refusal is no error of ours.
         if let Ok(playing) = audio.play() {
@@ -243,7 +291,7 @@ mod platform {
     /// PulseAudio's `paplay`, or ALSA's `aplay` elsewhere. It plays from the app's cache folder,
     /// written there atomically on first use; a packaged macOS app plays the file in its bundle.
     #[cfg(not(bundle_assets))]
-    pub fn play(id: &str, wav: &'static [u8]) {
+    pub fn play(id: &str, wav: &'static [u8], percent: u8) {
         let Some(dir) = crate::dirs::data().map(|d| d.join("sounds")) else { return };
         let path = dir.join(format!("{id}.wav"));
         let ticket = GENERATION.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
@@ -254,13 +302,13 @@ mod platform {
                 if GENERATION.load(Ordering::Acquire) != ticket || !ensure_cached(&dir, &path, wav) {
                     return;
                 }
-                run(&path, ticket);
+                run(&path, ticket, percent);
             })
             .ok();
     }
 
     #[cfg(bundle_assets)]
-    pub fn play(id: &str, _: &'static [u8]) {
+    pub fn play(id: &str, _: &'static [u8], percent: u8) {
         let Some(path) = crate::bundle::path(&format!("sounds/{id}.wav")) else { return };
         let ticket = GENERATION.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
         WAKE.notify_all();
@@ -270,7 +318,7 @@ mod platform {
                 if GENERATION.load(Ordering::Acquire) != ticket {
                     return;
                 }
-                run(&path, ticket);
+                run(&path, ticket, percent);
             })
             .ok();
     }
@@ -353,7 +401,18 @@ mod platform {
         }
     }
 
-    fn run(path: &Path, ticket: u64) {
+    /// The player's own volume argument for `percent`, when it has one; `aplay` has none.
+    fn volume_args(player: &str, percent: u8) -> Vec<String> {
+        let unit = f32::from(percent) / 100.0;
+        match player {
+            "afplay" => vec!["-v".into(), unit.to_string()],
+            "pw-play" => vec!["--volume".into(), unit.to_string()],
+            "paplay" => vec![format!("--volume={}", (unit * 65536.0).round() as u32)],
+            _ => Vec::new(),
+        }
+    }
+
+    fn run(path: &Path, ticket: u64, percent: u8) {
         let players: &[&str] = if cfg!(target_os = "macos") {
             &["afplay"]
         } else {
@@ -373,6 +432,7 @@ mod platform {
                     return;
                 }
                 let Ok(child) = Command::new(player)
+                    .args(volume_args(player, percent))
                     .arg(path)
                     .stdin(Stdio::null())
                     .stdout(Stdio::null())
