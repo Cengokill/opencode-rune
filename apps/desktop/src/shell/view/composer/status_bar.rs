@@ -13,6 +13,8 @@ use crate::popup::{self, Item, Menu, MenuButton as _};
 use super::super::header::plugins::{Summary, compact_progress_circle, summary, toggle_context_popover};
 
 const BAR_H: f32 = 28.0;
+/// How far the bar rides up toward the box, in points (the row is taller than its buttons).
+const RAISE: f32 = -6.0;
 const GAUGE_KEY: &str = "status-context";
 
 /// The bar for session `id`, or `None` while it is off.
@@ -66,7 +68,7 @@ pub(in crate::shell::view) fn draft_bar(s: &App, p: &Pal) -> Option<El> {
         .center_y()
         .child(el().key("status-room").grow(1.0).min_w(0.0))
         .children(super::pickers_for_bar(s, p));
-    Some(col().key("status-bar").w_full().child(line))
+    Some(col().key("status-bar").w_full().mt(RAISE).child(line))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -161,5 +163,5 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
             .child(compact_progress_circle(p, u.percent.unwrap_or(0)));
         line = line.child(gauge);
     }
-    col().key("status-bar").w_full().center().px(DOCK_SIDE).child(line.max_w(session_view::style::dock_w() - 2.0 * DOCK_SIDE))
+    col().key("status-bar").w_full().center().px(DOCK_SIDE).mt(RAISE).child(line.max_w(session_view::style::dock_w() - 2.0 * DOCK_SIDE))
 }
