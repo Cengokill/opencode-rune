@@ -16,6 +16,7 @@ const BAR_H: f32 = 28.0;
 const BAR_TEXT: rune::TextStyle = rune::TextStyle::new(14.0, 440.0).lh(16.0).tracking(-0.04);
 /// Points the bar rides up toward the box (`dock.rs` takes them off the dock's bottom padding).
 pub(in crate::shell::view) const LIFT: f32 = 8.0;
+const TIP_TEXT: rune::TextStyle = rune::TextStyle::new(12.0, 530.0).lh(16.0).features("\"tnum\"");
 const GAUGE_KEY: &str = "status-context";
 
 /// The bar for session `id`, or `None` while it is off. The composer dock gives up `LIFT` points
@@ -45,7 +46,7 @@ pub(in crate::shell::view) fn bar(s: &App, p: &Pal, id: &str) -> Option<El> {
         id,
         (name.as_str(), dir.as_str(), branch.as_deref(), worktree, narrow),
         (&selection.model, selection.agent.as_str()),
-        usage.map(|u| (u.total, u.percent, u.cost.to_bits())),
+        usage.map(|u| (u.total, u.limit, u.percent, u.cost.to_bits())),
         crate::session::composer::status_bar::enabled(s),
     );
     let badge = crate::icons::badge(s, p, project, &name);
@@ -152,20 +153,59 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
         line = line.children(super::pickers_for_bar(s, p));
     }
     if let Some(u) = usage {
-        let label = if u.percent.is_some_and(|pc| pc >= 80) { t!("rune.statusBar.tipHigh") } else { t!("rune.statusBar.tip") };
+        let hint = if u.percent.is_some_and(|pc| pc >= 80) { t!("rune.statusBar.tipHigh") } else { t!("rune.statusBar.tip") };
+        let figures = usage_words(&u);
         let gauge = row()
             .key(GAUGE_KEY)
             .role("button")
-            .label(label)
-            .help(label)
+            .label(format!("{figures}. {hint}"))
+            .hover_group()
             .size(26.0 + 12.0, BAR_H)
             .center()
             .radius(opencode_ui::style::r(6.0))
             .hover(p.hover)
             .press(p.pressed)
             .on_press(|s: &mut App, tx: &mut Tx| toggle_context_popover(s, GAUGE_KEY, Side::Top, tx))
-            .child(context_bar(p, u.percent.unwrap_or(0)));
+            .child(context_bar(p, u.percent.unwrap_or(0)))
+            .child(usage_tip(figures));
         line = line.child(gauge);
     }
     col().key("status-bar").w_full().center().px(DOCK_SIDE).pb(LIFT).child(line.max_w(session_view::style::dock_w() - 2.0 * DOCK_SIDE))
+}
+
+/// `n` tokens as the gauge's tooltip writes them: `190,2 k`, `400 k`, `1 M`.
+fn tokens(n: u64) -> String {
+    // From 999 950 on, one decimal of thousands would round to 1000.
+    if n >= 999_950 {
+        t!("rune.statusBar.millions", n = opencode_i18n::decimal(n as f64 / 1e6, 1))
+    } else if n >= 1_000 {
+        t!("rune.statusBar.thousands", n = opencode_i18n::decimal(n as f64 / 1e3, 1))
+    } else {
+        n.to_string()
+    }
+}
+
+/// The context used, its window and the share of it; the count alone when the window isn't known.
+fn usage_words(u: &Summary) -> String {
+    match (u.limit, u.percent) {
+        (Some(limit), Some(percent)) => {
+            t!("rune.statusBar.usage", used = tokens(u.total), limit = tokens(limit), percent = percent)
+        }
+        _ => t!("rune.statusBar.usageUnknown", used = tokens(u.total)),
+    }
+}
+
+/// The gauge's figures over it while it is hovered or focused, white on black in either theme, as
+/// the Claude Code app's (Cengokill's fork, a deliberate difference from the app's own tooltips).
+fn usage_tip(words: String) -> El {
+    row()
+        .key("context-tip")
+        .pin(None, None, Some(0.0), Some(BAR_H + 4.0))
+        .px(8.0)
+        .py(4.0)
+        .radius(6.0)
+        .fill(rune::Color::BLACK)
+        .a11y_hidden()
+        .group_opacity(0.0, 1.0)
+        .child(text(words).font(TIP_TEXT).color(rune::Color::WHITE).nowrap())
 }
