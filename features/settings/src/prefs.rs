@@ -375,6 +375,19 @@ pub struct Sounds {
     pub finale: Option<String>,
     /// Interface sounds: the wordmark's.
     pub interface: bool,
+    /// Volume of the achievements' sounds, 0 to 100 percent (Cengokill's fork).
+    pub achievement_volume: u8,
+    /// How an earned achievement shows (Cengokill's fork).
+    pub achievement_display: AchievementDisplay,
+}
+
+/// The achievements' sound volume by default, in percent.
+pub const ACHIEVEMENT_VOLUME: u8 = 25;
+
+choice! {
+    /// How an achievement just earned shows: the full toast and a highlighted sidebar button, or a
+    /// small quiet toast (Cengokill's fork).
+    AchievementDisplay { Normal => "normal", "rune.settings.achievementDisplay.normal", Discreet => "discreet", "rune.settings.achievementDisplay.discreet" } default Normal
 }
 
 /// The sound of one event, in [`Sounds`].
@@ -401,6 +414,8 @@ impl Default for Sounds {
             achievement: on("success-06"),
             finale: on("finale-01"),
             interface: true,
+            achievement_volume: ACHIEVEMENT_VOLUME,
+            achievement_display: AchievementDisplay::Normal,
         }
     }
 }
@@ -415,12 +430,19 @@ impl Sounds {
             json.insert(event.to_owned(), now.or(usual).unwrap_or_default().into());
         }
         json.insert("interfaceEnabled".to_owned(), self.interface.into());
+        json.insert("achievementVolume".to_owned(), self.achievement_volume.into());
+        json.insert("achievementDisplay".to_owned(), self.achievement_display.name().into());
         json.into()
     }
 
     /// Desktop's shape: each event's `<kind>Enabled` and its sound id.
     pub fn from_json(v: &serde_json::Value) -> Sounds {
-        let mut sounds = Sounds { interface: v["interfaceEnabled"].as_bool().unwrap_or(true), ..Sounds::default() };
+        let mut sounds = Sounds {
+            interface: v["interfaceEnabled"].as_bool().unwrap_or(true),
+            achievement_volume: v["achievementVolume"].as_u64().map_or(ACHIEVEMENT_VOLUME, |n| n.min(100) as u8),
+            achievement_display: AchievementDisplay::parse(v["achievementDisplay"].as_str()),
+            ..Sounds::default()
+        };
         for (event, of) in SOUND_EVENTS {
             let sound = of(&mut sounds);
             if v[format!("{event}Enabled")].as_bool() == Some(false) {

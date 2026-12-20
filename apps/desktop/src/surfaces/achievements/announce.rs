@@ -1,6 +1,7 @@
 //! Announces the achievements earned: a toast (`view::toast` draws it) and a sound.
 
 use opencode_feature_achievements::{all, find};
+use opencode_feature_settings::AchievementDisplay;
 use opencode_i18n::{I18N, t};
 
 use super::store;
@@ -9,6 +10,8 @@ use crate::status_toast::{self, DesktopToastAction, Entry};
 
 /// Seconds an achievement's toast shows.
 const TOAST_SECS: f64 = 8.0;
+/// Seconds a discreet toast shows.
+const QUIET_SECS: f64 = 4.0;
 /// Past this many at once, one toast says how many.
 const TOASTS: usize = 3;
 
@@ -17,6 +20,16 @@ const TOASTS: usize = 3;
 pub struct Earned {
     pub at: usize,
     pub moment: Moment,
+    pub style: Style,
+}
+
+/// How the toast draws, from Settings › Notifications › Achievement display.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// The whole card, and the sidebar button lights up.
+    Full,
+    /// A small quiet card, and nothing else.
+    Quiet,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,21 +61,29 @@ pub(super) fn say(s: &mut App, ids: &[&str], last: &[&str]) {
 fn tell(s: &mut App, earned: &[usize], completes: impl Fn(usize) -> bool) -> bool {
     let Some(&last) = earned.last() else { return false };
     let moment = |at| if completes(at) { Moment::Last } else { Moment::One };
+    let style = match s.settings.sounds.achievement_display {
+        AchievementDisplay::Normal => Style::Full,
+        AchievementDisplay::Discreet => Style::Quiet,
+    };
     if earned.len() > TOASTS {
         let names: Vec<_> = earned.iter().map(|&at| I18N.text(all()[at].name)).collect();
-        toast(s, t!("rune.achievements.severalEarned", total = earned.len()), names.join(" · "), Earned { at: last, moment: Moment::Several });
+        toast(s, t!("rune.achievements.severalEarned", total = earned.len()), names.join(" · "), Earned { at: last, moment: Moment::Several, style });
     } else {
         for &at in earned {
             let a = &all()[at];
             let about = format!("{} · {}", I18N.text(a.name), I18N.text(a.how));
-            toast(s, I18N.text(a.grade.earned()).to_owned(), about, Earned { at, moment: moment(at) });
+            toast(s, I18N.text(a.grade.earned()).to_owned(), about, Earned { at, moment: moment(at), style });
         }
+    }
+    if style == Style::Full {
+        let now = *s.clock;
+        super::beacon::step(s.kernel.slots.get_mut(&super::BEACON), super::beacon::Event::Earned { now });
     }
     let sounds = &s.settings.sounds;
     let completed = earned.iter().copied().rfind(|&at| moment(at) == Moment::Last);
     let sound = if completed.is_some() { &sounds.finale } else { &sounds.achievement };
     if let Some(id) = sound {
-        crate::sounds::play_variant(id, all()[completed.unwrap_or(last)].branch.key());
+        crate::sounds::play_variant_at(id, all()[completed.unwrap_or(last)].branch.key(), sounds.achievement_volume);
     }
     true
 }
@@ -70,5 +91,6 @@ fn tell(s: &mut App, earned: &[usize], completes: impl Fn(usize) -> bool) -> boo
 /// Its words are for a screen reader too; `view::toast` draws them.
 fn toast(s: &mut App, title: String, about: String, earned: Earned) {
     let entry = Entry { press: Some(DesktopToastAction::Achievement(earned)), ..Entry::new(title, Some(about), false) };
-    status_toast::show(s, entry, Some(TOAST_SECS));
+    let secs = if earned.style == Style::Quiet { QUIET_SECS } else { TOAST_SECS };
+    status_toast::show(s, entry, Some(secs));
 }

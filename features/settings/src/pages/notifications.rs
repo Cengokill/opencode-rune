@@ -5,12 +5,13 @@
 use opencode_i18n::{key, t};
 use opencode_ui::palette::Pal;
 use opencode_ui::popup::PopupHost;
-use rune::{El, col};
+use rune::{Color, Drag, El, Key, KeyEvent, Phase, TextStyle, Tx, col, el, row, text};
+use opencode_ui::focus::FocusExt;
 
 use super::{header, page_with};
 use crate::host::SettingsHost;
 use crate::preferences::{self, ChoiceCurrent, ChoiceWrite, PreferenceKey, PreferencePage, PreferenceRow, RowDescription};
-use crate::prefs;
+use crate::prefs::{self, AchievementDisplay, Choice as _};
 use crate::types::NotifyKind;
 use crate::{change_settings, list};
 
@@ -96,6 +97,16 @@ pub(crate) const SOUND_PREFERENCES: &[PreferenceRow] = &[
     sound_row("settings-sounds-errors", "settings-sounds-errors-select", key!("settings.general.sounds.errors.title"), key!("settings.general.sounds.errors.description"), errors_sound, |s, id, _| set_sound(s, |x| &mut x.errors, id), "sound audio errors"),
     sound_row("settings-sounds-achievement", "settings-sounds-achievement-select", key!("rune.settings.sounds.achievement.title"), key!("rune.settings.sounds.achievement.description"), achievement_sound, |s, id, _| set_sound(s, |x| &mut x.achievement, id), "sound audio achievements trophy"),
     sound_row("settings-sounds-finale", "settings-sounds-finale-select", key!("rune.settings.sounds.finale.title"), key!("rune.settings.sounds.finale.description"), finale_sound, |s, id, _| set_sound(s, |x| &mut x.finale, id), "sound audio achievements trophy category"),
+    PreferenceRow::choice::<AchievementDisplay>(
+        PreferencePage::Notifications,
+        PreferenceKey::new("settings-achievement-display", "settings-achievement-display-select"),
+        key!("rune.settings.achievementDisplay.title"),
+        RowDescription::Static(key!("rune.settings.achievementDisplay.description")),
+        |s| s.sounds.achievement_display.name(),
+        |x, id| x.sounds.achievement_display = AchievementDisplay::parse(Some(id)),
+    )
+    .section(SOUNDS)
+    .keywords("achievements trophy toast discreet quiet display"),
     PreferenceRow::switch(
         PreferencePage::Notifications,
         PreferenceKey::new("settings-sounds-interface", "sounds-interface-switch"),
@@ -110,11 +121,108 @@ pub(crate) const SOUND_PREFERENCES: &[PreferenceRow] = &[
 
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     let notify = preferences::render_rows(s, p, NOTIFY_PREFERENCES);
-    let sounds = preferences::render_rows(s, p, SOUND_PREFERENCES);
+    let mut sounds = preferences::render_rows(s, p, SOUND_PREFERENCES);
+    // After the achievements' two sounds, where their volume belongs.
+    let at = sounds.iter().position(|(target, _)| *target == "settings-sounds-finale").map_or(sounds.len(), |i| i + 1);
+    sounds.insert(at, ("settings-sounds-achievement-volume", volume_row(s, p)));
     let body = col()
         .w_full()
         .gap(32.0)
         .child(super::section(p, "settings-notifications-section", Some(t!("settings.general.section.notifications")), list(p, "notifications-list", super::rows(s, p, 20.0, notify))))
         .child(super::section(p, "settings-sounds-section", Some(t!("settings.general.section.sounds")), list(p, "sounds-list", super::rows(s, p, 20.0, sounds))));
     page_with(p, "settings-notifications-page", header(p, t!("settings.tab.notifications"), t!("settings.notifications.description")), body, true)
+}
+
+const BODY: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
+const VALUE: TextStyle = TextStyle::new(13.0, 530.0).lh(16.0).tracking(-0.04);
+/// The slider's width, track and thumb included.
+const SLIDER_W: f32 = 180.0;
+
+/// The achievements' volume: a slider and its value in percent (Cengokill's fork, no counterpart
+/// in the official app).
+fn volume_row<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
+    let pct = s.settings().sounds.achievement_volume.min(100);
+    let frac = f32::from(pct) / 100.0;
+    let accent = p.bg_accent.mix(Color::WHITE, 0.1);
+    let track_bg = if p.dark { p.layer2 } else { p.q.layer4 };
+    let track = el()
+        .key("achievement-volume-track")
+        .pin(Some(8.0), Some(13.0), Some(8.0), None)
+        .h(2.0)
+        .radius(1.0)
+        .fill(track_bg)
+        .child(el().key("progress").pin(Some(0.0), Some(0.0), None, Some(0.0)).w_frac(frac).radius(1.0).fill(accent));
+    let thumb = row()
+        .key("thumb-lane")
+        .pin(Some(0.0), Some(6.0), Some(0.0), None)
+        .h(16.0)
+        .child(el().grow(frac))
+        .child(
+            el().key("thumb")
+                .size(16.0, 16.0)
+                .radius(8.0)
+                .center()
+                .gradient(p.bg_accent.mix(Color::WHITE, 0.2), p.bg_accent)
+                .border(0.5, p.q.border_strong)
+                .child(el().size(8.0, 8.0).radius(4.0).fill(p.switch_thumb).border(0.5, p.q.border_strong)),
+        )
+        .child(el().grow(1.0 - frac));
+    let slider = el()
+        .key("achievement-volume-slider")
+        .role("slider")
+        .label_static(t!("rune.settings.achievementVolume.title"))
+        .range_value(f64::from(pct), 0.0, 100.0)
+        .range_step(5.0)
+        .focusable(true)
+        .focus_default(p)
+        .radius(4.0)
+        .w(SLIDER_W)
+        .h(28.0)
+        .on_drag(|s: &mut H, g: &mut Drag, tx: &mut Tx| drag_volume(s, g, tx))
+        .on_key(|s: &mut H, ev: &KeyEvent, tx: &mut Tx| key_volume(s, ev, tx))
+        .child(row().key("achievement-volume-scale").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(track).child(thumb));
+    let control = row().gap(12.0).center_y().child(slider).child(text(format!("{pct} %")).font(VALUE).color(p.text).w(40.0));
+    let about = text(t!("rune.settings.achievementVolume.description")).font(BODY).color(p.muted).wrap();
+    crate::setting_with(p, "settings-sounds-achievement-volume", t!("rune.settings.achievementVolume.title"), about, control, false)
+}
+
+fn set_volume(s: &mut dyn SettingsHost, pct: u8) {
+    let pct = pct.min(100);
+    change_settings(s, |x| x.sounds.achievement_volume = pct);
+}
+
+/// Plays the achievements' usual sound at the volume just set.
+fn preview_volume(s: &mut dyn SettingsHost) {
+    if let Some(id) = s.settings().sounds.achievement.clone() {
+        s.play_sound(&id);
+    }
+}
+
+fn drag_volume(s: &mut dyn SettingsHost, g: &Drag, tx: &mut Tx) {
+    tx.instant();
+    if matches!(g.phase, Phase::Down | Phase::Move) {
+        let x = ((g.x - 8.0) / (g.w - 16.0).max(1.0)).clamp(0.0, 1.0);
+        let x = if opencode_i18n::direction() == opencode_i18n::Direction::Rtl { 1.0 - x } else { x };
+        set_volume(s, (x * 20.0).round() as u8 * 5);
+    } else if g.phase == Phase::Up {
+        preview_volume(s);
+    }
+}
+
+fn key_volume(s: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let at = s.settings().sounds.achievement_volume.min(100);
+    let rtl = opencode_i18n::direction() == opencode_i18n::Direction::Rtl;
+    let to = match ev.key {
+        Key::Left if rtl => at.saturating_add(5),
+        Key::Right if rtl => at.saturating_sub(5),
+        Key::Left | Key::Down => at.saturating_sub(5),
+        Key::Right | Key::Up => at.saturating_add(5),
+        Key::Home => 0,
+        Key::End => 100,
+        _ => return false,
+    };
+    tx.instant();
+    set_volume(s, to);
+    preview_volume(s);
+    true
 }

@@ -12,12 +12,16 @@ use opencode_ui::palette::Pal;
 use rune::{Beat, Color, Easing, El, Icon, Sequence, Shadow, ShadowBeat, ShadowSequence, TextStyle, col, el, icon, row, text};
 
 use super::{BODY, node, tint};
-use crate::achievements::announce::{Earned, Moment};
+use crate::achievements::announce::{Earned, Moment, Style};
 
 const OVER: TextStyle = TextStyle::new(12.0, 600.0).lh(16.0);
 const NAME: TextStyle = TextStyle::new(15.0, 600.0).lh(20.0).tracking(-0.1);
 
 const BADGE: f32 = 52.0;
+/// The discreet card's own sizes.
+const QUIET_BADGE: f32 = 24.0;
+const QUIET_NAME: TextStyle = TextStyle::new(13.0, 530.0).lh(18.0);
+const QUIET_OVER: TextStyle = TextStyle::new(12.0, 600.0).lh(16.0);
 const PAD: f32 = 14.0;
 /// One pixel of the burst; the frames' own are 52 / 14 points.
 const PIXEL: f32 = 4.0;
@@ -115,6 +119,9 @@ fn cover() -> El {
 
 /// What the card shows for `earned`; `title` and `about` are the toast's words.
 pub fn card(p: &Pal, earned: Earned, title: &str, about: Option<&str>) -> El {
+    if earned.style == Style::Quiet {
+        return quiet(p, earned, title);
+    }
     let a = &all()[earned.at];
     let tone = tint(p, a.branch);
     let (over, name, about) = match earned.moment {
@@ -204,4 +211,30 @@ fn ink(p: &Pal, tone: Color, i: usize) -> Color {
         1 => tone.mix(Color::WHITE, 0.55),
         _ => tone.mix(p.text, 0.25),
     }
+}
+
+/// The discreet display: one line in a small card, its badge and edge in the branch's colour, and
+/// none of the full toast's burst, light or glow. `title` is the toast's own first line.
+fn quiet(p: &Pal, earned: Earned, title: &str) -> El {
+    let a = &all()[earned.at];
+    let tone = tint(p, a.branch);
+    let several = earned.moment == Moment::Several;
+    let name = if several { title.to_owned() } else { I18N.text(a.name).to_owned() };
+    let glyph = if several { crate::achievements::TROPHY } else { a.icon };
+    let frame = a.grade.frame();
+    let points = a.grade.points();
+    let worth = (!several && points > 0).then(|| text(format!("+{points}")).font(QUIET_OVER).color(tone));
+    row()
+        .key("achievement-toast-quiet")
+        .w_full()
+        .gap(8.0)
+        .px(10.0)
+        .py(6.0)
+        .center_y()
+        .radius(RADIUS)
+        .fill(p.layer1)
+        .border(1.0, tone.alpha(0.35))
+        .child(node::badge(frame, glyph, QUIET_BADGE, tone, p.bg_base))
+        .child(text(name).font(QUIET_NAME).color(p.text).truncate().grow(1.0).shrink().min_w(0.0).pr(20.0))
+        .children(worth)
 }
