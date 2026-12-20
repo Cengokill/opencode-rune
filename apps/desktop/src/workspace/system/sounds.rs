@@ -65,6 +65,10 @@ pub fn is_achievement(id: &str) -> bool {
     id.starts_with("success-") || id.starts_with("finale-")
 }
 
+/// Bytes of silence after a scaled clip.
+#[cfg(target_os = "windows")]
+const TAIL: usize = 128 * 1024;
+
 /// The 16-bit PCM `wav` with every sample scaled to `percent`: its own bytes when it is not that.
 #[cfg(target_os = "windows")]
 fn scaled(wav: &[u8], percent: u8) -> Option<Vec<u8>> {
@@ -73,8 +77,12 @@ fn scaled(wav: &[u8], percent: u8) -> Option<Vec<u8>> {
     if !(is(0, b"RIFF") && is(8, b"WAVE") && is(36, b"data") && bits == Some(16)) {
         return None;
     }
-    let mut out = wav.to_vec();
-    for sample in out.get_mut(44..)?.as_chunks_mut::<2>().0 {
+    // `PlaySound` may read past the end of a clip in memory; the clips linked into the program are
+    // followed by silence, so a copy in the heap gets silence after it too, not what the heap holds.
+    let mut out = Vec::with_capacity(wav.len() + TAIL);
+    out.extend_from_slice(wav);
+    out.resize(wav.len() + TAIL, 0);
+    for sample in out.get_mut(44..wav.len())?.as_chunks_mut::<2>().0 {
         let v = i32::from(i16::from_le_bytes(*sample)) * i32::from(percent) / 100;
         *sample = (v as i16).to_le_bytes();
     }
