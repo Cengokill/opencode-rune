@@ -188,6 +188,9 @@ fn clear_notifications(p: &Product) -> bool {
     ToastNotificationManager::History().and_then(|h| h.ClearWithId(&id)).is_ok()
 }
 
+// Windows only: `set_readonly(false)` clears the read-only attribute, which is all this wants (the
+// lint warns about Unix, where it makes a file world-writable). The official app has since rewritten this.
+#[allow(clippy::permissions_set_readonly_false)]
 fn clear_readonly_tree(root: &Path) {
     use std::os::windows::fs::MetadataExt as _;
     let mut stack = vec![(root.to_path_buf(), 0usize)];
