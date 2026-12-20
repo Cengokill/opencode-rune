@@ -5,7 +5,7 @@
 
 use crate::popup::MenuButton as _;
 use opencode_ui::focus::FocusExt;
-use rune::{El, Key, KeyEvent, Mods, Tx, icon};
+use rune::{El, Icon, Key, KeyEvent, Mods, Tx, icon};
 
 use rune_theme_opencode::icons as ic;
 
@@ -19,6 +19,13 @@ const KEY: &str = "app-menu";
 /// The menu's width (`.desktop-app-menu`).
 const W: f32 = 160.0;
 
+/// The Settings button's gear: a thin, rounded, eight-toothed outline around a ring (issue #14).
+static GEAR: Icon = Icon { name: "titlebar-gear", view: 16.0, body: r#"<path d="M6.74 2.95L6.94 1.28L9.06 1.28L9.26 2.95L10.68 3.54L12.00 2.50L13.50 4.00L12.46 5.32L13.05 6.74L14.72 6.94L14.72 9.06L13.05 9.26L12.46 10.68L13.50 12.00L12.00 13.50L10.68 12.46L9.26 13.05L9.06 14.72L6.94 14.72L6.74 13.05L5.32 12.46L4.00 13.50L2.50 12.00L3.54 10.68L2.95 9.26L1.28 9.06L1.28 6.94L2.95 6.74L3.54 5.32L2.50 4.00L4.00 2.50L5.32 3.54Z" stroke-width="1.1" stroke-linejoin="round" stroke="currentColor" fill="none"/><circle cx="8" cy="8" r="2.3" stroke-width="1.1" stroke="currentColor" fill="none"/>"# };
+
+/// Help › Share feedback and Report a bug. Unlike Desktop (`packages/app/src/shell/commands/desktop-menu.ts`),
+/// this fork sends both to its own issues.
+pub(crate) const ISSUES_URL: &str = "https://github.com/Cengokill/opencode-rune/issues";
+
 /// What an item does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Act {
@@ -29,8 +36,8 @@ pub(crate) enum Act {
     CloseWindow,
     /// macOS's File › Close All, Close Window's Option alternate.
     CloseAll,
-    /// An Edit item: the key it sends to the focused field.
-    Edit(EditKey),
+    /// macOS's Edit › Delete: the Delete key to the focused field. This fork's ≡ has no Edit menu.
+    Delete,
     ToggleSidebar,
     ToggleTerminal,
     Reload,
@@ -46,18 +53,11 @@ pub(crate) enum Act {
     Minimize,
     Maximize,
     ExportLogs,
+    /// macOS's App › Install CLI…, linking the bundled `opencode-cli` onto `PATH`.
+    InstallCli,
+    /// Check for Updates…, which macOS keeps in its app menu (`updater`'s menubar item).
+    CheckForUpdates,
     Open(&'static str),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum EditKey {
-    Undo,
-    Redo,
-    Cut,
-    Copy,
-    Paste,
-    Delete,
-    SelectAll,
 }
 
 /// An item's keys: its command's, as the keymap binds it here, or the menu's accelerator.
@@ -78,31 +78,15 @@ const fn it(title: opencode_i18n::Key, act: Act, keys: Keys) -> Row {
 }
 
 /// `DESKTOP_MENU`, as Windows shows it: the app menu is macOS's alone. A submenu's English
-/// name is what plugins' menubar items name it by.
-const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
-    ("File", opencode_i18n::key!("desktop.menu.file"), &[
-        it(opencode_i18n::key!("desktop.menu.newSession"), Act::NewSession, Keys::Command(Bind::TabNew)),
-        it(opencode_i18n::key!("desktop.menu.settings"), Act::Settings, Keys::Command(Bind::Settings)),
-        it(opencode_i18n::key!("desktop.menu.newWindow"), Act::NewWindow, Keys::Fixed("Ctrl+Shift+N")),
-        None,
-        it(opencode_i18n::key!("desktop.menu.closeWindow"), Act::CloseWindow, Keys::Fixed("Ctrl+Shift+W")),
-    ]),
-    ("Edit", opencode_i18n::key!("desktop.menu.edit"), &[
-        it(opencode_i18n::key!("desktop.menu.undo"), Act::Edit(EditKey::Undo), Keys::Fixed("Ctrl+Z")),
-        it(opencode_i18n::key!("desktop.menu.redo"), Act::Edit(EditKey::Redo), Keys::Fixed("Ctrl+Y")),
-        None,
-        it(opencode_i18n::key!("desktop.menu.cut"), Act::Edit(EditKey::Cut), Keys::Fixed("Ctrl+X")),
-        it(opencode_i18n::key!("desktop.menu.copy"), Act::Edit(EditKey::Copy), Keys::Fixed("Ctrl+C")),
-        it(opencode_i18n::key!("desktop.menu.paste"), Act::Edit(EditKey::Paste), Keys::Fixed("Ctrl+V")),
-        it(opencode_i18n::key!("desktop.menu.delete"), Act::Edit(EditKey::Delete), Keys::None),
-        it(opencode_i18n::key!("desktop.menu.selectAll"), Act::Edit(EditKey::SelectAll), Keys::Fixed("Ctrl+A")),
-    ]),
+/// name is what plugins' menubar items name it by. Unlike Desktop, this fork leaves File and
+/// Edit out (issue #14): the titlebar's gear opens Settings, and their keys keep working.
+const MENUS: [(&str, opencode_i18n::Key, &[Row]); 4] = [
     ("View", opencode_i18n::key!("desktop.menu.view"), &[
         it(opencode_i18n::key!("desktop.menu.toggleSidebar"), Act::ToggleSidebar, Keys::Command(Bind::Sidebar)),
         it(opencode_i18n::key!("desktop.menu.toggleTerminal"), Act::ToggleTerminal, Keys::Plugin(crate::keymap::TERMINAL_TOGGLE)),
         None,
         it(opencode_i18n::key!("desktop.menu.reload"), Act::Reload, Keys::None),
-        it(opencode_i18n::key!("desktop.menu.toggleDeveloperTools"), Act::DevTools, Keys::None),
+        it(opencode_i18n::key!("desktop.menu.toggleDeveloperTools"), Act::DevTools, Keys::Command(Bind::Knobs)),
         None,
         it(opencode_i18n::key!("desktop.menu.actualSize"), Act::ActualSize, Keys::Fixed("Ctrl+0")),
         it(opencode_i18n::key!("desktop.menu.zoomIn"), Act::ZoomIn, Keys::Fixed("Ctrl++")),
@@ -127,16 +111,41 @@ const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
         it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open("https://opencode.ai/docs"), Keys::None),
         it(opencode_i18n::key!("desktop.menu.supportForum"), Act::Open("https://discord.com/invite/opencode"), Keys::None),
         it(opencode_i18n::key!("desktop.menu.exportLogs"), Act::ExportLogs, Keys::None),
+        it(opencode_i18n::key!("plugin.updater.menu.check"), Act::CheckForUpdates, Keys::None),
         None,
-        it(opencode_i18n::key!("desktop.menu.shareFeedback"), Act::Open("https://github.com/anomalyco/opencode/issues/new?template=feature_request.yml"), Keys::None),
-        it(opencode_i18n::key!("desktop.menu.reportBug"), Act::Open("https://github.com/anomalyco/opencode/issues/new?template=bug_report.yml"), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.shareFeedback"), Act::Open(ISSUES_URL), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.reportBug"), Act::Open(ISSUES_URL), Keys::None),
     ]),
 ];
 
 /// The button at the titlebar row's start (`IconButton` ghost-muted, large) in its 36pt slot
-/// (`h-7 w-9 px-1`): lit as pressed while its menu is open.
+/// (`h-7 w-9 px-1`): lit as pressed while its menu is open. This fork puts a Settings gear in a
+/// slot of its own before it (issue #14).
 pub fn button(s: &App, p: &Pal) -> El {
-    rune::row().key("app-menu-slot").size(36.0, 28.0).center().child(glyph_button(s, p))
+    let menu = rune::row().key("app-menu-slot").size(36.0, 28.0).center().child(glyph_button(s, p));
+    rune::row().key("app-menu-row").center_y().child(settings_button(s, p)).child(menu)
+}
+
+/// Opens Settings, lit as pressed while they are open.
+fn settings_button(s: &App, p: &Pal) -> El {
+    let open = s.settings_open();
+    let label = opencode_i18n::t!("sidebar.settings");
+    let b = rune::el()
+        .key("titlebar-settings")
+        .role("button")
+        .label_static(label)
+        .help(label)
+        .help_keys(Bind::Settings.keycaps())
+        .size(28.0, 28.0)
+        .radius(6.0)
+        .focus_inset(p)
+        .center()
+        .hover(if open { rune::Color::TRANSPARENT } else { p.hover })
+        .press(p.pressed)
+        .hover_motion(crate::view::INSTANT, crate::view::INSTANT)
+        .on_press(|s: &mut App, tx: &mut Tx| run(s, Act::Settings, tx))
+        .child(icon(&GEAR, 16.0).color(if open { p.icon } else { p.icon_muted }));
+    if open { b.fill(p.pressed) } else { b }
 }
 
 fn glyph_button(s: &App, p: &Pal) -> El {
@@ -154,12 +163,9 @@ fn glyph_button(s: &App, p: &Pal) -> El {
         .hover(if open { rune::Color::TRANSPARENT } else { p.hover })
         .press(p.pressed)
         .hover_motion(crate::view::INSTANT, crate::view::INSTANT)
-        // Desktop remembers the focused field and puts it back for the Edit items.
+        // Pressing it leaves the focused field's selection alone.
         .keeps_text_selection()
-        .menu_button(KEY, |s: &mut App, tx: &mut Tx| {
-            tx.instant();
-            open_menu(s, tx);
-        })
+        .menu_button(KEY, open_menu)
         .child(icon(&ic::MENU, 16.0).color(if open { p.icon } else { p.icon_muted }))
 }
 
@@ -188,12 +194,12 @@ fn menu(s: &App) -> Menu {
         let theirs: Vec<_> = plugin_items.iter().filter(|e| e.menu.eq_ignore_ascii_case(name)).collect();
         let mut placed = vec![false; theirs.len()];
         let make_plugin_item = |e: &crate::plugin_host::contrib::MenubarEntry| {
-            let mut item = Item::new(format!("{PLUGIN}{}", e.key), e.title.clone()).enabled(e.enabled);
+            let mut item = Item::new([PLUGIN, e.key].concat(), e.title.clone()).enabled(e.enabled);
             if let Some(bind) = e.bind.as_deref()
                 && let Ok(kb) = bind.parse::<rune::Keybind>()
                 && let Some(chord) = kb.chords().first().copied()
             {
-                item = item.shortcut(crate::keymap::label(chord));
+                item = item.keycaps(crate::keymap::caps(chord)).shortcut(crate::keymap::label(chord));
             }
             item
         };
@@ -218,7 +224,7 @@ fn menu(s: &App) -> Menu {
             match row {
                 None => sub = sub.separator(),
                 Some((row_title, act, keys)) => {
-                    sub = sub.item(Item::new(id(m, r), opencode_i18n::I18N.text(*row_title)).shortcut(label(*keys)).enabled(enabled(s, *act)));
+                    sub = sub.item(Item::new(id(m, r), opencode_i18n::I18N.text(*row_title)).keycaps(caps(*keys)).shortcut(label(*keys)).enabled(enabled(s, *act)));
                     let slug = act_slug(*act);
                     for (idx, entry) in theirs.iter().enumerate() {
                         if !placed[idx]
@@ -260,13 +266,7 @@ fn act_slug(act: Act) -> &'static str {
         Act::CloseTab => "close-tab",
         Act::CloseWindow => "close-window",
         Act::CloseAll => "close-all",
-        Act::Edit(EditKey::Undo) => "undo",
-        Act::Edit(EditKey::Redo) => "redo",
-        Act::Edit(EditKey::Cut) => "cut",
-        Act::Edit(EditKey::Copy) => "copy",
-        Act::Edit(EditKey::Paste) => "paste",
-        Act::Edit(EditKey::Delete) => "delete",
-        Act::Edit(EditKey::SelectAll) => "select-all",
+        Act::Delete => "delete",
         Act::ToggleSidebar => "toggle-sidebar",
         Act::ToggleTerminal => "toggle-terminal",
         Act::Reload => "reload",
@@ -282,6 +282,8 @@ fn act_slug(act: Act) -> &'static str {
         Act::Minimize => "minimize",
         Act::Maximize => "maximize",
         Act::ExportLogs => "export-logs",
+        Act::InstallCli => "install-cli",
+        Act::CheckForUpdates => "check-for-updates",
         Act::Open(_) => "open",
     }
 }
@@ -306,12 +308,43 @@ fn label(keys: Keys) -> String {
     }
 }
 
+fn caps(keys: Keys) -> Vec<String> {
+    match keys {
+        Keys::None => Vec::new(),
+        Keys::Command(bind) => bind.keycaps(),
+        Keys::Plugin(bind) => bind.keycaps(),
+        Keys::Fixed(keys) => opencode_ui::keycap::split_label(keys),
+    }
+}
+
+/// Whether a modal dialog currently owns keyboard shortcuts (including `⌘W` / `Ctrl+W`),
+/// so File › Close Tab must not close an underlying side or session tab behind it.
+fn close_tab_blocked_by_modal(s: &App) -> bool {
+    if s.kernel.overlays.has_kind(opencode_kernel::OverlayKind::Dialog)
+        || crate::background_notice::is_open(s)
+    {
+        return true;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if s.kernel
+        .slots
+        .try_untracked(&crate::surfaces::browser::prompts::BROWSER_PROMPTS)
+        .is_some_and(|p| p.dialog_target.is_some() || p.auth_target.is_some())
+    {
+        return true;
+    }
+    false
+}
+
 /// Toggle Terminal needs a session, as Desktop's `terminal.toggle` command does, and Toggle
 /// Sidebar a sidebar, which top tabs don't have.
 fn enabled(s: &App, act: Act) -> bool {
     match act {
         Act::ToggleTerminal => s.active_session_id().is_some(),
         Act::ToggleSidebar => s.shows_sidebar(),
+        Act::CloseTab => !close_tab_blocked_by_modal(s),
+        // Off where no updater runs, as the app menu's item is (`main.ts:123`).
+        Act::CheckForUpdates => crate::updater::shared_enabled(),
         _ => true,
     }
 }
@@ -331,16 +364,14 @@ pub(crate) fn run(s: &mut App, act: Act, tx: &mut Tx) {
                 crate::windows::new_window(s);
             }
         }
-        Act::CloseTab => s.close_tab_key(tx),
+        Act::CloseTab => {
+            if !close_tab_blocked_by_modal(s) {
+                s.close_tab_key(tx);
+            }
+        }
         Act::CloseWindow => s.close_window(tx),
         Act::CloseAll => s.close_all_windows(tx),
-        Act::Edit(key) => {
-            // Back to the field focused as the menu opened, then the key (`windows-menu.tsx:69`).
-            if let Some(field) = s.popup.remembered().map(str::to_owned) {
-                tx.focus(field, false);
-            }
-            tx.send_key(edit_key(key));
-        }
+        Act::Delete => tx.send_key(KeyEvent { key: Key::Delete, mods: Mods::default() }),
         Act::ToggleSidebar => {
             s.toggle_sidebar(tx);
         }
@@ -350,8 +381,7 @@ pub(crate) fn run(s: &mut App, act: Act, tx: &mut Tx) {
             s.resync_view();
         }
         Act::DevTools => {
-            tx.instant();
-            s.diag.knobs.toggle();
+            crate::knobs::toggle(s, tx);
         }
         Act::ActualSize => s.zoom_by(0, tx),
         Act::ZoomIn => s.zoom_by(1, tx),
@@ -368,24 +398,15 @@ pub(crate) fn run(s: &mut App, act: Act, tx: &mut Tx) {
         Act::Minimize => tx.minimize(),
         Act::Maximize => tx.toggle_maximized(),
         Act::ExportLogs => s.export_logs(),
+        Act::InstallCli => s.install_cli(),
+        // Its words never change, so it only ever checks: a ready update answers with Update
+        // Ready (Restart Now / Later), never a restart the label didn't promise.
+        Act::CheckForUpdates => {
+            crate::updater::check_with_dialog(s);
+            tx.animated();
+        }
         Act::Open(url) => {
             crate::open_in::open_external(tx, url);
         }
     }
-}
-
-/// The key an Edit item sends, as Electron's `webContents` edit commands act on the focused
-/// field: Rune's text fields take the primary modifier's letters, and Delete.
-fn edit_key(key: EditKey) -> KeyEvent {
-    let primary = Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() };
-    let (key, mods) = match key {
-        EditKey::Undo => (Key::Command('z'), primary),
-        EditKey::Redo => (Key::Command('z'), Mods { shift: true, ..primary }),
-        EditKey::Cut => (Key::Command('x'), primary),
-        EditKey::Copy => (Key::Command('c'), primary),
-        EditKey::Paste => (Key::Command('v'), primary),
-        EditKey::Delete => (Key::Delete, Mods::default()),
-        EditKey::SelectAll => (Key::Command('a'), primary),
-    };
-    KeyEvent { key, mods }
 }

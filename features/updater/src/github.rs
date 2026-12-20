@@ -11,10 +11,9 @@
 //! revalidates the last answer with `If-None-Match`, so an unchanged release costs a `304`. A
 //! check every ten minutes stays far below the 60 requests an hour GitHub allows without a token.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use super::engine::Engine;
 use super::machine::Target;
 use super::platform::Platform;
 
@@ -30,6 +29,8 @@ pub struct GitHub {
     version: String,
     /// The last answer and its `ETag`, sent back as `If-None-Match`.
     cache: Mutex<Option<(String, String)>>,
+    /// Keep-alive agents trusting the system roots, then the compiled-in ones (as `Engine::call` does).
+    agents: [OnceLock<ureq::Agent>; 2],
 }
 
 /// The updater of a build made for a release; `None` for a local build, which never checks.
@@ -38,15 +39,34 @@ pub fn platform(version: &str, build_channel: &str) -> Option<GitHub> {
         return None;
     }
     eprintln!("updater: following the latest GitHub release of Cengokill/opencode-rune");
-    Some(GitHub { version: version.to_owned(), cache: Mutex::new(None) })
+    Some(GitHub { version: version.to_owned(), cache: Mutex::new(None), agents: [OnceLock::new(), OnceLock::new()] })
 }
 
 impl GitHub {
+    fn agent(&self, builtin: bool) -> &ureq::Agent {
+        self.agents[usize::from(builtin)].get_or_init(|| {
+            let base = if builtin { net_trust::builtin_agent_config() } else { net_trust::agent_config() };
+            let cfg = net_trust::with_external_buffers(base).http_status_as_error(false).https_only(true);
+            #[cfg(not(target_arch = "wasm32"))]
+            let cfg = cfg.max_idle_connections(1).max_idle_connections_per_host(1);
+            net_trust::build_agent(cfg.build())
+        })
+    }
+
+    /// `send` through the system's certificate check, once more with the compiled-in roots when it
+    /// refuses GitHub: a check that can't verify its server could never find the build that fixes it.
+    fn call<T>(&self, send: impl Fn(&ureq::Agent) -> Result<T, ureq::Error>) -> Result<T, ureq::Error> {
+        match send(self.agent(false)) {
+            Err(e) if net_trust::is_certificate_refusal(&e) => send(self.agent(true)),
+            other => other,
+        }
+    }
+
     /// The release's JSON: fresh, or the cached one when GitHub answers `304`.
     fn fetch(&self) -> Result<String, String> {
         let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         let agent = format!("opencode-rune/{}", self.version);
-        let mut resp = Engine::call(TIMEOUT, true, |agent_| {
+        let mut resp = self.call(|agent_| {
             let mut request = agent_
                 .get(LATEST)
                 .header("User-Agent", &agent)
@@ -55,7 +75,7 @@ impl GitHub {
             if let Some((etag, _)) = cache.as_ref() {
                 request = request.header("If-None-Match", etag);
             }
-            request.call()
+            request.config().timeout_global(Some(TIMEOUT)).build().call()
         })
         .map_err(|e| e.to_string())?;
         match resp.status().as_u16() {
@@ -136,7 +156,7 @@ impl Platform for GitHub {
         Ok(Some(Target::External { version: tag, url }))
     }
 
-    fn stage(&self, _progress: &dyn Fn(u64, u64)) -> Result<(), String> {
+    fn stage(&self, _report: super::platform::Report<'_>) -> Result<(), String> {
         Err("This build updates from its GitHub release page".into())
     }
 

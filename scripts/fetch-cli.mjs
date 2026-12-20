@@ -4,27 +4,41 @@
 // downloadCliToResources, copyCliToResources).
 //
 // Usage:
-//   node scripts/fetch-cli.mjs --target <target> --dest <dir> [--channel <ch>] [--version <ver>]
+//   node scripts/fetch-cli.mjs --dest <dir> [--target <target>] [--channel <ch>] [--version <ver>] [--wait-seconds <sec>] [--offline-ok]
+// The version is, in order: --version, OPENCODE_CLI_VERSION, scripts/opencode-cli.version (the one
+// this app was tried with), then the channel's npm tag. --target defaults to this machine.
+// A --dest that already holds an exact version is left alone, without touching the network.
+// The repository's own copy of the pinned Windows x64 server (offline/, scripts/offline-pack.mjs) is
+// used before npm.
+// --offline-ok (scripts/dev-fast.*) keeps the version already in --dest when the download fails.
+// For a pinned version (--version or OPENCODE_CLI_VERSION), wait up to <sec> for npm publication
+// (OPENCODE_CLI_WAIT_SECONDS; default: 0).
 //
 // Plain ESM for Bun or Node >= 18 with zero external packages.
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
+  appendFileSync,
   chmodSync,
   copyFileSync,
   createWriteStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 // Exact target-to-npm-package table from packages/desktop/script/utils.ts:17-54.
 const CLI_BINARIES = {
@@ -40,7 +54,13 @@ function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
-    if (k.startsWith("--") && i + 1 < argv.length) {
+    if (k === "--offline-ok") {
+      args["offline-ok"] = true;
+    } else if (k.startsWith("--wait-seconds=")) {
+      args["wait-seconds"] = k.slice("--wait-seconds=".length);
+    } else if (k === "--wait-seconds" && (i + 1 === argv.length || argv[i + 1].startsWith("--"))) {
+      throw new Error("--wait-seconds requires a value");
+    } else if (k.startsWith("--") && i + 1 < argv.length) {
       args[k.slice(2)] = argv[++i];
     }
   }
@@ -60,13 +80,83 @@ function tagForChannel(channel) {
   }
 }
 
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
+/** A file's trimmed text, or "" when it isn't there. */
+function readTrimmed(path) {
+  try {
+    return readFileSync(path, "utf8").trim();
+  } catch (err) {
+    if (err?.code === "ENOENT") return "";
+    throw err;
+  }
+}
+
+function pinnedVersion() {
+  const path = join(dirname(fileURLToPath(import.meta.url)), "opencode-cli.version");
+  const version = readTrimmed(path);
+  if (version && !EXACT_VERSION.test(version)) throw new Error(`${path} must hold one exact version, not '${version}'`);
+  return version;
+}
+
+function hostTarget() {
+  const os = { win32: "windows", darwin: "darwin", linux: "linux" }[process.platform];
+  return os && `${os}-${process.arch}`;
+}
+
+function stagedPaths(spec, destDir) {
+  return {
+    bin: join(destDir, spec.os === "win32" ? "opencode-cli.exe" : "opencode-cli"),
+    ver: join(destDir, "opencode-cli.version"),
+  };
+}
+
+/** The version --dest holds, or "" when the binary or its version file is missing. */
+function stagedVersion(spec, destDir) {
+  const { bin, ver } = stagedPaths(spec, destDir);
+  return existsSync(bin) && statSync(bin).size > 0 ? readTrimmed(ver) : "";
+}
+
+// Windows refuses to overwrite the exe of a running server but lets it be renamed, so the old one
+// steps aside and goes once nothing runs it (the next download).
+function clearDestination(destDir, bin, ver) {
+  const prefix = "opencode-cli.exe.old-";
+  for (const name of readdirSync(destDir)) {
+    if (!name.startsWith(prefix)) continue;
+    try {
+      rmSync(join(destDir, name), { force: true });
+    } catch {
+      // Still running.
+    }
+  }
+  // First, so an interrupted copy never passes for a complete one.
+  rmSync(ver, { force: true });
+  if (!existsSync(bin)) return;
+  try {
+    rmSync(bin);
+  } catch (err) {
+    if (process.platform !== "win32") throw err;
+    renameSync(bin, join(destDir, `${prefix}${Date.now()}`));
+  }
+}
+
+class NotPublished extends Error {}
+
+async function fetchOnce(url, signal, noCache = false) {
+  const opts = { redirect: "follow", signal };
+  if (noCache) opts.headers = { "cache-control": "no-cache" };
+  const res = await fetch(url, opts);
+  if (res.ok) return res;
+  const message = `HTTP ${res.status} for ${url}`;
+  if (res.status === 404) throw new NotPublished(message);
+  throw new Error(message);
+}
+
 async function fetchRetry(url, attempts = 4) {
   let lastErr;
   for (let i = 1; i <= attempts; i++) {
     try {
-      const res = await fetch(url, { redirect: "follow" });
-      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-      return res;
+      return await fetchOnce(url);
     } catch (err) {
       lastErr = err;
       if (i < attempts) {
@@ -75,6 +165,100 @@ async function fetchRetry(url, attempts = 4) {
     }
   }
   throw lastErr;
+}
+
+function publicationWait(args, pkg, versionSpec) {
+  const hasFlag = Object.hasOwn(args, "wait-seconds");
+  const envRaw = process.env.OPENCODE_CLI_WAIT_SECONDS;
+  const raw = hasFlag ? args["wait-seconds"] : envRaw && envRaw.trim() ? envRaw : "0";
+  const seconds = Number(raw);
+  if (!raw.trim() || !Number.isFinite(seconds) || seconds < 0) {
+    throw new Error("--wait-seconds (OPENCODE_CLI_WAIT_SECONDS) must be a finite non-negative number");
+  }
+  // Channel tags can resolve to a different release between requests.
+  const version = versionSpec.replace(/^v/, "");
+  if (!seconds || !EXACT_VERSION.test(version)) return null;
+  return { seconds, start: performance.now(), label: `${pkg}@${version}`, version };
+}
+
+async function fetchForVersion(url, wait, read = (res) => res) {
+  if (!wait) return read(await fetchRetry(url));
+  const elapsed = () => (performance.now() - wait.start) / 1000;
+  const timeout = () => new Error(`Timed out after waiting ${wait.seconds}s for ${wait.label}`);
+  let finalAttempt = false;
+  let attempt = 0;
+  for (;;) {
+    attempt++;
+    const leftBefore = wait.seconds - elapsed();
+    const reqMs = leftBefore > 0 && !finalAttempt ? leftBefore * 1000 : 15_000;
+    const controller = new AbortController();
+    // Bound a slow registry request too. A successful tarball can stream past the deadline.
+    const timer = reqMs <= 2 ** 31 - 1 ? setTimeout(() => controller.abort(), reqMs) : undefined;
+    let reason;
+    try {
+      return await read(await fetchOnce(url, controller.signal, attempt > 1), wait.version);
+    } catch (err) {
+      if (controller.signal.aborted) throw timeout();
+      controller.abort();
+      if (!(err instanceof NotPublished)) throw err;
+      reason = err.message;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (finalAttempt) throw timeout();
+    const spent = elapsed();
+    const left = wait.seconds - spent;
+    if (left <= 0) throw timeout();
+    const delay = Math.min(15, left);
+    console.error(`fetch-cli: ${wait.label}: ${reason}; ${spent.toFixed(1)}s elapsed, ${left.toFixed(1)}s remaining; waiting ${delay.toFixed(1)}s`);
+    await sleep(delay * 1000);
+    if (delay === left) finalAttempt = true;
+  }
+}
+
+// npm's CDN edges can return HTTP 404 for a freshly published tarball for 15-60s after the
+// package metadata JSON already resolves the new version. Wait out propagation with no-cache
+// retries while preserving standard 4-try retries for transient non-404 errors.
+async function fetchTarball(url, wait, label) {
+  if (wait) return fetchForVersion(url, wait);
+  const raw = process.env.OPENCODE_CLI_TARBALL_WAIT_SECONDS;
+  const maxSeconds = raw && raw.trim() ? Number(raw) : 90;
+  const waitSeconds = Number.isFinite(maxSeconds) && maxSeconds > 0 ? maxSeconds : 0;
+  if (!waitSeconds) return fetchRetry(url);
+
+  const start = performance.now();
+  const delays = [2, 4, 6, 10, 15];
+  let notFoundTries = 0;
+  let otherTries = 0;
+  for (;;) {
+    try {
+      return await fetchOnce(url, undefined, notFoundTries > 0);
+    } catch (err) {
+      if (err instanceof NotPublished) {
+        const spent = (performance.now() - start) / 1000;
+        const left = waitSeconds - spent;
+        if (left <= 0) throw err;
+        const delay = Math.min(delays[Math.min(notFoundTries, delays.length - 1)], left);
+        notFoundTries++;
+        console.error(`fetch-cli: ${label}: ${err.message}; ${spent.toFixed(1)}s elapsed, ${left.toFixed(1)}s remaining; retrying in ${delay.toFixed(1)}s`);
+        await sleep(delay * 1000);
+        continue;
+      }
+      otherTries++;
+      if (otherTries >= 4) throw err;
+      await sleep(1000 * otherTries);
+    }
+  }
+}
+
+async function readMetadata(res, pinnedVersion) {
+  const meta = await res.json();
+  // The version endpoint normally returns a manifest. A packument lists manifests by version.
+  if (pinnedVersion && meta?.versions && typeof meta.versions === "object" && !Array.isArray(meta.versions)) {
+    if (!Object.hasOwn(meta.versions, pinnedVersion)) throw new NotPublished("version missing from npm metadata");
+    return meta.versions[pinnedVersion];
+  }
+  return meta;
 }
 
 function tarBinary() {
@@ -87,10 +271,10 @@ function tarBinary() {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const target = args.target;
+  const target = args.target || hostTarget();
   const destDir = args.dest;
   if (!target || !destDir) {
-    console.error("Usage: fetch-cli.mjs --target <target> --dest <dir> [--channel <ch>] [--version <ver>]");
+    console.error("Usage: fetch-cli.mjs --dest <dir> [--target <target>] [--channel <ch>] [--version <ver>] [--wait-seconds <sec>] [--offline-ok]");
     process.exit(2);
   }
   const spec = CLI_BINARIES[target];
@@ -102,69 +286,123 @@ async function main() {
   const versionSpec =
     args.version ||
     process.env.OPENCODE_CLI_VERSION ||
+    pinnedVersion() ||
     tagForChannel(args.channel || process.env.OPENCODE_RUNE_BUILD_CHANNEL);
 
-  const metaUrl = `https://registry.npmjs.org/${spec.pkg}/${encodeURIComponent(versionSpec)}`;
-  console.error(`fetch-cli: resolving ${spec.pkg}@${versionSpec}`);
-  const metaRes = await fetchRetry(metaUrl);
-  const meta = await metaRes.json();
-  const version = typeof meta.version === "string" ? meta.version.trim() : "";
-  const tarballUrl = meta.dist?.tarball;
-  const integrity = meta.dist?.integrity;
-  if (!version || !tarballUrl) {
-    throw new Error(`Invalid npm metadata for ${spec.pkg}@${versionSpec}`);
+  const staged = stagedVersion(spec, destDir);
+  if (staged && staged === versionSpec.replace(/^v/, "")) {
+    console.error(`fetch-cli: ${staged} is already in ${destDir}`);
+    return;
   }
+  try {
+    await download(args, spec, destDir, versionSpec);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    const kept = stagedVersion(spec, destDir);
+    if (args["offline-ok"] && kept) {
+      console.error(`fetch-cli: warning: could not fetch ${versionSpec} (${reason}); keeping ${kept}`);
+      return;
+    }
+    const { bin, ver } = stagedPaths(spec, destDir);
+    throw new Error(
+      `could not fetch the OpenCode server ${versionSpec}: ${reason}\n` +
+        `  Without access to registry.npmjs.org, copy both of these from a machine that has them:\n    ${bin}\n    ${ver}`,
+    );
+  }
+}
 
+/** Joins the server kept in offline/ into `tgzPath`; false when offline/ holds another version or none. */
+function joinOffline(spec, versionSpec, tgzPath) {
+  if (spec !== CLI_BINARIES["windows-x64"]) return false;
+  const dir = join(dirname(dirname(fileURLToPath(import.meta.url))), "offline", "windows-x64");
+  if (!versionSpec || readTrimmed(join(dir, "server.version")) !== versionSpec) return false;
+  const expected = /^([0-9a-f]{64}) {2}server\.tgz$/m.exec(readTrimmed(join(dir, "SHA256SUMS")))?.[1];
+  const hasher = createHash("sha256");
+  writeFileSync(tgzPath, "");
+  for (const name of readdirSync(dir).filter((name) => /^server\.tgz\.\d{3}$/.test(name)).sort()) {
+    const part = readFileSync(join(dir, name));
+    hasher.update(part);
+    appendFileSync(tgzPath, part);
+  }
+  if (hasher.digest("hex") === expected) return true;
+  console.error(`fetch-cli: warning: the server in ${dir} is damaged or incomplete; using npm`);
+  return false;
+}
+
+async function download(args, spec, destDir, versionSpec) {
   const work = mkdtempSync(join(tmpdir(), "opencode-cli-"));
   try {
     const tgzPath = join(work, "cli.tgz");
-    console.error(`fetch-cli: downloading ${spec.pkg}@${version}`);
-    const tgzRes = await fetchRetry(tarballUrl);
-    if (!tgzRes.body) throw new Error("Empty tarball response");
-    const hasher = integrity?.startsWith("sha512-") ? createHash("sha512") : null;
-    const nodeStream = Readable.fromWeb(tgzRes.body);
-    if (hasher) {
-      nodeStream.on("data", (chunk) => hasher.update(chunk));
-    }
-    await pipeline(nodeStream, createWriteStream(tgzPath));
-
-    if (hasher) {
-      const actual = "sha512-" + hasher.digest("base64");
-      if (actual !== integrity) {
-        throw new Error(`SHA-512 integrity mismatch for ${spec.pkg}@${version}: got ${actual}, expected ${integrity}`);
-      }
-    }
-
-    execFileSync(tarBinary(), ["-xzf", tgzPath, "-C", work], { stdio: "inherit" });
-    const extracted = join(work, "package", "bin", spec.bin);
-    if (!existsSync(extracted)) {
-      throw new Error(`Missing expected binary ${extracted} in ${spec.pkg}@${version}`);
-    }
-
-    mkdirSync(destDir, { recursive: true });
-    const destName = spec.os === "win32" ? "opencode-cli.exe" : "opencode-cli";
-    const destBin = join(destDir, destName);
-    const destVer = join(destDir, "opencode-cli.version");
-    copyFileSync(extracted, destBin);
-    if (spec.os !== "win32" && process.platform !== "win32") {
-      chmodSync(destBin, 0o755);
-    }
-    const size = statSync(destBin).size;
-    if (size === 0) {
-      throw new Error(`Bundled CLI is empty: ${destBin}`);
-    }
-    if (spec.os === "darwin" && process.platform === "darwin") {
-      const actualArch = execFileSync("lipo", ["-archs", destBin], { encoding: "utf8" }).trim();
-      if (actualArch !== spec.lipo) {
-        throw new Error(`Bundled CLI arch '${actualArch}', expected '${spec.lipo}'`);
-      }
-      execFileSync("codesign", ["--force", "--sign", "-", destBin], { stdio: "inherit" });
-    }
-    writeFileSync(destVer, `${version}\n`, "utf8");
-    console.error(`fetch-cli: staged ${destBin} (${version}, ${size} bytes)`);
+    const offlineVersion = versionSpec.replace(/^v/, "");
+    const version = joinOffline(spec, offlineVersion, tgzPath) ? offlineVersion : await downloadTarball(args, spec, versionSpec, tgzPath);
+    stage(spec, destDir, version, tgzPath, work);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+/** Downloads and checks npm's tarball into `tgzPath`, and returns the version it is. */
+async function downloadTarball(args, spec, versionSpec, tgzPath) {
+  const wait = publicationWait(args, spec.pkg, versionSpec);
+  const queryVersion = wait ? wait.version : versionSpec;
+  const metaUrl = `https://registry.npmjs.org/${spec.pkg}/${encodeURIComponent(queryVersion)}`;
+  console.error(`fetch-cli: resolving ${spec.pkg}@${queryVersion}`);
+  const meta = await fetchForVersion(metaUrl, wait, readMetadata);
+  const version = typeof meta.version === "string" ? meta.version.trim() : "";
+  const tarballUrl = meta.dist?.tarball;
+  const integrity = meta.dist?.integrity;
+  if (!version || !tarballUrl || (wait && version !== wait.version && version !== wait.version.split("+")[0])) {
+    throw new Error(`Invalid npm metadata for ${spec.pkg}@${queryVersion}`);
+  }
+
+  console.error(`fetch-cli: downloading ${spec.pkg}@${version}`);
+  const tgzRes = await fetchTarball(tarballUrl, wait, `${spec.pkg}@${version}`);
+  if (!tgzRes.body) throw new Error("Empty tarball response");
+
+  const hasher = integrity?.startsWith("sha512-") ? createHash("sha512") : null;
+  const nodeStream = Readable.fromWeb(tgzRes.body);
+  if (hasher) {
+    nodeStream.on("data", (chunk) => hasher.update(chunk));
+  }
+  await pipeline(nodeStream, createWriteStream(tgzPath));
+
+  if (hasher) {
+    const actual = "sha512-" + hasher.digest("base64");
+    if (actual !== integrity) {
+      throw new Error(`SHA-512 integrity mismatch for ${spec.pkg}@${version}: got ${actual}, expected ${integrity}`);
+    }
+  }
+  return version;
+}
+
+/** Puts the tarball's binary and its version into --dest. */
+function stage(spec, destDir, version, tgzPath, work) {
+  execFileSync(tarBinary(), ["-xzf", tgzPath, "-C", work], { stdio: "inherit" });
+  const extracted = join(work, "package", "bin", spec.bin);
+  if (!existsSync(extracted)) {
+    throw new Error(`Missing expected binary ${extracted} in ${spec.pkg}@${version}`);
+  }
+
+  mkdirSync(destDir, { recursive: true });
+  const { bin: destBin, ver: destVer } = stagedPaths(spec, destDir);
+  clearDestination(destDir, destBin, destVer);
+  copyFileSync(extracted, destBin);
+  if (spec.os !== "win32" && process.platform !== "win32") {
+    chmodSync(destBin, 0o755);
+  }
+  const size = statSync(destBin).size;
+  if (size === 0) {
+    throw new Error(`Bundled CLI is empty: ${destBin}`);
+  }
+  if (spec.os === "darwin" && process.platform === "darwin") {
+    const actualArch = execFileSync("lipo", ["-archs", destBin], { encoding: "utf8" }).trim();
+    if (actualArch !== spec.lipo) {
+      throw new Error(`Bundled CLI arch '${actualArch}', expected '${spec.lipo}'`);
+    }
+    execFileSync("codesign", ["--force", "--sign", "-", destBin], { stdio: "inherit" });
+  }
+  writeFileSync(destVer, `${version}\n`, "utf8");
+  console.error(`fetch-cli: staged ${destBin} (${version}, ${size} bytes)`);
 }
 
 main().catch((err) => {

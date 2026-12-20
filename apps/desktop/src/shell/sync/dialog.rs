@@ -36,7 +36,7 @@ fn progress_card(s: &App, p: &Pal, cx: &Cx<App>, done: usize, total: usize) -> V
 }
 
 fn review_card(s: &App, p: &Pal, cx: &Cx<App>, items: &[Item], unreadable: usize) -> Vec<El> {
-    let k = kit(p);
+    let k = &kit(p);
     let chosen = items.iter().filter(|i| i.checked && i.kind != Kind::Same).count();
     let mut list = col().key("sync-list").w_full().gap(2.0);
     for (kind, title) in [(Kind::New, t!("rune.sync.review.new")), (Kind::Continued, t!("rune.sync.review.continued")), (Kind::Same, t!("rune.sync.review.same"))] {
@@ -54,9 +54,9 @@ fn review_card(s: &App, p: &Pal, cx: &Cx<App>, items: &[Item], unreadable: usize
     }
     let viewport = col().w_full().min_h(0.0).shrink().clip_soft(0.0);
     let scroll = session_view::scroller::scroller("sync-scroll").build::<App>(p, viewport, list);
-    let cancel = button(t!("common.cancel"), ButtonVariant::Ghost).on_press_tx(|s: &mut App, _: &mut Tx| super::cancel(s)).build(k).key("sync-cancel");
+    let cancel = button(t!("common.cancel"), ButtonVariant::Ghost).on_press(|s: &mut App, _: &mut Tx| super::cancel(s)).build(k).key("sync-cancel");
     let go = button(t!("rune.sync.review.import", count = chosen), ButtonVariant::Submit)
-        .on_press_tx(|s: &mut App, _: &mut Tx| super::confirm(s))
+        .on_press(|s: &mut App, _: &mut Tx| super::confirm(s))
         .build(k)
         .key("sync-confirm")
         .autofocus();
@@ -81,7 +81,7 @@ fn item_row(p: &Pal, item: &Item) -> El {
     let mark = el().key("mark").size(16.0, 16.0).radius(opencode_ui::style::r(4.0)).border(1.0, p.border).fill(if item.checked { p.interactive } else { p.layer1 });
     let mark = if item.checked { mark.child(icon(&ic::CHECK, 12.0).color(p.layer1)) } else { mark };
     let r = row().key(format!("sync-{}", item.id)).role("checkbox").label(item.title.clone()).w_full().px(4.0).py(4.0).gap(8.0).center_y().radius(opencode_ui::style::r(6.0));
-    let r = if same { r } else { r.hover(p.hover).on_press_tx(move |s: &mut App, _: &mut Tx| super::toggle(s, &id)) };
+    let r = if same { r } else { r.hover(p.hover).on_press(move |s: &mut App, _: &mut Tx| super::toggle(s, &id)) };
     r.child(if same { el().size(16.0, 16.0) } else { mark })
         .child(text(item.title.clone()).font(ROW).color(if same { p.muted } else { p.text }).truncate().grow(1.0).shrink().min_w(0.0))
         .child(text(detail).font(ROW).color(p.muted).single_line())

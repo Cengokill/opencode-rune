@@ -5,5 +5,15 @@
   "copyMessage": "Copier le message",
   "duration.seconds": "{{count}} s",
   "duration.minutesSeconds": "{{minutes}} min {{seconds}} s",
-  "category.session": "Session"
+  "category.session": "Session",
+  "modelVariant": "{{model}} ({{variant}})",
+  "command.title": "Poser une question en passant",
+  "command.description": "Obtenir une réponse unique sans l’ajouter à la conversation",
+  "tab.title": "/btw",
+  "tab.unread": "Nouvelle réponse",
+  "question.required": "Ajoutez une question après /btw",
+  "error": "Impossible de répondre à cette question",
+  "error.empty": "Le modèle a répondu sans aucun texte.",
+  "retry": "Réessayer",
+  "copy": "Copier la réponse"
 }

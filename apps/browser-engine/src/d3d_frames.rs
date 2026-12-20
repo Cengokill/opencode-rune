@@ -8,33 +8,46 @@
 //! a fence at `n` frees every texture holding a frame up to `n`. With every texture still unread
 //! the frame is dropped, and the engine repaints the tab once one frees up.
 
+mod popup;
+mod probe;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{CloseHandle, GENERIC_ALL, HANDLE, HMODULE, LUID, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, GENERIC_ALL, HANDLE, HMODULE, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Direct3D::{
-    D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
+    D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
 };
+use cef::AcceleratedPaintInfo;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-    D3D11_FENCE_FLAG_NONE, D3D11_FENCE_FLAG_SHARED, D3D11_QUERY_DESC, D3D11_QUERY_EVENT,
-    D3D11_RESOURCE_MISC_SHARED, D3D11_RESOURCE_MISC_SHARED_NTHANDLE, D3D11_SDK_VERSION,
-    D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11CreateDevice, ID3D11Device, ID3D11Device1,
-    ID3D11Device5, ID3D11DeviceContext, ID3D11DeviceContext4, ID3D11Fence, ID3D11Query,
-    ID3D11Texture2D,
+    D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_FENCE_FLAG_NONE, D3D11_FENCE_FLAG_SHARED,
+    D3D11_QUERY_DESC, D3D11_QUERY_EVENT, D3D11_RESOURCE_MISC_SHARED,
+    D3D11_RESOURCE_MISC_SHARED_NTHANDLE, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC,
+    D3D11_USAGE_DEFAULT, D3D11CreateDevice, ID3D11Device, ID3D11Device1, ID3D11Device5,
+    ID3D11DeviceContext, ID3D11DeviceContext4, ID3D11Fence, ID3D11Query, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
-use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory1, DXGI_SHARED_RESOURCE_READ, DXGI_SHARED_RESOURCE_WRITE, IDXGIAdapter, IDXGIFactory4,
-    IDXGIResource1,
-};
+use windows::Win32::Graphics::Dxgi::IDXGIResource1;
 use windows::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
 use windows::core::{HSTRING, Interface};
 
-/// Shared texture ring depth per tab: 5 absorbs high-refresh (165-240 Hz) swap-chain + IPC jitter
-/// while staying well inside Rune's 16-entry opened-texture cache.
-const SLOTS: usize = 5;
+use crate::frame_crop::{PaintFrame, RepaintEffect, RepaintEvent, RepaintNeed, classify, step_repaint, trace_enabled};
+use crate::popup_paint::d3d::{PopupOverlay, copy_region, ensure_backing, stamp_popup};
+
+/// Shared texture ring depth per tab: 4 absorbs high-refresh (165-240 Hz) swap-chain + IPC jitter
+/// while trimming per-tab WDDM commit and staying well inside Rune's 16-entry opened-texture cache.
+const SLOTS: usize = 4;
+/// OOM safety ceiling on unread previous-generation resize slots kept open while waiting on the
+/// host's release fence (normal resizes sweep to 0 within `RETIRED_SWEEP_INTERVAL`).
+const MAX_RETIRED_SAFETY_CAP: usize = 8;
+/// Poll cadence and bounded fast-sweep window for dropping retired resize textures promptly.
+const RETIRED_SWEEP_INTERVAL: Duration = Duration::from_millis(16);
+const RETIRED_SWEEP_WINDOW: Duration = Duration::from_millis(250);
+/// Consecutive or sustained D3D11 open/handle/copy failure bounds triggering software OSR recovery.
+const MAX_COPY_FAILURES: u32 = 3;
+const COPY_FAIL_TIMEOUT: Duration = Duration::from_millis(1500);
 
 enum CopySync {
     /// Zero-spin GPU fence + Win32 auto-reset event (D3D11.4).
@@ -62,19 +75,16 @@ unsafe impl Send for Gpu {}
 unsafe impl Sync for Gpu {}
 
 impl Gpu {
-    /// A device on the adapter with `luid` (`HighPart`, `LowPart`), else the default adapter.
+    /// A hardware D3D11 device on `luid` (rejecting missing/incompatible LUIDs, WARP/software
+    /// adapters, and drivers lacking shared NT texture/fence import support).
     pub fn new(luid: Option<(i32, u32)>) -> Option<Arc<Self>> {
-        let adapter: Option<IDXGIAdapter> = luid.and_then(|(high, low)| unsafe {
-            let factory: IDXGIFactory4 = CreateDXGIFactory1().ok()?;
-            factory.EnumAdapterByLuid(LUID { LowPart: low, HighPart: high }).ok()
-        });
-        let driver = if adapter.is_some() { D3D_DRIVER_TYPE_UNKNOWN } else { D3D_DRIVER_TYPE_HARDWARE };
+        let adapter = probe::select_hardware_adapter(luid)?;
         let mut device: Option<ID3D11Device> = None;
         let mut context: Option<ID3D11DeviceContext> = None;
         unsafe {
             D3D11CreateDevice(
-                adapter.as_ref(),
-                driver,
+                Some(&adapter),
+                D3D_DRIVER_TYPE_UNKNOWN,
                 HMODULE::default(),
                 D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                 Some(&[D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0]),
@@ -86,6 +96,7 @@ impl Gpu {
         }
         .ok()?;
         let device: ID3D11Device5 = device?.cast().ok()?;
+        probe::probe_shared_import(&device)?;
         let context = context?;
         let sync = Self::make_fence_sync(&device, &context).or_else(|| {
             let mut query = None;
@@ -183,6 +194,16 @@ impl Gpu {
     }
 }
 
+/// Result of a popup visibility, geometry, or `PET_POPUP` accelerated paint update.
+pub enum PopupOutcome {
+    /// Nothing to emit right now.
+    None,
+    /// A newly composited (or cleanly restored) shared texture frame is ready to send.
+    Frame { frame_id: u64, copied: Copied },
+    /// No clean view backing could be presented immediately; caller should invalidate `PET_VIEW`.
+    NeedsViewInvalidate,
+}
+
 /// A frame copied into a shared texture, as the app opens it.
 pub struct Copied {
     pub width: u32,
@@ -191,16 +212,57 @@ pub struct Copied {
     pub release_fence: String,
 }
 
+/// Explicit GPU texture ring phase for one tab.
+enum RingSlots {
+    /// No textures allocated (before first frame, after freeze/eviction, or after disconnect).
+    Empty,
+    /// Live streaming ring (`SLOTS` textures at `size`).
+    Active { size: (u32, u32), slots: Vec<Slot> },
+    /// Single last-frame texture kept alive while hidden so switching back draws on Frame 0
+    /// with zero IPC roundtrip; retired behind the first post-wake frame's release fence.
+    Retained { slot: Slot },
+}
+
+/// Previous-generation unread slots awaiting host release-fence completion.
+#[derive(Default)]
+enum RetiredSlots {
+    #[default]
+    Empty,
+    Pending { slots: Vec<Slot>, fast_until: Instant },
+}
+
+/// Per-tab GPU frame delivery and copy-health status reported to `software_mode`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabDelivery {
+    AwaitingPaint,
+    PendingHostAccept,
+    Accepted,
+    CopyFailed,
+}
+
+/// Explicit host frame-delivery and D3D11 copy-health state machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HostDelivery {
+    AwaitingFirstCopy { read_baseline: u64 },
+    CopyFailing { read_baseline: u64, count: u32, first_at: Instant },
+    Emitted { read_baseline: u64 },
+    Accepted,
+}
+
 /// One tab's shared textures and release fence.
 pub struct TabFrames {
     gpu: Arc<Gpu>,
+    tab_id: u64,
     tag: String,
     generation: u64,
-    size: (u32, u32),
-    slots: Vec<Slot>,
+    ring: RingSlots,
+    retired: RetiredSlots,
     release: Option<Release>,
-    /// A frame was dropped with every texture unread; repaint once one frees up.
-    pub dropped: bool,
+    delivery: HostDelivery,
+    /// Explicit repaint recovery state (`Idle`, `WaitingForSlot`, `WaitingForUnscaled`, `AllowFallback`).
+    repaint: RepaintNeed,
+    /// Active OSR popup widget backing textures (`PET_POPUP`), empty when closed.
+    popup: PopupOverlay,
 }
 
 struct Slot {
@@ -234,69 +296,339 @@ impl TabFrames {
     pub fn new(gpu: Arc<Gpu>, tab_id: u64) -> Self {
         Self {
             gpu,
-            tag: format!("opencode-browser-{}-{tab_id}", std::process::id()),
+            tab_id,
+            tag: format!("Local\\opencode-browser-{}-{tab_id}", std::process::id()),
             generation: 0,
-            size: (0, 0),
-            slots: Vec::new(),
+            ring: RingSlots::Empty,
+            retired: RetiredSlots::Empty,
             release: None,
-            dropped: false,
+            delivery: HostDelivery::AwaitingFirstCopy { read_baseline: 0 },
+            repaint: RepaintNeed::Idle,
+            popup: PopupOverlay::default(),
         }
+    }
+
+    fn completed_read(&self) -> u64 {
+        // SAFETY: `r.fence` is an owned live `ID3D11Fence` created on `self.gpu.device`.
+        self.release
+            .as_ref()
+            .map_or(0, |r| unsafe { r.fence.GetCompletedValue() })
+    }
+
+    fn note_copy_failure(&mut self) {
+        let now = Instant::now();
+        self.delivery = match self.delivery {
+            HostDelivery::CopyFailing { read_baseline, count, first_at } => {
+                HostDelivery::CopyFailing { read_baseline, count: count.saturating_add(1), first_at }
+            }
+            HostDelivery::AwaitingFirstCopy { read_baseline }
+            | HostDelivery::Emitted { read_baseline } => {
+                HostDelivery::CopyFailing { read_baseline, count: 1, first_at: now }
+            }
+            HostDelivery::Accepted => HostDelivery::CopyFailing {
+                read_baseline: self.current_read_baseline(),
+                count: 1,
+                first_at: now,
+            },
+        };
+    }
+
+    /// Sweeps completed retired slots and evaluates host acceptance vs. D3D11 copy failures.
+    pub fn poll_delivery(&mut self, now: Instant) -> TabDelivery {
+        let read = self.prune_retired_at();
+        if read == u64::MAX {
+            return TabDelivery::CopyFailed;
+        }
+        match self.delivery {
+            HostDelivery::Accepted => TabDelivery::Accepted,
+            HostDelivery::Emitted { read_baseline }
+            | HostDelivery::AwaitingFirstCopy { read_baseline }
+            | HostDelivery::CopyFailing { read_baseline, .. }
+                if read > read_baseline =>
+            {
+                self.delivery = HostDelivery::Accepted;
+                TabDelivery::Accepted
+            }
+            HostDelivery::CopyFailing { count, first_at, .. }
+                if count >= MAX_COPY_FAILURES || now.saturating_duration_since(first_at) >= COPY_FAIL_TIMEOUT =>
+            {
+                TabDelivery::CopyFailed
+            }
+            HostDelivery::Emitted { .. } | HostDelivery::CopyFailing { .. } => TabDelivery::PendingHostAccept,
+            HostDelivery::AwaitingFirstCopy { .. } => TabDelivery::AwaitingPaint,
+        }
+    }
+
+    /// Releases any previous-generation slots whose frames the host has finished reading.
+    pub fn prune_retired(&mut self) {
+        let _ = self.prune_retired_at();
+    }
+
+    fn prune_retired_at(&mut self) -> u64 {
+        let read = self.completed_read();
+        if let RetiredSlots::Pending { slots, .. } = &mut self.retired {
+            slots.retain(|s| s.frame > read);
+            if slots.is_empty() {
+                self.retired = RetiredSlots::Empty;
+            }
+        }
+        read
     }
 
     /// Copies CEF's shared texture `cef_handle` (valid during this paint only) into a free
-    /// texture as frame `frame_id`. None when it couldn't, or every texture is still unread.
-    pub fn copy(&mut self, cef_handle: HANDLE, frame_id: u64) -> Option<Copied> {
-        let source: ID3D11Texture2D = unsafe { self.gpu.device.cast::<ID3D11Device1>().ok()?.OpenSharedResource1(cef_handle) }.ok()?;
-        let mut desc = D3D11_TEXTURE2D_DESC::default();
-        unsafe { source.GetDesc(&mut desc) };
-        if desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM || desc.Width == 0 || desc.Height == 0 {
+    /// texture as frame `frame_id`. Crops unscaled `content_rect` sub-rectangles to strip
+    /// `FrameSinkVideoCapturer` resize pillarboxes/letterboxes and skips scaled intermediate
+    /// frames (failing open after bounded retries). When an OSR popup widget is visible, retains
+    /// the clean view in a private texture and stamps the cached popup on top.
+    pub fn copy(&mut self, cef_handle: HANDLE, info: &AcceleratedPaintInfo, frame_id: u64, scale: f32) -> Option<Copied> {
+        let coded_real = info.extra.coded_size.width > 4 && info.extra.coded_size.height > 4;
+        if cef_handle.is_invalid() || cef_handle.0.is_null() {
+            if coded_real {
+                self.note_copy_failure();
+            }
             return None;
         }
-        if self.size != (desc.Width, desc.Height) || self.slots.is_empty() {
-            self.resize(desc.Width, desc.Height)?;
-        }
-        let read = unsafe { self.release()?.fence.GetCompletedValue() };
-        let Some(slot) = self.slots.iter_mut().filter(|s| s.frame <= read).min_by_key(|s| s.frame) else {
-            self.dropped = true;
+        let Some(source) = self
+            .gpu
+            .device
+            .cast::<ID3D11Device1>()
+            .ok()
+            .and_then(|d| unsafe { d.OpenSharedResource1::<ID3D11Texture2D>(cef_handle) }.ok())
+        else {
+            self.note_copy_failure();
             return None;
         };
-        unsafe { self.gpu.context.CopyResource(&slot.texture, &source) };
+        let mut desc = D3D11_TEXTURE2D_DESC::default();
+        unsafe { source.GetDesc(&mut desc) };
+        if desc.Width == 0 || desc.Height == 0 {
+            return None;
+        }
+        if desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM {
+            if desc.Width > 4 && desc.Height > 4 {
+                self.note_copy_failure();
+            }
+            return None;
+        }
+        let kind = classify(info, desc.Width, desc.Height);
+        if trace_enabled() && kind != PaintFrame::Full {
+            let (cr, sr) = (&info.extra.content_rect, &info.extra.source_size);
+            eprintln!(
+                "browser-frame tab={} id={frame_id} kind={kind:?} tex={}x{} content=({},{},{}x{}) has_src={} src={}x{}",
+                self.tab_id, desc.Width, desc.Height, cr.x, cr.y, cr.width, cr.height,
+                info.extra.has_source_size, sr.width, sr.height,
+            );
+        }
+        let (out_w, out_h, crop, was_fallback) = match kind {
+            PaintFrame::Full => (desc.Width, desc.Height, None, false),
+            PaintFrame::Cropped(rect) => (rect.width, rect.height, Some(rect), false),
+            PaintFrame::ScaledDrop => {
+                self.prune_retired();
+                if step_repaint(&mut self.repaint, RepaintEvent::SkippedTransient { now: Instant::now() })
+                    != RepaintEffect::PresentFallback
+                {
+                    return None;
+                }
+                (desc.Width, desc.Height, None, true)
+            }
+        };
+        let is_real_frame = out_w > 4 && out_h > 4;
+        // Ensure the shared release fence exists before `resize()` inspects completed reads.
+        if self.release().is_none() {
+            if is_real_frame {
+                self.note_copy_failure();
+            }
+            return None;
+        }
+        let needs_resize = !matches!(&self.ring, RingSlots::Active { size, .. } if *size == (out_w, out_h));
+        if needs_resize && self.resize(out_w, out_h, frame_id).is_none() {
+            if is_real_frame {
+                self.note_copy_failure();
+            }
+            return None;
+        }
+        let read = self.prune_retired_at();
+        let RingSlots::Active { slots, .. } = &mut self.ring else {
+            return None;
+        };
+        let Some(slot) = slots.iter_mut().filter(|s| s.frame <= read).min_by_key(|s| s.frame) else {
+            step_repaint(&mut self.repaint, RepaintEvent::RingFull);
+            return None;
+        };
+        let (mut wrote_view_backing, mut stamped) = (false, false);
+        if self.popup.shown {
+            if let Some(view_tex) = ensure_backing(&mut self.popup.view, &self.gpu.device, out_w, out_h) {
+                copy_region(&self.gpu.context, view_tex, &source, crop);
+                // SAFETY: `slot.texture` and `view_tex` are both `out_w × out_h` `B8G8R8A8_UNORM`.
+                unsafe { self.gpu.context.CopyResource(&slot.texture, view_tex) };
+                wrote_view_backing = true;
+            } else {
+                copy_region(&self.gpu.context, &slot.texture, &source, crop);
+            }
+            if let (Some(popup), Some(rect)) = (self.popup.popup.as_ref(), self.popup.rect) {
+                stamped = stamp_popup(&self.gpu.context, &slot.texture, (out_w, out_h), popup, rect, scale);
+            }
+        } else {
+            self.popup.view = None;
+            copy_region(&self.gpu.context, &slot.texture, &source, crop);
+        }
         if !self.gpu.finish() {
+            if wrote_view_backing {
+                self.popup.view = None;
+            }
+            if is_real_frame {
+                self.note_copy_failure();
+            }
             return None;
         }
         slot.frame = frame_id;
-        Some(Copied {
-            width: desc.Width,
-            height: desc.Height,
-            texture: slot.name.clone(),
-            release_fence: self.release.as_ref()?.name.clone(),
-        })
+        let slot_name = slot.name.clone();
+        self.popup.slot_dirty = stamped;
+        if is_real_frame
+            && let HostDelivery::AwaitingFirstCopy { read_baseline }
+            | HostDelivery::CopyFailing { read_baseline, .. } = self.delivery
+        {
+            self.delivery = HostDelivery::Emitted { read_baseline };
+        }
+        if !was_fallback {
+            step_repaint(&mut self.repaint, RepaintEvent::Delivered);
+        }
+        let release_fence = self.release.as_ref()?.name.clone();
+        Some(Copied { width: out_w, height: out_h, texture: slot_name, release_fence })
     }
 
-    /// Whether a texture is free for the next frame.
-    pub fn has_free(&self) -> bool {
-        let Some(release) = &self.release else { return true };
-        let read = unsafe { release.fence.GetCompletedValue() };
-        self.slots.iter().any(|s| s.frame <= read)
+
+
+    /// Re-arms transient resize filtering if a prior mismatch failed open.
+    pub fn on_resize(&mut self) {
+        step_repaint(&mut self.repaint, RepaintEvent::Resized);
     }
 
-    /// A new app connected: the old one reads nothing more, so every texture is free.
-    pub fn forget_reads(&mut self) {
-        for slot in &mut self.slots {
-            slot.frame = 0;
+    /// Earliest instant at which the engine loop should wake to poll repaint, retired fences, or copy failures.
+    pub fn wake_at(&self, now: Instant, slot_retry: Duration) -> Option<Instant> {
+        let repaint_wake = self.repaint.wake_at(now, slot_retry);
+        let retired_wake = match &self.retired {
+            RetiredSlots::Pending { fast_until, .. } if now < *fast_until => {
+                Some((now + RETIRED_SWEEP_INTERVAL).min(*fast_until))
+            }
+            RetiredSlots::Empty | RetiredSlots::Pending { .. } => None,
+        };
+        let fail_wake = match self.delivery {
+            HostDelivery::CopyFailing { first_at, .. } => Some(first_at + COPY_FAIL_TIMEOUT),
+            _ => None,
+        };
+        [repaint_wake, retired_wake, fail_wake].into_iter().flatten().min()
+    }
+
+    /// Prunes retired slots and steps the repaint state machine; returns `true` when the caller
+    /// should invalidate the tab.
+    pub fn poll_repaint(&mut self, now: Instant) -> bool {
+        let read = self.prune_retired_at();
+        let has_free_slot = match &self.ring {
+            RingSlots::Empty | RingSlots::Retained { .. } => true,
+            RingSlots::Active { slots, .. } => self.release.is_none() || slots.iter().any(|s| s.frame <= read),
+        };
+        step_repaint(&mut self.repaint, RepaintEvent::Poll { now, has_free_slot })
+            == RepaintEffect::Invalidate
+    }
+
+    fn current_read_baseline(&self) -> u64 {
+        match (self.completed_read(), self.delivery) {
+            (read, _) if read != u64::MAX => read,
+            (_, HostDelivery::AwaitingFirstCopy { read_baseline }
+            | HostDelivery::CopyFailing { read_baseline, .. }
+            | HostDelivery::Emitted { read_baseline }) => read_baseline,
+            (_, HostDelivery::Accepted) => 0,
         }
     }
 
-    /// Drops every shared D3D11 texture while a tab is hidden to release GPU/shared memory.
-    /// The next `copy()` allocates a fresh generation so named shared handles never collide.
-    pub fn release_slots(&mut self) {
-        self.slots.clear();
-        self.size = (0, 0);
-        self.dropped = false;
+    /// A new app connected: the old one reads nothing more, so every texture is free and host
+    /// acceptance re-arms from the current release-fence value.
+    pub fn forget_reads(&mut self) {
+        self.delivery = HostDelivery::AwaitingFirstCopy { read_baseline: self.current_read_baseline() };
+        self.popup.clear_textures();
+        self.retired = RetiredSlots::Empty;
+        match &mut self.ring {
+            RingSlots::Active { slots, .. } => {
+                for slot in slots {
+                    slot.frame = 0;
+                }
+            }
+            RingSlots::Empty | RingSlots::Retained { .. } => self.ring = RingSlots::Empty,
+        }
+        step_repaint(&mut self.repaint, RepaintEvent::Cleared);
     }
 
-    fn resize(&mut self, width: u32, height: u32) -> Option<()> {
-        self.slots.clear();
+    /// Drops 3 of 4 streaming ring textures while a tab hides, retaining only the single newest
+    /// painted slot (across active and retired generations) so switching back renders immediately
+    /// on Frame 0 with zero blank flash.
+    pub fn retain_latest_slot(&mut self) {
+        self.popup.clear_textures();
+        step_repaint(&mut self.repaint, RepaintEvent::Cleared);
+        let retired = match std::mem::take(&mut self.retired) {
+            RetiredSlots::Empty => Vec::new(),
+            RetiredSlots::Pending { slots, .. } => slots,
+        };
+        let active: Vec<Slot> = match std::mem::replace(&mut self.ring, RingSlots::Empty) {
+            RingSlots::Empty => Vec::new(),
+            RingSlots::Retained { slot } => vec![slot],
+            RingSlots::Active { slots, .. } => slots,
+        };
+        self.ring = match active.into_iter().chain(retired).filter(|s| s.frame > 0).max_by_key(|s| s.frame) {
+            Some(slot) => RingSlots::Retained { slot },
+            None => {
+                if let HostDelivery::Emitted { read_baseline } | HostDelivery::CopyFailing { read_baseline, .. } = self.delivery {
+                    self.delivery = HostDelivery::AwaitingFirstCopy { read_baseline };
+                }
+                RingSlots::Empty
+            }
+        };
+    }
+
+    /// Drops every shared D3D11 texture (freeze, LRU eviction, or disconnect) to release all
+    /// GPU/shared memory. The next `copy()` allocates a fresh generation so handles never collide.
+    pub fn release_slots(&mut self) {
+        if !matches!(self.delivery, HostDelivery::Accepted) {
+            self.delivery = HostDelivery::AwaitingFirstCopy { read_baseline: self.current_read_baseline() };
+        }
+        self.popup.clear_textures();
+        self.ring = RingSlots::Empty;
+        self.retired = RetiredSlots::Empty;
+        step_repaint(&mut self.repaint, RepaintEvent::Cleared);
+    }
+
+    fn resize(&mut self, width: u32, height: u32, wake_frame_id: u64) -> Option<()> {
+        self.popup.view = None;
+        self.popup.slot_dirty = false;
+        let read = self.prune_retired_at();
+        let carry = match std::mem::replace(&mut self.ring, RingSlots::Empty) {
+            RingSlots::Empty => None,
+            RingSlots::Retained { mut slot } => {
+                // Keep retained snapshot handle alive until host signals `wake_frame_id`.
+                slot.frame = wake_frame_id;
+                Some(slot)
+            }
+            RingSlots::Active { slots, .. } => {
+                slots.into_iter().filter(|s| s.frame > read).max_by_key(|s| s.frame)
+            }
+        };
+        if let Some(slot) = carry {
+            let now = Instant::now();
+            let mut slots = match std::mem::take(&mut self.retired) {
+                RetiredSlots::Empty => Vec::with_capacity(2),
+                RetiredSlots::Pending { mut slots, .. } => {
+                    slots.retain(|s| s.frame > read);
+                    slots
+                }
+            };
+            slots.push(slot);
+            slots.sort_by_key(|s| s.frame);
+            // Keep all unread in-flight resize handles alive until the host release fence signals
+            // past their frame id; enforce only `MAX_RETIRED_SAFETY_CAP` against unbounded stalls.
+            if slots.len() > MAX_RETIRED_SAFETY_CAP {
+                slots.drain(..slots.len() - MAX_RETIRED_SAFETY_CAP);
+            }
+            self.retired = RetiredSlots::Pending { slots, fast_until: now + RETIRED_SWEEP_WINDOW };
+        }
         self.generation += 1;
         let desc = D3D11_TEXTURE2D_DESC {
             Width: width,
@@ -310,22 +642,22 @@ impl TabFrames {
             CPUAccessFlags: 0,
             MiscFlags: (D3D11_RESOURCE_MISC_SHARED.0 | D3D11_RESOURCE_MISC_SHARED_NTHANDLE.0) as u32,
         };
+        let mut new_slots = Vec::with_capacity(SLOTS);
         for i in 0..SLOTS {
             let mut texture = None;
             unsafe { self.gpu.device.CreateTexture2D(&desc, None, Some(&mut texture)) }.ok()?;
             let texture: ID3D11Texture2D = texture?;
             let name = format!("{}-{}-{i}", self.tag, self.generation);
             let handle = unsafe {
-                texture.cast::<IDXGIResource1>().ok()?.CreateSharedHandle(
-                    None,
-                    DXGI_SHARED_RESOURCE_READ.0 | DXGI_SHARED_RESOURCE_WRITE.0,
-                    &HSTRING::from(name.as_str()),
-                )
+                texture
+                    .cast::<IDXGIResource1>()
+                    .ok()?
+                    .CreateSharedHandle(None, GENERIC_ALL.0, &HSTRING::from(name.as_str()))
             }
             .ok()?;
-            self.slots.push(Slot { texture, _handle: Owned(handle), name, frame: 0 });
+            new_slots.push(Slot { texture, _handle: Owned(handle), name, frame: 0 });
         }
-        self.size = (width, height);
+        self.ring = RingSlots::Active { size: (width, height), slots: new_slots };
         Some(())
     }
 

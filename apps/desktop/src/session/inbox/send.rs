@@ -36,18 +36,47 @@ impl App {
     /// `QueueFirst`).
     pub fn submit_mode(&mut self, mode: SubmitMode, tx: &mut Tx) {
         let alternate = mode == SubmitMode::Alternate;
+        if !self.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() && attachments::stage_incompatible_audio(self) {
+            crate::status_toast::say(self, opencode_i18n::t!("rune.send.uploading.title"), opencode_i18n::t!("rune.send.uploading.description"));
+            return;
+        }
         // An undo of a queued prompt holds the submit; a queued prompt open in the composer goes
         // back to the queue (Return / Alt+Return) or steers (Mod+Return) instead of a new send
         // (`composer/model.ts:540-560`).
-        if let Route::Session { id, .. } = &*self.route
-            && let Some(q) = self.kernel.slots.get(&crate::queue::QUEUE_OPS).get(id)
+        if let Route::Session { id, .. } = (*self.route).clone()
+            && let Some(q) = crate::queue::QueueHost::queue_ops(self).get(&id)
         {
             if q.undoing() {
                 return;
             }
             if q.editing().is_some() {
-                tx.instant();
-                return self.confirm_queue_edit(alternate);
+                let from = self.composer_launch_from(&self.composer.text);
+                match self.confirm_queue_edit(alternate) {
+                    crate::queue::ConfirmedEdit::Steered { id: steered } => {
+                        let stay_in_place =
+                            mode == SubmitMode::InPlace || !self.settings.scroll_to_bottom_on_submit;
+                        if stay_in_place {
+                            session_view::composer::land_in_place(self, &id, &steered, &from, tx);
+                        } else {
+                            session_view::composer::land(self, &id, &steered, &from, tx);
+                        }
+                    }
+                    other => {
+                        if session_view::TimelineHost::smooth_timeline(self)
+                            && !session_view::TimelineHost::reduced_motion(self)
+                        {
+                            tx.animated();
+                            tx.motion(opencode_ui::roll::SLIDE);
+                            tx.follow_edge();
+                            if let crate::queue::ConfirmedEdit::Queued { target } = other {
+                                tx.launch(from.as_str(), target);
+                            }
+                        } else {
+                            tx.instant();
+                        }
+                    }
+                }
+                return;
             }
         }
         // With no draft to send, Mod+Enter in a normal-mode composer promotes and steers the next
@@ -60,6 +89,7 @@ impl App {
             && !self.composer_ext.attach.any()
             && self.composer_ext.attach.context.is_empty()
             && self.composer_ext.attach.uploads.is_empty()
+            && !self.has_pending_draft_blobs()
             && !self.kernel.slots.get(&crate::quote::QUOTE).any()
         {
             if self.opening.is_none()
@@ -69,13 +99,9 @@ impl App {
             {
                 // The row `steer_first` will steer, from the key it shows under: none while a change
                 // is on its way or the first row is pending, so no flight launches for nothing.
-                if session_view::TimelineHost::smooth_timeline(self)
-                    && let Some(first) = crate::queue::first_steerable(self, &id)
-                {
-                    let from = crate::queue::row_key(self.kernel.slots.get(&crate::queue::QUEUE_OPS).get(&id), &first);
-                    tx.follow_edge();
-                    tx.unclipped_flights();
-                    tx.launch(from, format!("u-{}/bubble", first.id));
+                if let Some(first) = crate::queue::first_steerable(self, &id) {
+                    let from = crate::queue::row_key(crate::queue::QueueHost::queue_ops(self).get(&id), &first);
+                    crate::queue::launch_row_steer(self, &id, &from, &first.id, &first.steer_target_key(), tx);
                 } else {
                     tx.instant();
                 }
@@ -85,7 +111,7 @@ impl App {
         }
         let typed = !self.composer.text.is_empty();
         rune::marks::mark("send.submit");
-        self.record_sent(|s| s.send_prompt(mode, tx));
+        self.record_sent(|s| s.send_prompt(mode, None, tx));
         rune::marks::mark("send.handled");
         // A narrow window lets go of the composer once it sends (`submit.ts:436`).
         if self.narrow() && typed && self.composer.text.is_empty() {
@@ -93,15 +119,47 @@ impl App {
         }
     }
 
-    fn send_prompt(&mut self, mode: SubmitMode, tx: &mut Tx) {
+    fn send_prompt(&mut self, mode: SubmitMode, launch_from: Option<&str>, tx: &mut Tx) {
+        self.send_prompt_inner(mode, launch_from, true, tx);
+    }
+
+    fn send_prompt_inner(&mut self, mode: SubmitMode, launch_from: Option<&str>, clear_draft: bool, tx: &mut Tx) {
         let alternate = mode == SubmitMode::Alternate;
         // Held, not dropped, while the session still opens (`submit.rs`).
         if self.hold_submit(mode) { return; }
-        if crate::dictation::submit_mode(self, mode) { return; }
+        if crate::dictation::submit_mode(self, mode, tx) { return; }
         if self.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() {
+            if clear_draft {
+                self.flush_pending_draft();
+            }
             return self.submit_shell(alternate, tx);
         }
-        if matches!(mode, SubmitMode::Default | SubmitMode::InPlace) && self.retry_restored() { return; }
+        if matches!(mode, SubmitMode::Default | SubmitMode::InPlace) && self.retry_restored() {
+            if session_view::TimelineHost::smooth_timeline(self)
+                && !session_view::TimelineHost::reduced_motion(self)
+            {
+                tx.animated();
+                tx.motion(opencode_ui::roll::SLIDE);
+                if mode != SubmitMode::InPlace && self.settings.scroll_to_bottom_on_submit {
+                    tx.follow_edge();
+                }
+            } else {
+                tx.instant();
+            }
+            return;
+        }
+        let prev_key = crate::restore::draft_key(&self.route);
+        if clear_draft
+            && (self.has_pending_draft_blobs()
+                || prev_key.as_deref().is_some_and(|k| self.retry_unhydrated_draft_blobs(k, true)))
+        {
+            crate::status_toast::say(
+                self,
+                opencode_i18n::t!("rune.send.loadingAttachments.title"),
+                opencode_i18n::t!("rune.send.loadingAttachments.description"),
+            );
+            return;
+        }
         let wire = self.mention_wire();
         if wire.text.is_empty() && !self.composer_ext.attach.any() && !self.kernel.slots.get(&crate::quote::QUOTE).any() {
             return;
@@ -111,13 +169,56 @@ impl App {
             return;
         }
         self.suggest(crate::suggestions::machine::Event::Close, tx);
+        let trimmed = wire.text.trim();
+        let has_slash_args = trimmed.contains(char::is_whitespace);
+        let is_local_slash = matches!(trimmed.split_whitespace().next(), Some("/cd" | "/secret"));
         if self.run_slash(&wire.text, tx) {
+            if has_slash_args && !is_local_slash && self.composer.text.is_empty() {
+                if session_view::TimelineHost::smooth_timeline(self)
+                    && !session_view::TimelineHost::reduced_motion(self)
+                {
+                    tx.animated();
+                    tx.motion(opencode_ui::roll::SLIDE);
+                    tx.follow_edge();
+                } else {
+                    tx.instant();
+                }
+            }
             return;
         }
         let command = self.slash_command(&wire.text);
+        // Match official `packages/app/src/composer/submit.ts`: block live non-slash, non-shell
+        // prompts when no available model is selected so the composer stays intact and no empty
+        // session starts.
+        if command.is_none() && matches!(*self.source, Source::Live { .. }) && self.fixture_run.stage.is_none() {
+            let resolved = self.picked_choice().1.unwrap_or_else(|| self.selection().model);
+            let loaded = self.composer_ext.pickers.models_loaded();
+            if resolved.id.is_empty() || (loaded && !self.composer_ext.pickers.is_model_available(&resolved)) {
+                crate::status_toast::say(
+                    self,
+                    opencode_i18n::t!("prompt.toast.modelAgentRequired.title"),
+                    opencode_i18n::t!("prompt.toast.modelAgentRequired.description"),
+                );
+                return;
+            }
+        }
+        // Flush any debounced draft before taking path/context attachments out of the composer
+        // so submit hand-off (`hand_off_doc`) journals the complete draft (text + attachments +
+        // paths + context + quotes) if the process crashes before the outbox row commits.
+        if clear_draft {
+            self.flush_pending_draft();
+        }
         // Commands take no path attachments or quotes; they wait in the composer for the next prompt.
-        let refs = if command.is_none() { std::mem::take(&mut self.composer_ext.attach.paths) } else { Vec::new() };
+        let mut refs = if command.is_none() { std::mem::take(&mut self.composer_ext.attach.paths) } else { Vec::new() };
+        for r in &mut refs {
+            r.mentions = wire
+                .attachment_mentions
+                .get(&opencode_kit::prompt::path_attachment_key(&r.path))
+                .cloned()
+                .unwrap_or_default();
+        }
         let quotes = if command.is_none() { self.kernel.slots.get(&crate::quote::QUOTE).quotes() } else { Vec::new() };
+        let attached_secrets = if command.is_none() { crate::session::composer::secrets::capture(self) } else { Vec::new() };
         // A file comment attaches its lines (`request.ts:186-207`), before the file context.
         let directory = self.composer_directory();
         let commented = quotes.iter().filter_map(|c| c.file()).map(|f| {
@@ -129,17 +230,23 @@ impl App {
             Some((_, args)) => args.clone(),
             None => opencode_kit::quote::model_text(&attachments::path_lines(&wire.text, &refs), &quotes),
         };
-        // A prompt of only quotes leaves from its first quote's chip; any other from its words.
-        let from = match self.kernel.slots.get(&crate::quote::QUOTE).items.first() {
-            Some(q) if wire.display.trim().is_empty() => format!("{}/card/title", crate::quote_cards::chip_key(q.key)),
-            _ => "prompt".to_owned(),
-        };
+        // Direct sends from a floating/inline comment field launch from that field; otherwise a
+        // prompt of only composer quote chips leaves from its first chip, and any other from `"prompt"`.
+        let from = launch_from.map_or_else(|| self.composer_launch_from(&wire.display), str::to_owned);
         let (agent, model) = self.picked_choice();
         // The server's user message takes this id, so it replaces the local copy below.
         let prompt = Prompt {
             id: Some(opencode_kit::client::message_id()),
             text: text.clone(),
-            files: wire.files.into_iter().chain(context).chain(attachments::inputs(&self.composer_ext.attach.files)).collect(),
+            files: wire
+                .files
+                .into_iter()
+                .chain(context)
+                .chain(opencode_kit::prompt::attachment_inputs_with_mentions(
+                    &self.composer_ext.attach.files,
+                    &wire.attachment_mentions,
+                ))
+                .collect(),
             agents: wire.agents,
             skills: wire.skills,
             display_text: Some(wire.display.clone()),
@@ -149,6 +256,7 @@ impl App {
             comments: quotes,
             agent,
             model,
+            secrets: attached_secrets.clone(),
         };
         // The person's prompt goes out from this window, so its session's browser is this
         // window's (`packages/gui-plugins/src/browser/model.ts` `ready`).
@@ -156,10 +264,14 @@ impl App {
         if let Route::Session { id, .. } = (*self.route).clone() {
             crate::surfaces::browser::rpc::person_came(self, &id);
         }
+        crate::achievements::report::sent(self, self.active_session_id().unwrap_or(""), &prompt);
         if prompt.command.is_some() {
+            // `send_command` moves `composer_ext.attach.files` into `PendingExec` on send so
+            // they never leak into the next prompt and restore cleanly if the command fails.
             return self.send_command(prompt, alternate, tx);
         }
         let quotes = prompt.comments.clone();
+        let stay_in_place = mode == SubmitMode::InPlace || !self.settings.scroll_to_bottom_on_submit;
         if let Route::Session { id, .. } = (*self.route).clone()
             && (self.busy(&id) || self.steers_waiting(&id))
         {
@@ -174,16 +286,41 @@ impl App {
             }
             self.echo_mentions(&local);
             opencode_kit::mention::set_user_path_attachments(&local, prompt.attachments.clone());
-            self.admit_with(&id, prompt, if queue { Delivery::Queue } else { Delivery::Steer }, queue_first);
+            opencode_kit::model::set_user_secrets(&local, attached_secrets);
+            crate::session::composer::secrets::clear_attached(self);
+            let queue_card = if queue && wire.display.trim().is_empty() && prompt.comments.is_empty() {
+                self.composer_ext.attach.files.iter().find(|f| !f.is_image())
+                    .map(opencode_kit::prompt::inline_attachment_key)
+                    .or_else(|| prompt.attachments.first().map(|f| opencode_kit::prompt::path_attachment_key(&f.path)))
+            } else {
+                None
+            };
+            let admitted = self.admit_with(&id, prompt, if queue { Delivery::Queue } else { Delivery::Steer }, queue_first);
+            if admitted && clear_draft {
+                self.cancel_pending_draft_blobs(&id);
+            }
             if queue {
                 // Sent in place, the reader stays where they are.
-                if session_view::TimelineHost::smooth_timeline(self) && mode != SubmitMode::InPlace {
-                    tx.follow_edge();
+                if session_view::TimelineHost::smooth_timeline(self)
+                    && !session_view::TimelineHost::reduced_motion(self)
+                {
+                    tx.animated();
+                    if !stay_in_place {
+                        tx.follow_edge();
+                    }
+                    tx.motion(opencode_ui::roll::SLIDE);
+                    if admitted && let Some(file) = queue_card {
+                        // The empty editor has no outgoing text. Carry the file surface
+                        // out of its scroll clip into the localized queue summary instead.
+                        crate::queue::transfer::enqueue_card(self, local, &file, tx);
+                        tx.unclipped_flights();
+                    } else {
+                        tx.launch(from.as_str(), format!("queued-{local}"));
+                    }
+                } else {
+                    tx.instant();
                 }
-                if crate::view::shows_whole_prompt() {
-                    tx.launch(from.as_str(), format!("queued-{local}"));
-                }
-            } else if mode == SubmitMode::InPlace {
+            } else if stay_in_place {
                 session_view::composer::land_in_place(self, &id, &local, &from, tx);
             } else {
                 session_view::composer::land(self, &id, &local, &from, tx);
@@ -208,7 +345,7 @@ impl App {
                 // It runs now, so the server applies its switch before it has the prompt.
                 self.note_pick(&local, &prompt);
                 let sent = crate::send_failed::Sent::new(&id, &local, crate::prompt_history::Entry::of(&self.composer), self.composer_ext.attach.files.clone(), prompt.attachments.clone(), false).with_prompt(&prompt);
-                let staged = self.session(&id).and_then(|i| i.revert.as_ref()).is_some();
+                let staged = self.session(&id).is_some_and(opencode_kit::model::SessionInfo::has_revert);
                 let journal = matches!(*self.source, Source::Live {allow_send:true,..}) && self.fixture_run.stage.is_none();
                 if starting && journal {
                     // The start runs its phases and hands the prompt to the outbox (`new_session`).
@@ -247,8 +384,12 @@ impl App {
                 }
                 self.commit_staged_revert(&id);
                 let selection = self.selection();
-                *self.queue.sends += 1;
-                let reply = format!("msg_zzzzreply{:04}", *self.queue.sends);
+                let send_no = {
+                    let slot = self.kernel.slots.get_mut(&crate::app::FIXTURE_SENDS);
+                    *slot += 1;
+                    *slot
+                };
+                let reply = format!("msg_zzzzreply{send_no:04}");
                 let at = *self.clock;
                 self.serve_choice(&id, &prompt, at);
                 for e in self.fixture_run.fixture["reply"].as_array().cloned().unwrap_or_default() {
@@ -256,7 +397,7 @@ impl App {
                     d["sessionID"] = id.clone().into();
                     d["assistantMessageID"] = reply.clone().into();
                     if let Some(call) = d["id"].as_str() {
-                        d["id"] = format!("{call}-{:04}", *self.queue.sends).into();
+                        d["id"] = format!("{call}-{send_no:04}").into();
                     }
                     if e["type"] == "session.step.started" {
                         d["agent"] = selection.agent.clone().into();
@@ -264,7 +405,7 @@ impl App {
                     }
                     self.schedule(at + e["t"].as_f64().unwrap_or(0.0), e["type"].as_str().unwrap_or(""), d);
                 }
-                let sent = format!("msg_zzzzsent{:04}", *self.queue.sends);
+                let sent = format!("msg_zzzzsent{send_no:04}");
                 // A server admits every prompt to its inbox as a steer, then delivers it once
                 // the run takes it up, as a live one does.
                 let item = serde_json::json!({ "type": "user", "delivery": "steer", "payload": { "text": text, "metadata": { "displayText": wire.display } } });
@@ -277,30 +418,45 @@ impl App {
         // A prompt sent while a stop settles runs next, so its Working shows.
         self.stops.forget(&id);
         crate::rewind::take_back::forget(self, &id);
+        // The reply timer (issue #7) counts from now, until the server's copy brings its own time.
+        opencode_kit::model::set_user_created(&local, *self.now_ms);
         opencode_kit::model::set_user_files(&local, std::mem::take(&mut self.composer_ext.attach.files));
         opencode_kit::mention::set_user_path_attachments(&local, refs);
+        opencode_kit::model::set_user_secrets(&local, attached_secrets);
+        crate::session::composer::secrets::clear_attached(self);
         self.echo_wire_mentions(&local, wire.marks);
         opencode_kit::model::set_user_comments(&local, quotes);
         self.kernel.slots.get_mut(&crate::quote::QUOTE).take();
         // Like the TUI, sent comments go with the prompt (`submit.ts:413-417`).
         self.clear_line_comments(&id);
-        if mode == SubmitMode::InPlace {
+        {
+            let t = self.transcripts.entry(id.clone()).or_insert_with(|| Transcript::new(id.clone(), vec![]));
+            // As the server's copy will read, so a session mention's badge stays put when it lands.
+            t.messages.push(Message::User { id: local.clone(), text: wire.text.into() });
+        }
+        if stay_in_place {
             session_view::composer::land_in_place(self, &id, &local, &from, tx);
         } else {
             session_view::composer::land(self, &id, &local, &from, tx);
         }
-        let t = self.transcripts.entry(id.clone()).or_insert_with(|| Transcript { session: id.clone(), messages: vec![] });
-        // As the server's copy will read, so a session mention's badge stays put when it lands.
-        t.messages.push(Message::User { id: local, text: wire.text });
+        if starting && !session_view::TimelineHost::smooth_timeline(self) {
+            tx.settle();
+        }
         self.composer.clear();
+        if clear_draft {
+            self.cancel_pending_draft_blobs(&id);
+            if let Some(prev) = prev_key.as_deref().filter(|p| *p != id) {
+                self.promote_draft_blobs(prev, &id);
+            }
+        }
         crate::plugin_host::services::composer_state::on_composer_edit(self);
         rune::marks::mark("send.landed");
     }
 
     /// Desktop's `quote.send` (`composer/machine.ts` `quote`, `submit.ts:144-166`): a prompt of
     /// quote `key` alone, with its comment, in the delivery Return doesn't use.
-    pub(crate) fn send_quote(&mut self, key: u64, tx: &mut Tx) -> Option<Option<String>> {
-        self.send_comment(key, true, tx)
+    pub(crate) fn send_quote(&mut self, key: u64, launch_from: Option<&str>, tx: &mut Tx) -> Option<Option<String>> {
+        self.send_comment(key, true, launch_from, tx)
     }
 
     /// Desktop's `comment.send` (`submit.ts:383-409`, `UP-137` `#65264`): sends one attached
@@ -308,7 +464,7 @@ impl App {
     /// composer draft, other attachments, or other file/review line comments. Uses
     /// `SubmitMode::Alternate` when `alternate` is true (timeline/terminal quotes) and
     /// `SubmitMode::Default` when false (browser, file, review comments — Enter's delivery).
-    pub(crate) fn send_comment(&mut self, key: u64, alternate: bool, tx: &mut Tx) -> Option<Option<String>> {
+    pub(crate) fn send_comment(&mut self, key: u64, alternate: bool, launch_from: Option<&str>, tx: &mut Tx) -> Option<Option<String>> {
         let quote = self.kernel.slots.get(&crate::quote::QUOTE).items.iter().find(|q| q.key == key)?.clone();
         let before = self.newest_send(None);
         // What the composer holds steps aside while the comment goes on its own.
@@ -324,8 +480,10 @@ impl App {
         let files = std::mem::take(&mut self.composer_ext.attach.files);
         let paths = std::mem::take(&mut self.composer_ext.attach.paths);
         let context = std::mem::take(&mut self.composer_ext.attach.context);
+        let saved_secrets = crate::session::composer::secrets::capture(self);
+        crate::session::composer::secrets::clear_attached(self);
         let mode = if alternate { SubmitMode::Alternate } else { SubmitMode::Default };
-        self.send_prompt(mode, tx);
+        self.send_prompt_inner(mode, launch_from, false, tx);
         if let Some((sid, list)) = saved_lc
             && let Some(session) = self.kernel.slots.get_mut(&crate::line_comments::LINE_COMMENTS).sessions.get_mut(&sid)
         {
@@ -342,14 +500,24 @@ impl App {
         self.composer_ext.attach.files = files;
         self.composer_ext.attach.paths = paths;
         self.composer_ext.attach.context = context;
+        crate::session::composer::secrets::restore(self, saved_secrets);
         went.then(|| self.newest_send(before.as_deref()))
+    }
+
+    fn composer_launch_from(&self, text: &str) -> String {
+        match self.kernel.slots.get(&crate::quote::QUOTE).items.first() {
+            Some(q) if text.trim().is_empty() => {
+                format!("{}/card/title", crate::quote_cards::chip_key(q.key))
+            }
+            _ => "prompt".to_owned(),
+        }
     }
 
     /// Steers still wait after their run stopped: the server delivers them before any later
     /// prompt, so one sent now waits behind them rather than landing above them. A staged
     /// revert drops them, so a send from it goes straight in.
     fn steers_waiting(&self, id: &str) -> bool {
-        self.session(id).and_then(|i| i.revert.as_ref()).is_none() && self.inbox_for(id).is_some_and(|i| i.steering().next().is_some())
+        !self.session(id).is_some_and(opencode_kit::model::SessionInfo::has_revert) && self.inbox_for(id).is_some_and(|i| i.steering().next().is_some())
     }
 
     /// Queues a write to the server; false (with a toast that says why) when this build can't write.
@@ -385,8 +553,13 @@ impl App {
             Source::Live { writes: Some(tx), .. } => {
                 // What a write asks the server for, the window has shown already: the server's
                 // other windows draw it too.
+                // An empty title asks the server to find one: nobody named the session.
+                let named = matches!(&w, Write::Rename { title, .. } if !title.is_empty());
                 let sent = tx.send(w).is_ok();
                 crate::windows::peer::touch(self);
+                if sent && named {
+                    crate::achievements::report::did(self, "nom");
+                }
                 Ok(sent)
             }
             _ => Err(Unsent::NoWriter),

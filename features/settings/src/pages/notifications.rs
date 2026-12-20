@@ -2,25 +2,21 @@
 //! (Agent, Permissions, Questions, Errors) and Sound effects (a sound or None for each, and the
 //! interface's sounds).
 
-use opencode_i18n::t;
-use opencode_ui::popup::PopupHost;
-use rune::{El, Tx, col};
+use opencode_i18n::{key, t};
 use opencode_ui::palette::Pal;
+use opencode_ui::popup::PopupHost;
+use rune::{Color, Drag, El, Key, KeyEvent, Phase, TextStyle, Tx, col, el, row, text};
+use opencode_ui::focus::FocusExt;
 
-use super::{header, page_with, select_preview};
+use super::{header, page_with};
 use crate::host::SettingsHost;
-use crate::prefs;
+use crate::preferences::{self, ChoiceCurrent, ChoiceWrite, PreferenceKey, PreferencePage, PreferenceRow, RowDescription};
+use crate::prefs::{self, AchievementDisplay, Choice as _};
 use crate::types::NotifyKind;
-use crate::{change_settings, list, set_notify, setting, switch};
+use crate::{change_settings, list};
 
-fn toggle_notify(s: &mut dyn SettingsHost, kind: NotifyKind) {
-    let next = !s.settings().notify.get(kind);
-    set_notify(s, kind, next);
-}
-
-fn toggle_interface_sound(s: &mut dyn SettingsHost) {
-    change_settings(s, |x| x.sounds.interface = !x.sounds.interface);
-}
+const NOTIFICATIONS: opencode_i18n::Key = key!("settings.general.section.notifications");
+const SOUNDS: opencode_i18n::Key = key!("settings.general.section.sounds");
 
 fn preview_sound(s: &mut dyn SettingsHost, id: &str) {
     if id != "none" {
@@ -28,113 +24,107 @@ fn preview_sound(s: &mut dyn SettingsHost, id: &str) {
     }
 }
 
-fn pick_agent_sound(s: &mut dyn SettingsHost, id: &str, tx: &mut Tx) {
-    set_sound(s, |x| &mut x.agent, id, tx);
+fn sound_options(_: &dyn SettingsHost) -> Vec<(String, String)> {
+    std::iter::once(("none".to_owned(), t!("sound.option.none").to_owned()))
+        .chain(prefs::SOUNDS.iter().map(|(id, l)| ((*id).to_owned(), opencode_i18n::I18N.text(*l).to_owned())))
+        .collect()
 }
 
-fn pick_permissions_sound(s: &mut dyn SettingsHost, id: &str, tx: &mut Tx) {
-    set_sound(s, |x| &mut x.permissions, id, tx);
+fn agent_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.agent.as_deref().unwrap_or("none") }
+fn permissions_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.permissions.as_deref().unwrap_or("none") }
+fn questions_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.questions.as_deref().unwrap_or("none") }
+fn errors_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.errors.as_deref().unwrap_or("none") }
+fn achievement_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.achievement.as_deref().unwrap_or("none") }
+fn finale_sound(s: &dyn SettingsHost) -> &str { s.settings().sounds.finale.as_deref().unwrap_or("none") }
+
+/// Picks sound `id` (or none) for an event and plays it, as Desktop previews a pick.
+fn set_sound(s: &mut dyn SettingsHost, which: prefs::SoundOf, id: &str) {
+    let value = (id != "none").then(|| id.to_owned());
+    change_settings(s, |x| *which(&mut x.sounds) = value.clone());
+    if let Some(id) = value {
+        s.play_sound(&id);
+    }
 }
 
-fn pick_questions_sound(s: &mut dyn SettingsHost, id: &str, tx: &mut Tx) {
-    set_sound(s, |x| &mut x.questions, id, tx);
+const fn notify_row(
+    target: &'static str,
+    control: &'static str,
+    title: opencode_i18n::Key,
+    description: opencode_i18n::Key,
+    get: fn(&crate::Settings) -> bool,
+    write: fn(&mut crate::Settings, bool),
+    keywords: &'static str,
+) -> PreferenceRow {
+    PreferenceRow::switch(PreferencePage::Notifications, PreferenceKey::new(target, control), title, description, get, write)
+        .section(NOTIFICATIONS)
+        .keywords(keywords)
 }
 
-fn pick_errors_sound(s: &mut dyn SettingsHost, id: &str, tx: &mut Tx) {
-    set_sound(s, |x| &mut x.errors, id, tx);
+const fn sound_row(
+    target: &'static str,
+    control: &'static str,
+    title: opencode_i18n::Key,
+    description: opencode_i18n::Key,
+    current: fn(&dyn SettingsHost) -> &str,
+    write: fn(&mut dyn SettingsHost, &str, &mut rune::Tx),
+    keywords: &'static str,
+) -> PreferenceRow {
+    PreferenceRow::select(
+        PreferencePage::Notifications,
+        PreferenceKey::new(target, control),
+        title,
+        RowDescription::Static(description),
+        sound_options,
+        ChoiceCurrent::Borrowed(current),
+        ChoiceWrite::Host(write),
+    )
+    .section(SOUNDS)
+    .keywords(keywords)
+    .preview(preview_sound)
 }
+
+pub(crate) const NOTIFY_PREFERENCES: &[PreferenceRow] = &[
+    notify_row("settings-notifications-agent", "notify-agent", key!("settings.general.notifications.agent.title"), key!("settings.general.notifications.agent.description"), |s| s.notify.get(NotifyKind::Agent), |x, on| x.notify.set(NotifyKind::Agent, on), "desktop notifications agent"),
+    notify_row("settings-notifications-permissions", "notify-permissions", key!("settings.general.notifications.permissions.title"), key!("settings.general.notifications.permissions.description"), |s| s.notify.get(NotifyKind::Permission), |x, on| x.notify.set(NotifyKind::Permission, on), "desktop notifications permissions"),
+    notify_row("settings-notifications-questions", "notify-questions", key!("settings.general.notifications.questions.title"), key!("settings.general.notifications.questions.description"), |s| s.notify.get(NotifyKind::Question), |x, on| x.notify.set(NotifyKind::Question, on), "desktop notifications questions mcp elicitation input"),
+    notify_row("settings-notifications-errors", "notify-errors", key!("settings.general.notifications.errors.title"), key!("settings.general.notifications.errors.description"), |s| s.notify.get(NotifyKind::Error), |x, on| x.notify.set(NotifyKind::Error, on), "desktop notifications errors"),
+];
+
+pub(crate) const SOUND_PREFERENCES: &[PreferenceRow] = &[
+    sound_row("settings-sounds-agent", "settings-sounds-agent-select", key!("settings.general.sounds.agent.title"), key!("settings.general.sounds.agent.description"), agent_sound, |s, id, _| set_sound(s, |x| &mut x.agent, id), "sound audio agent"),
+    sound_row("settings-sounds-permissions", "settings-sounds-permissions-select", key!("settings.general.sounds.permissions.title"), key!("settings.general.sounds.permissions.description"), permissions_sound, |s, id, _| set_sound(s, |x| &mut x.permissions, id), "sound audio permissions"),
+    sound_row("settings-sounds-questions", "settings-sounds-questions-select", key!("settings.general.sounds.questions.title"), key!("settings.general.sounds.questions.description"), questions_sound, |s, id, _| set_sound(s, |x| &mut x.questions, id), "sound audio questions mcp elicitation input"),
+    sound_row("settings-sounds-errors", "settings-sounds-errors-select", key!("settings.general.sounds.errors.title"), key!("settings.general.sounds.errors.description"), errors_sound, |s, id, _| set_sound(s, |x| &mut x.errors, id), "sound audio errors"),
+    sound_row("settings-sounds-achievement", "settings-sounds-achievement-select", key!("rune.settings.sounds.achievement.title"), key!("rune.settings.sounds.achievement.description"), achievement_sound, |s, id, _| set_sound(s, |x| &mut x.achievement, id), "sound audio achievements trophy"),
+    sound_row("settings-sounds-finale", "settings-sounds-finale-select", key!("rune.settings.sounds.finale.title"), key!("rune.settings.sounds.finale.description"), finale_sound, |s, id, _| set_sound(s, |x| &mut x.finale, id), "sound audio achievements trophy category"),
+    PreferenceRow::choice::<AchievementDisplay>(
+        PreferencePage::Notifications,
+        PreferenceKey::new("settings-achievement-display", "settings-achievement-display-select"),
+        key!("rune.settings.achievementDisplay.title"),
+        RowDescription::Static(key!("rune.settings.achievementDisplay.description")),
+        |s| s.sounds.achievement_display.name(),
+        |x, id| x.sounds.achievement_display = AchievementDisplay::parse(Some(id)),
+    )
+    .section(SOUNDS)
+    .keywords("achievements trophy toast discreet quiet display"),
+    PreferenceRow::switch(
+        PreferencePage::Notifications,
+        PreferenceKey::new("settings-sounds-interface", "sounds-interface-switch"),
+        key!("settings.general.sounds.interface.title"),
+        key!("settings.general.sounds.interface.description"),
+        |s| s.sounds.interface,
+        |x, on| x.sounds.interface = on,
+    )
+    .section(SOUNDS)
+    .keywords("sound audio interface effects wordmark logo"),
+];
 
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
-    let st = s.settings();
-    let notify = [
-        (NotifyKind::Agent, "settings-notifications-agent", t!("settings.general.notifications.agent.title"), t!("settings.general.notifications.agent.description")),
-        (NotifyKind::Permission, "settings-notifications-permissions", t!("settings.general.notifications.permissions.title"), t!("settings.general.notifications.permissions.description")),
-        (NotifyKind::Question, "settings-notifications-questions", t!("settings.general.notifications.questions.title"), t!("settings.general.notifications.questions.description")),
-        (NotifyKind::Error, "settings-notifications-errors", t!("settings.general.notifications.errors.title"), t!("settings.general.notifications.errors.description")),
-    ];
-    let notify = notify
-        .into_iter()
-        .map(|(kind, target, title, about)| {
-            let control = switch(p, &format!("notify-{}", kind.name()), st.notify.get(kind)).on_press(move |s: &mut H| toggle_notify(s, kind));
-            (target, setting(p, target, title, about, control))
-        })
-        .collect();
-    let options = || {
-        std::iter::once(("none".to_owned(), t!("sound.option.none").to_owned()))
-            .chain(prefs::SOUNDS.iter().map(|(id, l)| ((*id).to_owned(), opencode_i18n::I18N.text(*l).to_owned())))
-            .collect::<Vec<_>>()
-    };
-    let current = |id: &Option<String>| id.clone().unwrap_or_else(|| "none".to_owned());
-    let sounds = vec![
-        (
-            "settings-sounds-agent",
-            setting(
-                p,
-                "settings-sounds-agent",
-                t!("settings.general.sounds.agent.title"),
-                t!("settings.general.sounds.agent.description"),
-                select_preview(s, p, "settings-sounds-agent-select", t!("settings.general.sounds.agent.title"), options(), &current(&st.sounds.agent), pick_agent_sound, preview_sound),
-            ),
-        ),
-        (
-            "settings-sounds-permissions",
-            setting(
-                p,
-                "settings-sounds-permissions",
-                t!("settings.general.sounds.permissions.title"),
-                t!("settings.general.sounds.permissions.description"),
-                select_preview(
-                    s,
-                    p,
-                    "settings-sounds-permissions-select",
-                    t!("settings.general.sounds.permissions.title"),
-                    options(),
-                    &current(&st.sounds.permissions),
-                    pick_permissions_sound,
-                    preview_sound,
-                ),
-            ),
-        ),
-        (
-            "settings-sounds-questions",
-            setting(
-                p,
-                "settings-sounds-questions",
-                t!("settings.general.sounds.questions.title"),
-                t!("settings.general.sounds.questions.description"),
-                select_preview(
-                    s,
-                    p,
-                    "settings-sounds-questions-select",
-                    t!("settings.general.sounds.questions.title"),
-                    options(),
-                    &current(&st.sounds.questions),
-                    pick_questions_sound,
-                    preview_sound,
-                ),
-            ),
-        ),
-        (
-            "settings-sounds-errors",
-            setting(
-                p,
-                "settings-sounds-errors",
-                t!("settings.general.sounds.errors.title"),
-                t!("settings.general.sounds.errors.description"),
-                select_preview(s, p, "settings-sounds-errors-select", t!("settings.general.sounds.errors.title"), options(), &current(&st.sounds.errors), pick_errors_sound, preview_sound),
-            ),
-        ),
-        (
-            "settings-sounds-interface",
-            setting(
-                p,
-                "settings-sounds-interface",
-                t!("settings.general.sounds.interface.title"),
-                t!("settings.general.sounds.interface.description"),
-                switch(p, "sounds-interface-switch", st.sounds.interface).on_press(|s: &mut H| toggle_interface_sound(s)),
-            ),
-        ),
-    ];
+    let notify = preferences::render_rows(s, p, NOTIFY_PREFERENCES);
+    let mut sounds = preferences::render_rows(s, p, SOUND_PREFERENCES);
+    // After the achievements' two sounds, where their volume belongs.
+    let at = sounds.iter().position(|(target, _)| *target == "settings-sounds-finale").map_or(sounds.len(), |i| i + 1);
+    sounds.insert(at, ("settings-sounds-achievement-volume", volume_row(s, p)));
     let body = col()
         .w_full()
         .gap(32.0)
@@ -143,11 +133,106 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     page_with(p, "settings-notifications-page", header(p, t!("settings.tab.notifications"), t!("settings.notifications.description")), body, true)
 }
 
-/// Picks sound `id` (or none) for an event and plays it, as Desktop previews a pick.
-fn set_sound(s: &mut dyn SettingsHost, which: fn(&mut prefs::Sounds) -> &mut Option<String>, id: &str, _tx: &mut Tx) {
-    let value = (id != "none").then(|| id.to_owned());
-    change_settings(s, |x| *which(&mut x.sounds) = value.clone());
-    if let Some(id) = value {
+const BODY: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
+const VALUE: TextStyle = TextStyle::new(13.0, 530.0).lh(16.0).tracking(-0.04);
+/// The slider's width, track and thumb included.
+const SLIDER_W: f32 = 180.0;
+
+/// The achievements' volume: a slider and its value in percent (Cengokill's fork, no counterpart
+/// in the official app).
+fn volume_row<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
+    let pct = s.settings().sounds.achievement_volume.min(100);
+    // The discreet display plays at its own volume, so the slider has nothing to set.
+    let locked = s.settings().sounds.achievement_display == AchievementDisplay::Discreet;
+    let frac = f32::from(pct) / 100.0;
+    let accent = p.bg_accent.mix(Color::WHITE, 0.1);
+    let track_bg = if p.dark { p.layer2 } else { p.q.layer4 };
+    let track = el()
+        .key("achievement-volume-track")
+        .pin(Some(8.0), Some(13.0), Some(8.0), None)
+        .h(2.0)
+        .radius(1.0)
+        .fill(track_bg)
+        .child(el().key("progress").pin(Some(0.0), Some(0.0), None, Some(0.0)).w_frac(frac).radius(1.0).fill(accent));
+    let thumb = row()
+        .key("thumb-lane")
+        .pin(Some(0.0), Some(6.0), Some(0.0), None)
+        .h(16.0)
+        .child(el().grow(frac))
+        .child(
+            el().key("thumb")
+                .size(16.0, 16.0)
+                .radius(8.0)
+                .center()
+                .gradient(p.bg_accent.mix(Color::WHITE, 0.2), p.bg_accent)
+                .border(0.5, p.q.border_strong)
+                .child(el().size(8.0, 8.0).radius(4.0).fill(p.switch_thumb).border(0.5, p.q.border_strong)),
+        )
+        .child(el().grow(1.0 - frac));
+    let slider = el()
+        .key("achievement-volume-slider")
+        .role("slider")
+        .label_static(t!("rune.settings.achievementVolume.title"))
+        .range_value(f64::from(pct), 0.0, 100.0)
+        .range_step(5.0)
+        .focusable(true)
+        .focus_default(p)
+        .radius(4.0)
+        .w(SLIDER_W)
+        .h(28.0)
+        .on_drag(|s: &mut H, g: &mut Drag, tx: &mut Tx| drag_volume(s, g, tx))
+        .on_key(|s: &mut H, ev: &KeyEvent, tx: &mut Tx| key_volume(s, ev, tx))
+        .child(row().key("achievement-volume-scale").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(track).child(thumb));
+    let slider = if locked { slider.disabled(true).opacity(0.5) } else { slider };
+    let control = row().gap(12.0).center_y().child(slider).child(text(format!("{pct} %")).font(VALUE).color(p.text).w(40.0));
+    let about = text(t!("rune.settings.achievementVolume.description")).font(BODY).color(p.muted).wrap();
+    let row = crate::setting_with(p, "settings-sounds-achievement-volume", t!("rune.settings.achievementVolume.title"), about, control, false);
+    if locked { row.opacity(0.5) } else { row }
+}
+
+fn set_volume(s: &mut dyn SettingsHost, pct: u8) {
+    let pct = pct.min(100);
+    change_settings(s, |x| x.sounds.achievement_volume = pct);
+}
+
+/// Plays the achievements' usual sound at the volume just set.
+fn preview_volume(s: &mut dyn SettingsHost) {
+    if let Some(id) = s.settings().sounds.achievement.clone() {
         s.play_sound(&id);
     }
+}
+
+fn drag_volume(s: &mut dyn SettingsHost, g: &Drag, tx: &mut Tx) {
+    if s.settings().sounds.achievement_display == AchievementDisplay::Discreet {
+        return;
+    }
+    tx.instant();
+    if matches!(g.phase, Phase::Down | Phase::Move) {
+        let x = ((g.x - 8.0) / (g.w - 16.0).max(1.0)).clamp(0.0, 1.0);
+        let x = if opencode_i18n::direction() == opencode_i18n::Direction::Rtl { 1.0 - x } else { x };
+        set_volume(s, (x * 20.0).round() as u8 * 5);
+    } else if g.phase == Phase::Up {
+        preview_volume(s);
+    }
+}
+
+fn key_volume(s: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.settings().sounds.achievement_display == AchievementDisplay::Discreet {
+        return false;
+    }
+    let at = s.settings().sounds.achievement_volume.min(100);
+    let rtl = opencode_i18n::direction() == opencode_i18n::Direction::Rtl;
+    let to = match ev.key {
+        Key::Left if rtl => at.saturating_add(5),
+        Key::Right if rtl => at.saturating_sub(5),
+        Key::Left | Key::Down => at.saturating_sub(5),
+        Key::Right | Key::Up => at.saturating_add(5),
+        Key::Home => 0,
+        Key::End => 100,
+        _ => return false,
+    };
+    tx.instant();
+    set_volume(s, to);
+    preview_volume(s);
+    true
 }

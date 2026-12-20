@@ -1,6 +1,6 @@
 //! Toast notifications at the window's bottom-right, matching OpenCode Desktop's `Toast.Region`
-//! (`packages/ui/src/feedback/toast/toast.tsx`, `toast.css`), with instant entrance and exit
-//! (`docs/kit-design.md`).
+//! (`packages/ui/src/feedback/toast/toast.tsx`, `toast.css`), with an upward entrance and a
+//! downward fade on expiry or explicit close-button dismissal. Rune respects Reduce Motion.
 //!
 //! Toasts stack as Sonner stacks them (`rune_kit::ToastStack`): the newest in front, up to two
 //! more peeking behind it; hovering the stack spreads them out, and while hovered or while the
@@ -8,8 +8,9 @@
 //!
 //! Pure toast state ([`StatusToast<C>`], [`Entry<C>`], [`Shown<C>`], [`ToastAction<C>`],
 //! [`ToastButton<C>`]) is parameterized on a host-defined custom action payload `C` (defaulting to
-//! `()`). Runtime transitions ([`show`], [`say`], [`succeed`], [`fail`], [`fail_details`],
-//! [`waiting`], [`dismiss`], [`dismiss_id`], [`poll`], [`visibility`], [`hotkey`], [`key`]) and
+//! `()`). Runtime transitions ([`show`], [`update_id`], [`raise_id`], [`say`], [`succeed`],
+//! [`fail`], [`fail_details`], [`waiting`], [`dismiss`], [`dismiss_id`], [`poll`], [`visibility`],
+//! [`hotkey`], [`key`]) and
 //! rendering ([`view`]) operate over any host implementing [`ToastHost`].
 
 use std::path::{Path, PathBuf};
@@ -23,8 +24,8 @@ mod state;
 mod view;
 
 pub use state::{
-    dismiss, dismiss_id, fail, fail_details, from_server, hotkey, key, noted, plain, poll, say,
-    show, succeed, uploads_shown, visibility, waiting, write_title,
+    dismiss, dismiss_id, fail, fail_details, from_server, hotkey, key, noted, plain, poll, raise_id,
+    retitle, say, show, succeed, update_id, uploads_shown, visibility, waiting, write_title,
 };
 pub use view::{neutral_lift, view};
 
@@ -135,9 +136,17 @@ pub struct Entry<C = ()> {
     pub action: Option<ToastAction<C>>,
     /// The glyph before the words: a success toast's tick.
     pub icon: Option<&'static Icon>,
+    /// Work runs while it shows: the app's loader in place of [`Self::icon`].
+    pub loading: bool,
+    /// How far that work is, 0 to 1: a 3 pt bar along the card's bottom edge, as
+    /// `rune_kit::Toast::progress` draws it.
+    pub progress: Option<f32>,
     pub persistent: bool,
     /// Multi-button actions (recovery buttons, plugin buttons), rendered in place of `action`.
     pub buttons: Vec<ToastButton<C>>,
+    /// What a press on the card does, its close button and other buttons aside
+    /// ([`ToastHost::on_custom_action`]).
+    pub press: Option<C>,
     /// Optional caller-assigned handle (e.g. a plugin's `ToastHandle`) for update/dismiss lookup.
     pub handle: Option<u64>,
 }
@@ -153,8 +162,11 @@ impl<C> Entry<C> {
             next: None,
             action: None,
             icon: None,
+            loading: false,
+            progress: None,
             persistent,
             buttons: Vec::new(),
+            press: None,
             handle: None,
         }
     }
@@ -281,13 +293,20 @@ pub trait ToastHost: Sized + 'static {
         ActionMeta { key: "toast-custom", label: String::new(), dedup: String::new() }
     }
 
+    /// The inside of `entry`'s card, when the host draws it its own way, edge to edge: the close
+    /// button, the press and the time it shows stay the toast's.
+    fn entry_card(&self, _p: &Pal, _entry: &Entry<Self::CustomAction>) -> Option<El> {
+        None
+    }
+
     /// Whether a persistent toast with this custom action ignores bare `Escape` (e.g. onboarding
     /// tips that stay until closed via their close button).
     fn custom_action_blocks_escape(&self, _action: &Self::CustomAction) -> bool {
         false
     }
 
-    /// Invoked when a [`ToastAction::Custom`] button or [`ToastButton`] is pressed.
+    /// Invoked when a [`ToastAction::Custom`] button, a [`ToastButton`] or a card with an
+    /// [`Entry::press`] is pressed.
     ///
     /// The host decides whether and when to call [`dismiss_id`] (for example, claiming an undo
     /// offer before closing, or keeping a recovery toast open after exporting logs).

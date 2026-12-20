@@ -9,7 +9,7 @@ mod dialog;
 mod plan;
 mod source;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use opencode_i18n::t;
 use opencode_kernel::{Feature, KernelBuilder, OverlayRegistration, Slot};
@@ -19,7 +19,7 @@ use rune::{FileDialogOptions, Tx};
 use crate::App;
 use plan::{Item, Kind};
 
-pub(crate) use bar::bar;
+pub(crate) use bar::{BAR_H, bar};
 
 pub(crate) static SYNC: Slot<State> = Slot::new();
 
@@ -58,7 +58,7 @@ impl Feature<App> for SyncFeature {
             OverlayRegistration::<App>::new(OVERLAY_ID)
                 .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
                     let p = crate::palette::pal(s.dark(cx));
-                    dialog::view(s, p, cx)
+                    dialog::view(s, &p, cx)
                 })
                 .with_dismiss(|s, _| cancel(s)),
         );
@@ -119,7 +119,7 @@ fn export(server: &Server, dir: &PathBuf) -> Result<(usize, Vec<String>), String
     Ok((written, failed))
 }
 
-fn exported(s: &mut App, result: Result<(usize, Vec<String>), String>, dir: &PathBuf) {
+fn exported(s: &mut App, result: Result<(usize, Vec<String>), String>, dir: &Path) {
     set(s, Phase::Idle);
     match result {
         Err(why) => fail(s, t!("rune.sync.export.failed"), &why),
@@ -242,7 +242,7 @@ fn s_progress<'a>(deliver: &'a (impl Fn(crate::jobs::Apply) + Send + 'static)) -
 fn imported_done(s: &mut App, imported: usize, failed: Vec<String>) {
     set(s, Phase::Idle);
     if imported > 0 {
-        crate::status_toast::succeed(s, t!("rune.sync.import.title"), &t!("rune.sync.import.done", count = imported));
+        crate::status_toast::succeed(s, t!("rune.sync.import.title"), t!("rune.sync.import.done", count = imported));
     }
     if let Some(first) = failed.first() {
         fail(s, t!("rune.sync.import.partial"), &format!("{} ({})", first, failed.len()));

@@ -166,9 +166,9 @@ pub fn toolbar<H: LineCommentsHost + 'static>(s: &H, p: &Pal, cx: &mut Cx<H>) ->
     let zoomed = cx.layout_with("zoomed", |r| [r[0], r[1]])?;
     let size = cx.layout_size("line-comment-toolbar");
     let (x, y, measured) = place_toolbar(&rects, viewer, zoomed, size, offer.backward, cx.hover_none())?;
-    let button = button_shell(p).on_press_tx(|s: &mut H, tx: &mut Tx| {
+    let button = button_shell(p).on_press(|s: &mut H, tx: &mut Tx| {
         dispatch(s, Event::Add, tx);
     });
-    let bar = toolbar_shell(p, button);
-    Some(if measured { bar.absolute(x, y) } else { bar.absolute(0.0, 0.0).opacity(0.0) })
+    let bar = toolbar_shell(p, button).unmirrored();
+    Some(if measured { bar.absolute(x, y).paint_contained_self() } else { bar.absolute(0.0, 0.0).opacity(0.0) })
 }

@@ -16,7 +16,10 @@ fn skills_dir() -> Option<std::path::PathBuf> {
 fn open(s: &mut App) {
     let Some(dir) = skills_dir() else { return };
     // A fresh install has none yet: the file manager opens on an empty folder rather than an error.
-    let _ = std::fs::create_dir_all(&dir);
+    if let Err(why) = std::fs::create_dir_all(&dir) {
+        opencode_ui::toast::fail(s, t!("rune.skills.failed"), why.to_string());
+        return;
+    }
     if crate::headless() {
         return;
     }

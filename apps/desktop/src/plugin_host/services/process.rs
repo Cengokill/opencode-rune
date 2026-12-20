@@ -2,9 +2,7 @@
 
 use std::rc::Rc;
 
-use mlua::{Lua, Table, Value};
-use rune_luau::{Data, Host};
-
+use super::{Data, HostCtx, JsResult, JsVal, Val};
 use crate::plugin_host::cx;
 use crate::plugin_host::plugin::Half;
 use crate::plugin_host::vm::Vmx;
@@ -37,12 +35,30 @@ fn resolve_program(program: &str) -> Option<opencode_plugin_runtime::process::Re
             base_env: Some(env.into_iter().collect()),
         });
     }
+    #[cfg(windows)]
+    if let Some(wsl) = resolve_wsl(program) {
+        return Some(opencode_plugin_runtime::process::Resolved {
+            program: wsl,
+            prefix_args: Vec::new(),
+            base_env: None,
+        });
+    }
     let env = crate::servers::sidecar::login_env()?;
     Some(opencode_plugin_runtime::process::Resolved {
         program: program.to_owned(),
         prefix_args: Vec::new(),
         base_env: Some(env.into_iter().collect()),
     })
+}
+
+#[cfg(windows)]
+fn resolve_wsl(program: &str) -> Option<String> {
+    if !(program.eq_ignore_ascii_case("wsl.exe") || program.eq_ignore_ascii_case("wsl")) {
+        return None;
+    }
+    let root = std::env::var_os("SystemRoot").or_else(|| std::env::var_os("windir"))?;
+    let candidate = std::path::PathBuf::from(root).join("System32").join("wsl.exe");
+    candidate.is_file().then(|| candidate.to_string_lossy().into_owned())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -57,28 +73,26 @@ fn is_bare_opencode(program: &str) -> bool {
     }
 }
 
-pub fn build(lua: &Lua, vmx: &Rc<Vmx>, t: &Table) -> mlua::Result<()> {
+pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
     init_resolver();
     let v_vm = vmx.clone();
     opencode_plugin_runtime::process::service::build(
-        lua,
-        t,
+        ctx,
+        obj,
+        super::spec_half(vmx.half.kind),
         vmx.half.procs.clone(),
         move || v_vm.vm.get(),
         vmx.script_signal.clone(),
-        vmx.asyncs.clone(),
         || cx::with_app(|app| app.plugins.waker.clone()).flatten(),
     )
 }
 
-pub fn asyncs(host: &Host<'_>, t: &Table, half: &Rc<Half>) -> mlua::Result<()> {
-    opencode_plugin_runtime::process::service::asyncs(host, t, &half.procs, |lua| {
-        lua.app_data_ref::<Rc<Vmx>>().map(|v| v.vm.get())
-    })
+pub fn drain(half: &Half, vm: u64) -> Vec<(JsVal, Data)> {
+    half.procs.drain(vm)
 }
 
-pub fn drain(half: &Half, vm: u64) -> Vec<(Value, Data)> {
-    half.procs.drain(vm)
+pub fn drain_bounded(half: &Half, vm: u64, limit: Option<usize>) -> (Vec<(JsVal, Data)>, bool) {
+    half.procs.drain_bounded(vm, limit)
 }
 
 pub fn reap(half: &Half, keep_vm: Option<u64>) {

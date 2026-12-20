@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 
 use opencode_kit::client::{Server, Write};
-use opencode_kit::model::{SessionInfo, Transcript};
+use opencode_kit::model::{OptTimestamp, SessionInfo, Transcript};
 use opencode_kit::servers::ServerKey;
 use opencode_kit::wire_error::WireError;
 use opencode_ui::popup::{Menu, PopupAnchor};
@@ -147,7 +147,7 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
     /// (`packages/app/src/session/session-copy-menu.tsx`, `opencode#66576`).
     fn session_copy_info(&self, server: &ServerKey, id: &str) -> Option<(String, String)> {
         if *server == self.active_server() {
-            return self.session(id).map(|i| (i.title.clone(), i.project.clone()));
+            return self.session(id).map(|i| (i.title.to_string(), i.project.as_str().to_owned()));
         }
         None
     }
@@ -172,9 +172,9 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
     /// Reports root session `root` viewed up to its latest idle mark when it's unread
     /// (`notification.session.markViewed`).
     fn mark_viewed(&mut self, root: &str) {
-        let Some(idle) = self.session(root).filter(|info| info.unread()).and_then(|info| info.idle) else { return };
+        let Some(idle) = self.session(root).filter(|info| info.unread()).and_then(|info| info.idle.get()) else { return };
         if let Some(info) = self.sessions_mut().and_then(|sessions| sessions.iter_mut().find(|i| i.id == root)) {
-            info.viewed = Some(idle);
+            info.viewed = OptTimestamp::some(idle);
         }
         self.write_server(Write::View { session: root.to_owned(), idle });
     }
@@ -201,6 +201,10 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
 
     /// Shows a failure toast.
     fn toast_fail(&mut self, title: &str, description: &str) {
+        let _ = (title, description);
+    }
+    /// Shows a neutral informational toast.
+    fn toast_say(&mut self, title: &str, description: &str) {
         let _ = (title, description);
     }
     /// Shows a success toast.
@@ -308,13 +312,15 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
     /// (`packages/app/src/shell/titlebar/inbox.tsx:212-248`, `opencode#66558`).
     fn record_inbox_shown(&mut self) {}
     /// Prunes locally hidden sessions `ids` on `server` from auxiliary caches (such as Home's
-    /// selected-project cache and search index) while the undoable delete toast is open.
-    fn on_sessions_hidden(&mut self, server: &ServerKey, ids: &[String]) {
-        let _ = (server, ids);
+    /// selected-project cache and search index) and closes their tabs while the undoable delete
+    /// toast is open.
+    fn on_sessions_hidden(&mut self, server: &ServerKey, ids: &[String], tx: &mut Tx) {
+        let _ = (server, ids, tx);
     }
-    /// Notifies auxiliary caches after an undone or failed delete puts hidden sessions back on `server`.
-    fn on_sessions_unhidden(&mut self, server: &ServerKey) {
-        let _ = server;
+    /// Brings back tabs and auxiliary caches after an undone or failed delete puts hidden sessions
+    /// `ids` back on `server`.
+    fn on_sessions_unhidden(&mut self, server: &ServerKey, ids: &[String], tx: &mut Tx) {
+        let _ = (server, ids, tx);
     }
     /// Updates auxiliary session caches after `id` on `server` is renamed to `title`.
     fn on_session_renamed(&mut self, server: &ServerKey, id: &str, title: &str) {

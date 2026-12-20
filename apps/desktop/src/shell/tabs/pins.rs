@@ -285,6 +285,7 @@ impl PinsDoc {
                 && g.id == group_id
             {
                 g.sessions.push(r);
+                self.collapsed.remove(group_id);
                 self.prune_collapsed();
                 return true;
             }
@@ -442,7 +443,7 @@ pub fn is_current(s: &App, r: &PinRef) -> bool {
 }
 
 pub fn holds(s: &App, tab: &Tab) -> bool {
-    if tab.is_draft() || !s.settings.navigation_prototype() {
+    if tab.is_draft() || !(s.settings.navigation_prototype() || s.settings.new_navigation_enabled()) {
         return false;
     }
     let r = PinRef::new(tab.server.clone(), tab.id.clone());
@@ -450,7 +451,7 @@ pub fn holds(s: &App, tab: &Tab) -> bool {
 }
 
 pub fn holds_session(s: &App, server: &ServerKey, id: &str) -> bool {
-    if !s.settings.navigation_prototype() {
+    if !(s.settings.navigation_prototype() || s.settings.new_navigation_enabled()) {
         return false;
     }
     state(s).doc.is_pinned(&PinRef::new(server.clone(), id))
@@ -466,14 +467,40 @@ pub fn visible_in_group<'a>(s: &App, group: &'a PinGroup) -> Vec<&'a PinRef> {
     }
 }
 
-/// Visible pinned sessions in display order (used for ⌘1–9 numbering and keyboard tab stepping).
-pub fn visible_refs(s: &App) -> Vec<PinRef> {
+/// Pinned items belonging to visible (non-hidden) servers (`visibleItems`,
+/// `packages/app/src/shell/titlebar/pinned-area.tsx:79-86`, `opencode#67520`).
+pub fn visible_items(s: &App) -> Vec<PinItem> {
     let doc = &state(s).doc;
     let mut out = Vec::new();
     for item in &doc.items {
         match item {
-            PinItem::Session(r) => out.push(r.clone()),
-            PinItem::Group(g) => out.extend(visible_in_group(s, g).into_iter().cloned()),
+            PinItem::Session(r) if !crate::servers::registry::is_hidden(s, &r.server) => {
+                out.push(PinItem::Session(r.clone()));
+            }
+            PinItem::Group(g) => {
+                let sessions: Vec<PinRef> = g
+                    .sessions
+                    .iter()
+                    .filter(|r| !crate::servers::registry::is_hidden(s, &r.server))
+                    .cloned()
+                    .collect();
+                if !sessions.is_empty() {
+                    out.push(PinItem::Group(PinGroup { sessions, ..g.clone() }));
+                }
+            }
+            PinItem::Session(_) => {}
+        }
+    }
+    out
+}
+
+/// Visible pinned sessions in display order (used for ⌘1–9 numbering and keyboard tab stepping).
+pub fn visible_refs(s: &App) -> Vec<PinRef> {
+    let mut out = Vec::new();
+    for item in visible_items(s) {
+        match item {
+            PinItem::Session(r) => out.push(r),
+            PinItem::Group(g) => out.extend(visible_in_group(s, &g).into_iter().cloned()),
         }
     }
     out
@@ -499,15 +526,6 @@ pub fn close(s: &mut App, r: &PinRef, tx: &mut Tx) {
     }
 }
 
-pub fn open_by_uid(s: &mut App, uid: &str, tx: &mut Tx) -> bool {
-    let found = visible_refs(s).into_iter().find(|r| r.uid() == uid);
-    if let Some(r) = found {
-        open_pin(s, &r, tx);
-        return true;
-    }
-    false
-}
-
 pub fn new_group(s: &mut App, r: PinRef) {
     let id = crate::windows::store::new_id();
     update(s, |d| {
@@ -520,15 +538,18 @@ pub fn new_group(s: &mut App, r: PinRef) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum HiddenMark {
     Attention,
+    Failed,
     Unread,
 }
 
-/// What a collapsed pin group's hidden sessions need (`hiddenMark`, `pinned-area.tsx`).
+/// What a collapsed pin group's hidden sessions need (`hiddenMark`, `pinned-area.tsx`): the most
+/// urgent of them, Attention over Failed over Unread. The current session and muted ones' unread
+/// or failed runs don't count.
 pub fn hidden_mark(s: &App, group: &PinGroup) -> Option<HiddenMark> {
     if !state(s).doc.collapsed.get(&group.id).copied().unwrap_or(false) {
         return None;
     }
-    let mut unread = false;
+    let (mut failed, mut unread) = (false, false);
     for r in &group.sessions {
         if is_current(s, r) {
             continue;
@@ -537,11 +558,16 @@ pub fn hidden_mark(s: &App, group: &PinGroup) -> Option<HiddenMark> {
         let status = status_of(s, r);
         match status {
             Some(crate::TabStatus::Attention) => return Some(HiddenMark::Attention),
-            Some(crate::TabStatus::Unread | crate::TabStatus::Failed) if !muted => unread = true,
+            Some(crate::TabStatus::Failed) if !muted => failed = true,
+            Some(crate::TabStatus::Unread) if !muted => unread = true,
             _ => {}
         }
     }
-    unread.then_some(HiddenMark::Unread)
+    if failed {
+        Some(HiddenMark::Failed)
+    } else {
+        unread.then_some(HiddenMark::Unread)
+    }
 }
 
 pub fn status_of(s: &App, r: &PinRef) -> Option<crate::TabStatus> {
@@ -577,6 +603,10 @@ pub fn menu_lines(s: &App, server: &ServerKey, session_id: &str) -> Vec<Line> {
     if current_group.is_some() {
         sub = sub.separator().item(Item::new("pin:group-out", t!("tabs.groups.removeFromGroup")));
     }
+    // New navigation groups sessions in `navigation.groups`, not in pin folders (`pinned-area.tsx:629`).
+    if s.settings.new_navigation_enabled() {
+        return vec![Line::Extra(pin_item)];
+    }
     vec![
         Line::Extra(pin_item),
         Line::Sub {
@@ -587,13 +617,41 @@ pub fn menu_lines(s: &App, server: &ServerKey, session_id: &str) -> Vec<Line> {
     ]
 }
 
-pub fn run_menu(s: &mut App, server: &ServerKey, session_id: &str, id: &str) -> bool {
+fn reveal_pin(s: &App, r: &PinRef, tx: &mut Tx) {
+    if crate::servers::registry::is_hidden(s, &r.server) {
+        return;
+    }
+    use crate::tabs::actions::NavSurface;
+    let scope = match s.nav_surface() {
+        NavSurface::ConsolidatedTabs if s.tab_layout() == crate::layout_state::TabLayout::Vertical => {
+            "consolidated-scroll"
+        }
+        NavSurface::ConsolidatedSections => crate::tabs::sections::SCROLL_KEY,
+        NavSurface::ConsolidatedList => "recent-scroll",
+        NavSurface::NewNavTabs
+            if s.settings.new_navigation.tab_position
+                == opencode_feature_settings::new_navigation::TabPosition::Side =>
+        {
+            "nav-tabs-scroll"
+        }
+        _ => return,
+    };
+    if let Some(g) = state(s).doc.group_of(r) {
+        tx.scroll_into_view_in(scope, format!("pin-group-row-{}", g.id));
+    }
+    tx.scroll_into_view_in(scope, format!("pin-{}", r.key()));
+}
+
+pub fn run_menu(s: &mut App, server: &ServerKey, session_id: &str, id: &str, tx: &mut Tx) -> bool {
     let Some(rest) = id.strip_prefix("pin:") else { return false };
     let r = PinRef::new(server.clone(), session_id);
     match rest {
         "pin" => update(s, |d| d.pin(r)),
         "unpin" => update(s, |d| d.unpin(&r)),
-        "group-new" => new_group(s, r),
+        "group-new" => {
+            new_group(s, r.clone());
+            reveal_pin(s, &r, tx);
+        }
         "group-out" => update(s, |d| d.remove_from_group(&r)),
         _ => match rest.strip_prefix("group-in:") {
             Some(gid) => {
@@ -601,7 +659,14 @@ pub fn run_menu(s: &mut App, server: &ServerKey, session_id: &str, id: &str) -> 
                 if already {
                     update(s, |d| d.remove_from_group(&r));
                 } else {
-                    update(s, |d| d.move_to_group(r, gid));
+                    let mut moved = false;
+                    update(s, |d| {
+                        moved = d.move_to_group(r.clone(), gid);
+                        moved
+                    });
+                    if moved {
+                        reveal_pin(s, &r, tx);
+                    }
                 }
             }
             None => return false,

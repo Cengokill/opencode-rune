@@ -37,16 +37,17 @@ const TOP_INSET_UNDER_ROW: f32 = 1.0;
 /// The window's chrome as this frame's view sees it: plain data read once per frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct WindowChrome {
-    /// Where the traffic lights end, from the window's leading edge; 0 without them (full
-    /// screen, Windows, Linux). Under Rune's own frame on a desktop that puts the window's
-    /// buttons at the left, where they end.
+    /// Physical left inset reserved for the window's own controls (`ChromeInsets::leading`):
+    /// macOS LTR traffic lights, mirrored Windows RTL caption buttons, or Linux left-edge buttons.
+    /// 0 without controls on the physical left edge.
     pub lights_end: f32,
     /// The titlebar row's height; 0 where the shell has none.
     pub row_h: f32,
     /// Points above the row's controls: 8 in a 36pt row, 0 in Windows' 44pt one.
     pub row_pad: f32,
-    /// What the caption buttons take of the row's trailing end; 0 without them (full screen,
-    /// macOS, Linux under a native frame).
+    /// Physical right inset reserved for the window's own controls (`ChromeInsets::trailing`):
+    /// Windows LTR caption buttons, mirrored macOS RTL traffic lights, or Linux right-edge buttons.
+    /// 0 without controls on the physical right edge.
     pub caption_w: f32,
     /// One device pixel in shell points, as Chromium draws a 1px CSS rule at this scale and zoom.
     pub hairline: f32,
@@ -87,6 +88,12 @@ pub(crate) fn mac_titlebar(layout: TabLayout, zoom: f32, bottom: bool) -> Titleb
     }
 }
 
+/// The titlebar macOS declares for the dedicated popped-out Settings window (`shell.tsx`,
+/// `opencode#67759`): 42 pt band with traffic lights at `(14, 14)`.
+pub(crate) fn settings_mac_titlebar() -> Titlebar {
+    Titlebar::new(42.0).traffic_lights(14.0, 14.0)
+}
+
 /// The titlebar `view::app`'s first run sets in a window of the saved layout and zoom
 /// (`App::load_live`, `App::new_window`), for `rune::App::titlebar`: the window opens with its
 /// traffic lights there, so Rune draws a launch's first frame once. With `App::chrome`'s spot
@@ -95,12 +102,13 @@ pub(crate) fn mac_titlebar(layout: TabLayout, zoom: f32, bottom: bool) -> Titleb
 /// side tabs, whose first frame has top tabs' row) Rune still draws twice.
 #[cfg(target_os = "macos")]
 pub(crate) fn saved_mac_titlebar() -> Titlebar {
-    let mut settings = crate::settings::load();
+    let mut settings = crate::appearance::load_cached_settings();
     if let Some(layout) = crate::arg("--tab-layout") {
         settings.tab_layout = TabLayout::parse(Some(&layout));
     }
     let zoom = crate::tabs::load_zoom().or_else(|| crate::arg("--zoom").and_then(|z| z.parse::<f32>().ok())).unwrap_or(1.0);
-    mac_titlebar(settings.effective_tab_layout(), zoom.clamp(crate::shortcuts::ZOOM_MIN, crate::shortcuts::ZOOM_MAX), false)
+    let eff = super::active_zoom(zoom.clamp(crate::shortcuts::ZOOM_MIN, crate::shortcuts::ZOOM_MAX));
+    mac_titlebar(settings.effective_tab_layout(), eff, false)
 }
 
 /// Notes the window's chrome for this frame's view (`view::app`), drawn at the app's `zoom`.
@@ -130,12 +138,35 @@ pub(crate) fn set_chrome(insets: ChromeInsets, zoom: f32, scale: f32, layout: Ta
     CHROME.with(|c| c.set(chrome));
 }
 
+impl std::hash::Hash for WindowChrome {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        [
+            self.lights_end.to_bits(),
+            self.row_h.to_bits(),
+            self.row_pad.to_bits(),
+            self.caption_w.to_bits(),
+            self.hairline.to_bits(),
+        ]
+        .hash(state);
+        self.layout.hash(state);
+        [self.narrow, self.bottom, self.caption_row].hash(state);
+    }
+}
+
 /// The window's chrome for the view being built.
 pub(crate) fn chrome() -> WindowChrome {
     CHROME.with(Cell::get)
 }
 
 impl WindowChrome {
+    /// Physical left and right insets reserved for the window's own controls (`ChromeInsets::leading`
+    /// and `ChromeInsets::trailing`): macOS traffic lights, Windows caption buttons (including
+    /// mirrored RTL caption buttons on the physical left edge), or Linux frame buttons. Pair with
+    /// `.unmirrored()` so physical pin edges always clear the native controls.
+    pub fn physical_chrome_insets(&self) -> (f32, f32) {
+        (self.lights_end, self.caption_w)
+    }
+
     /// Where the sidebar and panels start: under the titlebar row, or the shell's inset.
     pub fn top(&self) -> f32 {
         match () {

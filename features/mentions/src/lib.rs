@@ -9,40 +9,53 @@
 #![forbid(unsafe_code)]
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 use opencode_kit::client::{Request, Server};
-use opencode_kit::model::{self, SessionInfo};
+use opencode_kit::model::SessionInfo;
+use opencode_kit::servers::ServerKey;
 use opencode_search::path_index::LivePaths;
-use opencode_search::query::percent_encode;
 use rune::machine::{Attempt, Seq};
-use rune::{Cx, El, KeyEvent, Latest, PointerPress, TextEdit, Tx, Waker, icon};
-use rune_theme_opencode::icons as ic;
+use rune::{KeyEvent, Latest, PointerPress, TextEdit, Tx, Waker};
 use serde_json::Value;
-use opencode_ui::palette::Pal;
-use opencode_ui::style::SESSION as SPEECH_BUBBLE;
 
+pub mod attachment;
 pub mod badge;
+mod bytes;
+pub mod directory;
 pub mod fuzzysort;
 pub mod index;
 pub mod list;
+mod popover;
 pub mod refs;
 pub mod search;
+mod search_runtime;
 pub mod wire;
 
+pub use attachment::{AttachedItem, active_mention_range, attachment_mention_labels, demote_attachment_pills, insert_attachment_mention};
 pub use badge::{bubble, bubble_text, echo, echo_mentions, echo_wire_mentions, kind_of, mention_title, open_mentioned};
 pub use index::{SessionsStamp, mention_items, mention_sessions, merged_roots, shown_mention};
+pub use popover::view;
 pub use refs::{ContextMenuItem, ContextMenuSpec, open_session_chip_menu, session_ref_of};
-pub use wire::{Wire, context_input, wire};
+pub(crate) use search_runtime::parse_session_id_word;
+pub use search_runtime::{poll, sync_search};
+pub use wire::{Wire, context_input, mention_wire, wire};
 
-use list::{Row, Spec, data_list, popup, upsert_sessions};
+use list::data_list;
 
 /// Session rows: Desktop shows at most 5 (`composer/model.ts:405`).
 pub(crate) const SESSIONS: usize = 5;
 /// The server's default `limit` for `/api/fs/find`.
 pub(crate) const FILE_LIMIT: usize = 50;
+/// Hard cap on server-found sessions cached per server in `ServerMentions::found`.
+pub(crate) const MAX_FOUND_PER_SERVER: usize = 128;
+/// Non-kept sessions retained in `ServerMentions::found` after a quiet maintenance sweep.
+const MAINTENANCE_CLOSED_FOUND: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    /// A prompt attachment (image, PDF, or path-referenced file) ready for inline `@` mention.
+    Attachment,
     Skill,
     Agent,
     Session,
@@ -84,8 +97,8 @@ pub struct Skill {
 /// Callback invoked when a context menu item is chosen (or `None` when dismissed).
 pub type ContextMenuPick = Box<dyn FnOnce(&mut dyn MentionsHost, Option<&str>, &mut Tx) + 'static>;
 
-/// A directory's subagents, skills and references, each `None` when its read failed.
-type Catalog = (Attempt, Option<Vec<(String, String)>>, Option<Vec<Skill>>, Option<Vec<Reference>>);
+/// A server+directory's subagents, skills and references, each `None` when its read failed.
+type Catalog = (ServerKey, Attempt, Option<Vec<(String, String)>>, Option<Vec<Skill>>, Option<Vec<Reference>>);
 
 /// Object-safe host boundary for the `@` mentions popover, search polling, mention badges, and
 /// session chips.
@@ -93,89 +106,57 @@ pub trait MentionsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
     fn mentions(&self) -> &Mentions;
     fn mentions_mut(&mut self) -> &mut Mentions;
 
+    /// Active server key that mention catalogs and search results belong to.
+    fn server_key(&self) -> ServerKey { ServerKey::sidecar() }
+
     fn session_refs(&self) -> &refs::Lookups;
     fn session_refs_mut(&mut self) -> &mut refs::Lookups;
-
     fn composer(&self) -> &TextEdit;
     fn composer_mut(&mut self) -> &mut TextEdit;
 
     /// The composer's directory: the active session's, or where a new draft starts.
     fn active_directory(&self) -> String;
+    /// The server's home folder, for `~` in a `/cd` path.
+    fn directory_home(&self, directory: &str) -> String;
     /// Metadata for session `id`, if loaded.
     fn session_info(&self, id: &str) -> Option<&SessionInfo>;
     /// All loaded session metadata.
     fn sessions(&self) -> &[SessionInfo];
     /// Effective clamped recency timestamp for ordering `session` (`recent_page.active_ms`).
-    fn session_active_ms(&self, session: &SessionInfo) -> i64 {
-        session.active_ms()
-    }
+    fn session_active_ms(&self, session: &SessionInfo) -> i64 { session.active_ms() }
     /// Whether session `id` is currently running (used for session chips).
-    fn is_session_live(&self, id: &str) -> bool {
-        let _ = id;
-        false
-    }
+    fn is_session_live(&self, _id: &str) -> bool { false }
     /// Project ID associated with `dir`, if any.
-    fn project_id_at(&self, dir: &str) -> Option<String> {
-        let _ = dir;
-        None
-    }
+    fn project_id_at(&self, _dir: &str) -> Option<String> { None }
     /// Display label for `session`'s project (defaults to directory basename).
-    fn project_label(&self, session: &SessionInfo) -> String {
-        opencode_kit::path::basename(&session.directory).to_owned()
-    }
+    fn project_label(&self, session: &SessionInfo) -> String { opencode_kit::path::basename(&session.directory).to_owned() }
     /// Whether `id` is currently open in a session tab.
-    fn is_session_tab_open(&self, id: &str) -> bool {
-        let _ = id;
-        false
-    }
+    fn is_session_tab_open(&self, _id: &str) -> bool { false }
     /// Cache-invalidation stamp for loaded sessions, projects, and tabs.
-    fn sessions_stamp(&self) -> SessionsStamp {
-        SessionsStamp::default()
-    }
+    fn sessions_stamp(&self) -> SessionsStamp { SessionsStamp::default() }
     /// Side-region tab keys `(strip_keys, active_key)` for the routed session, used to surface
     /// open `"file:"` tabs as recent mentions via `opencode_search::file_rank::file_tab_path`.
-    fn side_tab_keys(&self) -> Option<(Vec<String>, Option<String>)> {
-        None
-    }
+    fn side_tab_keys(&self) -> Option<(Vec<String>, Option<String>)> { None }
 
     /// Live OpenCode server connection for `/api/agent`, `/api/skill`, `/api/reference`,
     /// `/api/fs/find`, and `/api/session` searches.
-    fn live_server(&self) -> Option<Server> {
-        None
-    }
+    fn live_server(&self) -> Option<Server> { None }
     /// Sends a background read request (such as `Request::Lookup` or `Request::Info`).
-    fn send_request(&self, req: Request) {
-        let _ = req;
-    }
+    fn send_request(&self, _req: Request) {}
     /// Inserts placeholder or found `SessionInfo` before navigating to an unloaded session.
-    fn push_session_info(&mut self, info: SessionInfo) {
-        let _ = info;
-    }
+    fn push_session_info(&mut self, _info: SessionInfo) {}
     /// Requests metadata for an unloaded session `id` (defaults to `Request::Info`).
-    fn fetch_session_info(&self, id: &str) {
-        self.send_request(Request::Info(id.to_owned()));
-    }
+    fn fetch_session_info(&self, id: &str) { self.send_request(Request::Info(id.to_owned())); }
 
     /// Opens session `id` (invoked when a session mention badge is pressed).
     fn open_session(&mut self, id: &str, tx: &mut Tx);
     /// Opens file `path` in the host, if supported.
-    fn open_file(&mut self, path: &str, tx: &mut Tx) {
-        let _ = (path, tx);
-    }
+    fn open_file(&mut self, _path: &str, _tx: &mut Tx) {}
     /// Opens a right-click context menu at `press`, invoking `on_pick` with the selected item id
     /// (or `None` when dismissed).
-    fn open_context_menu(
-        &mut self,
-        _spec: ContextMenuSpec,
-        _press: PointerPress,
-        _tx: &mut Tx,
-        _on_pick: ContextMenuPick,
-    ) {
-    }
+    fn open_context_menu(&mut self, _spec: ContextMenuSpec, _press: PointerPress, _tx: &mut Tx, _on_pick: ContextMenuPick) {}
     /// Whether picking a popover row should focus the composer.
-    fn auto_focus_composer(&self, tx: &Tx) -> bool {
-        !opencode_ui::style::touch_controls() || tx.by_keys()
-    }
+    fn auto_focus_composer(&self, tx: &Tx) -> bool { !opencode_ui::style::touch_controls() || tx.by_keys() }
 
     /// The open `@` context popover's query (`None` when closed).
     fn mention_query(&self) -> Option<&str>;
@@ -188,48 +169,47 @@ pub trait MentionsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
     /// User picked suggestion row `key`.
     fn suggest_pick(&mut self, key: &str, tx: &mut Tx);
     /// Search input used by [`list::suggest_search`] (commands menu and prompt history).
-    fn suggest_search_mut(&mut self) -> &mut TextEdit {
-        &mut self.mentions_mut().scratch_search
-    }
+    fn suggest_search_mut(&mut self) -> &mut TextEdit { &mut self.mentions_mut().scratch_search }
     /// Search input text changed in [`list::suggest_search`].
-    fn suggest_query(&mut self, tx: &mut Tx) {
-        let _ = tx;
-    }
+    fn suggest_query(&mut self, _tx: &mut Tx) {}
     /// Key event in [`list::suggest_search`] or while the mentions popover is open.
-    fn suggest_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        let _ = (ev, tx);
-        false
-    }
+    fn suggest_key(&mut self, _ev: &KeyEvent, _tx: &mut Tx) -> bool { false }
     /// Opens the `@` mentions popover in the host's suggestion machine.
-    fn open_mentions_popover(&mut self, tx: &mut Tx) {
-        let _ = tx;
-    }
+    fn open_mentions_popover(&mut self, _tx: &mut Tx) {}
     /// Dismisses the active suggestion popover in the host's suggestion machine.
-    fn dismiss_suggestions(&mut self, tx: &mut Tx) {
-        let _ = tx;
-    }
+    fn dismiss_suggestions(&mut self, _tx: &mut Tx) {}
+    /// Current prompt attachments available for `@` mentioning (`opencode#68157`).
+    fn mention_attachments(&self) -> Vec<AttachedItem> { Vec::new() }
     /// Called after [`pick`] inserts a mention pill into the composer.
-    fn on_mention_inserted(&mut self, item: &Item) {
-        let _ = item;
-    }
+    fn on_mention_inserted(&mut self, _item: &Item) {}
+}
+
+#[derive(Default)]
+struct ServerMentions {
+    /// Subagents (`mode != primary`, not hidden) by name, with their descriptions.
+    agents: Vec<(String, String)>,
+    skills: Vec<Skill>,
+    references: Vec<Reference>,
+    /// Whose `agents`, `skills`, and `references` these are.
+    catalog: search::Catalog,
+    /// Sessions the server found for a query's first word.
+    found: Vec<SessionInfo>,
 }
 
 #[derive(Default)]
 pub struct Mentions {
-    /// Subagents (`mode != primary`, not hidden) by name, with their descriptions.
-    pub agents: Vec<(String, String)>,
-    pub skills: Vec<Skill>,
-    pub references: Vec<Reference>,
-    /// Whose `agents` and `skills` these are.
-    catalog: search::Catalog,
+    /// Server-scoped catalogs and session search matches so identical directory paths never bleed
+    /// across servers.
+    by_server: HashMap<ServerKey, ServerMentions>,
     catalog_fetch: Latest<Catalog>,
-    /// The open list's file and session searches.
+    /// The open list's file and session searches, scoped to `search_server`.
     pub search: search::Search,
+    search_server: Option<ServerKey>,
     pub seq: Seq,
-    /// Sessions the server found for a query's first word.
-    pub(crate) found: Vec<SessionInfo>,
-    files_fetch: Latest<(Attempt, Option<Vec<String>>)>,
-    sessions_fetch: Latest<(Attempt, Option<Vec<SessionInfo>>)>,
+    files_fetch: Latest<(ServerKey, Attempt, Option<Vec<String>>)>,
+    sessions_fetch: Latest<(ServerKey, Attempt, Option<Vec<SessionInfo>>)>,
+    /// The `/cd` directory list's search, over a literal path.
+    pub directory: directory::State,
     /// The fixture's files, searched locally.
     pub file_index: Vec<String>,
     fixture_paths: RefCell<LivePaths>,
@@ -244,24 +224,45 @@ impl Mentions {
         self.catalog_fetch.set_waker(waker.clone());
         self.files_fetch.set_waker(waker.clone());
         self.sessions_fetch.set_waker(waker.clone());
+        self.directory.set_waker(waker.clone());
         self.fixture_paths.get_mut().set_waker(waker);
     }
 
-    /// A session the `@` search found.
-    pub fn found_session(&self, id: &str) -> Option<&SessionInfo> {
-        self.found.iter().find(|s| s.id == id)
+    /// Cached subagents for `server`.
+    pub fn agents(&self, server: &ServerKey) -> &[(String, String)] {
+        self.by_server.get(server).map_or(&[], |s| &s.agents)
     }
 
-    /// All sessions found by `@` session searches.
-    pub fn found_sessions(&self) -> &[SessionInfo] {
-        &self.found
+    /// Cached skills for `server`.
+    pub fn skills(&self, server: &ServerKey) -> &[Skill] {
+        self.by_server.get(server).map_or(&[], |s| &s.skills)
+    }
+
+    /// Cached references for `server`.
+    pub fn references(&self, server: &ServerKey) -> &[Reference] {
+        self.by_server.get(server).map_or(&[], |s| &s.references)
+    }
+
+    /// A session the `@` search found on `server`.
+    pub fn found_session(&self, server: &ServerKey, id: &str) -> Option<&SessionInfo> {
+        self.by_server.get(server)?.found.iter().find(|s| s.id == id)
+    }
+
+    /// All sessions found by `@` session searches on `server`.
+    pub fn found_sessions(&self, server: &ServerKey) -> &[SessionInfo] {
+        self.by_server.get(server).map_or(&[], |s| &s.found)
+    }
+
+    fn catalog_unread(&self, server: &ServerKey) -> bool {
+        self.by_server.get(server).is_none_or(|s| matches!(s.catalog, search::Catalog::Unread))
     }
 
     /// Fixture data in the server's shapes: `agent_list` as `/api/agent`, `skills` as `/api/skill`.
     pub fn load(&mut self, fixture: &Value) {
-        self.agents = subagents(&fixture["agent_list"]);
-        self.skills = skills(&fixture["skills"]);
-        self.references = references(&fixture["references"]);
+        let entry = self.by_server.entry(ServerKey::sidecar()).or_default();
+        entry.agents = subagents(&fixture["agent_list"]);
+        entry.skills = skills(&fixture["skills"]);
+        entry.references = references(&fixture["references"]);
         self.file_index = found_paths(&fixture["files"]);
         self.fixture_paths.get_mut().changed(self.file_index.iter().map(|p| shown_path(p)).collect());
         *self.cache.get_mut() = Default::default();
@@ -280,6 +281,15 @@ impl Mentions {
     /// Closes active file and session searches (`search::Event::Closed`).
     pub fn close_search(&mut self) {
         search::step(&mut self.seq, &mut self.search, search::Event::Closed);
+        self.files_fetch.cancel();
+        self.sessions_fetch.cancel();
+    }
+
+    /// True when no `@` or `/cd` search is active and no background fetch or catalog read is pending.
+    pub fn is_idle(&self) -> bool {
+        matches!(self.search, search::Search::Closed) && matches!(self.directory.search, search::Search::Closed)
+            && !(self.files_fetch.is_pending() || self.sessions_fetch.is_pending() || self.catalog_fetch.is_pending() || self.directory.is_pending())
+            && !self.by_server.values().any(|s| matches!(s.catalog, search::Catalog::Reading { .. }))
     }
 
     /// Clears the cached mention-list projection.
@@ -287,10 +297,129 @@ impl Mentions {
         *self.cache.get_mut() = Default::default();
     }
 
-    /// Marks the cached `/api/agent` + `/api/skill` catalog stale when `agent.updated` or
-    /// `skill.updated` arrives (`packages/client/src/solid/data.ts:1522-1540`, `opencode#66813`).
-    pub fn invalidate_catalog(&mut self, dir: Option<&str>) {
-        search::step_catalog(&mut self.seq, &mut self.catalog, search::CatalogEvent::Invalidated { directory: dir });
+    /// Marks `server`'s cached `/api/agent` + `/api/skill` + `/api/reference` catalog stale when
+    /// `agent.updated`, `skill.updated`, `reference.updated`, or `Incoming::Reconnected` arrives
+    /// (`packages/client/src/solid/data.ts:1522-1540, 1569-1571, 2541-2544`).
+    pub fn invalidate_catalog(&mut self, server: &ServerKey, dir: Option<&str>) {
+        if let Some(entry) = self.by_server.get_mut(server) {
+            search::step_catalog(&mut self.seq, &mut entry.catalog, search::CatalogEvent::Invalidated { directory: dir });
+        }
+    }
+
+    /// Drops all cached mention catalogs and session search matches for `server` when its
+    /// connection is removed or replaced, closing active searches scoped to `server`.
+    pub fn forget_server(&mut self, server: &ServerKey) {
+        self.by_server.remove(server);
+        if self.search_server.as_ref() == Some(server) {
+            self.close_search();
+            self.search_server = None;
+        }
+        self.directory.forget(server);
+        self.invalidate_cache();
+    }
+
+    /// Untracked pre-check whether maintenance pruning would drop stale server catalogs, excess
+    /// `ServerMentions::found` entries, or oversized vector/map capacity.
+    pub fn has_prunable(
+        &self,
+        keep_server: &dyn Fn(&ServerKey) -> bool,
+        keep_session: &dyn Fn(&str) -> bool,
+    ) -> bool {
+        let idle = self.is_idle();
+        let closed_cap = if idle { MAINTENANCE_CLOSED_FOUND } else { MAX_FOUND_PER_SERVER };
+        if self.by_server.capacity() > self.by_server.len().max(4).saturating_mul(2) {
+            return true;
+        }
+        for (srv, entry) in &self.by_server {
+            if !keep_server(srv) && self.search_server.as_ref() != Some(srv) {
+                return true;
+            }
+            if !idle && self.search_server.as_ref() == Some(srv) {
+                continue;
+            }
+            if entry.found.capacity() > entry.found.len().max(16).saturating_mul(2)
+                || entry.found.iter().filter(|s| !keep_session(&s.id)).count() > closed_cap
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Prunes dead servers and trims `ServerMentions::found` to kept sessions plus a bounded
+    /// recency tail, shrinking oversized buffers and invalidating the projection cache on change.
+    pub fn prune_maintenance(
+        &mut self,
+        keep_server: &dyn Fn(&ServerKey) -> bool,
+        keep_session: &dyn Fn(&str) -> bool,
+    ) -> bool {
+        let idle = self.is_idle();
+        let mut changed = false;
+        let prev_servers = self.by_server.len();
+        let active_search_srv = self.search_server.clone();
+        self.by_server.retain(|srv, _| keep_server(srv) || active_search_srv.as_ref() == Some(srv));
+        changed |= self.by_server.len() != prev_servers;
+        if self.by_server.is_empty() && self.by_server.capacity() > 0 {
+            self.by_server.shrink_to_fit();
+        } else if self.by_server.capacity() > self.by_server.len().max(4).saturating_mul(2) {
+            let len = self.by_server.len();
+            self.by_server.shrink_to(len);
+        }
+        let closed_cap = if idle { MAINTENANCE_CLOSED_FOUND } else { MAX_FOUND_PER_SERVER };
+        for (srv, entry) in &mut self.by_server {
+            if !idle && active_search_srv.as_ref() == Some(srv) {
+                continue;
+            }
+            let before = entry.found.len();
+            let closed = entry.found.iter().filter(|s| !keep_session(&s.id)).count();
+            if closed > closed_cap {
+                let mut kept = Vec::with_capacity(before.saturating_sub(closed) + closed_cap);
+                let mut extra = Vec::with_capacity(closed);
+                for s in entry.found.drain(..) {
+                    if keep_session(&s.id) { kept.push(s); } else { extra.push(s); }
+                }
+                extra.sort_by(|a, b| b.updated.cmp(&a.updated));
+                extra.truncate(closed_cap);
+                kept.extend(extra);
+                entry.found = kept;
+            }
+            changed |= entry.found.len() != before;
+            if (entry.found.is_empty() && entry.found.capacity() > 0)
+                || entry.found.capacity() > entry.found.len().max(16).saturating_mul(2)
+            {
+                entry.found.shrink_to_fit();
+            }
+        }
+        if changed {
+            self.invalidate_cache();
+        }
+        changed
+    }
+}
+
+/// Bounds `found` toward `max` entries, preserving 100% of `protect` entries (the active
+/// search reply) and evicting historical non-matching entries oldest-`updated` first.
+pub(crate) fn cap_found(found: &mut Vec<SessionInfo>, max: usize, protect: &dyn Fn(&str) -> bool) {
+    if found.len() > max {
+        let mut protected = Vec::new();
+        let mut historical = Vec::new();
+        for s in found.drain(..) {
+            if protect(&s.id) {
+                protected.push(s);
+            } else {
+                historical.push(s);
+            }
+        }
+        let room = max.saturating_sub(protected.len());
+        if historical.len() > room {
+            historical.sort_by(|a, b| b.updated.cmp(&a.updated));
+            historical.truncate(room);
+        }
+        protected.extend(historical);
+        *found = protected;
+    }
+    if found.capacity() > found.len().max(max).saturating_mul(2) {
+        found.shrink_to_fit();
     }
 }
 
@@ -299,7 +428,7 @@ pub fn title_of(s: &SessionInfo) -> String {
     if s.title.is_empty() {
         opencode_i18n::t!("rune.session.untitled").into()
     } else {
-        s.title.clone()
+        s.title.to_string()
     }
 }
 
@@ -434,227 +563,13 @@ pub fn pick(host: &mut dyn MentionsHost, key: &str) {
         .map(|(i, _)| i)
         .find(|i| !pills.iter().any(|r| r.start <= *i && *i < r.end))
         .unwrap_or(caret);
-    composer.replace_with_pill(at..caret, item.key.clone(), &item.content);
-    composer.insert(" ");
+    if item.kind == Kind::Attachment
+        && let Some(att_id) = item.key.strip_prefix("attachment:")
+    {
+        insert_attachment_mention(composer, att_id, &item.label, Some(at..caret));
+    } else {
+        composer.replace_with_pill(at..caret, item.key.clone(), &item.content);
+        composer.insert(" ");
+    }
     host.on_mention_inserted(&item);
-}
-
-/// The open list's searches follow its query (`context.changed`, `context.closed`), and the
-/// directory's catalog is read once it opens.
-pub fn sync_search(host: &mut dyn MentionsHost, tx: &mut Tx) {
-    let now = tx.clock();
-    let server = host.is_live();
-    let query = host.mention_query().map(str::to_owned);
-    if query.is_none() && matches!(host.mentions().search, search::Search::Closed) {
-        return;
-    }
-    let effects = {
-        let m = host.mentions_mut();
-        match query.as_deref() {
-            Some(q) => search::step(&mut m.seq, &mut m.search, search::Event::Changed { query: q, server, now }),
-            None => search::step(&mut m.seq, &mut m.search, search::Event::Closed),
-        }
-    };
-    run_search(host, effects, tx);
-    let Some(server) = host.live_server() else { return };
-    if query.is_none() {
-        return;
-    }
-    let directory = host.active_directory();
-    let opened = match &host.mentions().catalog {
-        search::Catalog::Unread | search::Catalog::Failed { .. } => true,
-        search::Catalog::Reading { directory: d, .. } | search::Catalog::Read { directory: d } if d == &directory => return,
-        search::Catalog::Reading { .. } | search::Catalog::Read { .. } => false,
-    };
-    let m = host.mentions_mut();
-    let Some((attempt, directory)) = search::step_catalog(&mut m.seq, &mut m.catalog, search::CatalogEvent::Wanted { directory: &directory, opened }) else {
-        return;
-    };
-    // `/api/skill` answers 503 until the server's plugins load, which `get_ready` waits out.
-    m.catalog_fetch.request(directory, move |directory| {
-        let at = format!("location%5Bdirectory%5D={}", percent_encode(&directory));
-        let agents = server.get(&format!("/api/agent?{at}")).ok().map(|v| subagents(&v));
-        let skills = server.get_ready(&format!("/api/skill?{at}")).ok().map(|v| skills(&v));
-        let references = server.get(&format!("/api/reference?{at}")).ok().map(|v| references(&v));
-        (attempt, agents, skills, references)
-    });
-}
-
-fn run_search(host: &mut dyn MentionsHost, effects: impl IntoIterator<Item = search::Effect>, tx: &mut Tx) {
-    let Some(server) = host.live_server() else {
-        for effect in effects {
-            if let search::Effect::WakeAt(due) = effect {
-                tx.wake_at(due);
-            }
-        }
-        return;
-    };
-    let directory = host.active_directory();
-    for effect in effects {
-        match effect {
-            search::Effect::WakeAt(due) => tx.wake_at(due),
-            search::Effect::SearchFiles { attempt, query } => {
-                let (server, directory) = (server.clone(), directory.clone());
-                host.mentions_mut().files_fetch.request(query, move |query| {
-                    let path = format!("/api/fs/find?location%5Bdirectory%5D={}&query={}", percent_encode(&directory), percent_encode(&query));
-                    (attempt, server.get(&path).ok().map(|v| found_paths(&v)))
-                });
-            }
-            search::Effect::SearchSessions { attempt, word } => {
-                let server = server.clone();
-                host.mentions_mut().sessions_fetch.request(word, move |word| {
-                    let path = format!("/api/session?parentID=null&archived=false&limit=50&search={}", percent_encode(&word));
-                    (attempt, server.get(&path).ok().map(|v| model::parse_sessions(&v)))
-                });
-            }
-        }
-    }
-}
-
-/// Takes in what the searches answered and the timers that came due; the open list's rows
-/// land with this frame, without fading in or sliding.
-pub fn poll(host: &mut dyn MentionsHost, tx: &mut Tx) -> bool {
-    let now = tx.clock();
-    // Every poll comes here: what arrived is taken without writing, and the mentions are
-    // written only when something did or the search came due.
-    let (catalog, files, sessions, due, indexed) = {
-        let m = host.mentions();
-        (
-            m.catalog_fetch.take(),
-            m.files_fetch.take(),
-            m.sessions_fetch.take(),
-            m.search.next_due().is_some_and(|due| now + 1e-9 >= due),
-            m.fixture_paths.borrow_mut().poll(),
-        )
-    };
-    if catalog.is_none() && files.is_none() && sessions.is_none() && !due {
-        if indexed {
-            host.mentions_mut().invalidate_cache();
-        }
-        if host.is_live() && host.mention_query().is_some() && matches!(host.mentions().catalog, search::Catalog::Unread) {
-            sync_search(host, tx);
-            return true;
-        }
-        return indexed;
-    }
-    let (changed, effects) = {
-        let m = host.mentions_mut();
-        let mut changed = indexed;
-        if let Some((attempt, agents, skills, references)) = catalog {
-            // A failed read keeps what was there, as Desktop's location data does, rather than
-            // settling on an empty list.
-            let failed = agents.is_none() || skills.is_none() || references.is_none();
-            if matches!(&m.catalog, search::Catalog::Reading { attempt: a, .. } if *a == attempt) {
-                if let Some(agents) = agents {
-                    m.agents = agents;
-                }
-                if let Some(skills) = skills {
-                    m.skills = skills;
-                }
-                if let Some(references) = references {
-                    m.references = references;
-                }
-                *m.cache.get_mut() = Default::default();
-                changed = true;
-            }
-            search::step_catalog(&mut m.seq, &mut m.catalog, search::CatalogEvent::Answered { attempt, failed });
-        }
-        let mut effects = Vec::new();
-        if let Some((attempt, paths)) = files {
-            let before = m.search.clone();
-            effects.extend(search::step(&mut m.seq, &mut m.search, search::Event::Files { attempt, paths }));
-            changed |= m.search != before;
-        }
-        if let Some((attempt, list)) = sessions {
-            if let Some(list) = list
-                && matches!(&m.search, search::Search::Active { sessions: search::Sessions::Loading { attempt: current, .. }, .. } if *current == attempt)
-            {
-                upsert_sessions(&mut m.found, list);
-                *m.cache.get_mut() = Default::default();
-                changed = true;
-            }
-            effects.extend(search::step(&mut m.seq, &mut m.search, search::Event::Sessions { attempt }));
-        }
-        if m.search.next_due().is_some_and(|due| now + 1e-9 >= due) {
-            let before = m.search.clone();
-            effects.extend(search::step(&mut m.seq, &mut m.search, search::Event::Due { now }));
-            changed |= m.search != before;
-        }
-        (changed, effects)
-    };
-    run_search(host, effects, tx);
-    if changed && host.mention_query().is_some() {
-        tx.instant();
-        host.refresh_suggestions(tx);
-    }
-    changed
-}
-
-/// The prompt's text and mentions for what's in the composer.
-pub fn mention_wire(host: &dyn MentionsHost) -> Wire {
-    let composer = host.composer();
-    let pills: Vec<_> = composer.pills().collect();
-    let directory = host.active_directory();
-    let skills = &host.mentions().skills;
-    wire(&composer.text, &pills, &directory, |id| skills.iter().find(|s| s.id == id).map_or_else(|| id.to_owned(), |s| s.name.clone()))
-}
-
-// ---------------------------------------------------------------------------------------------
-// View
-
-/// A row's mark (`editor.tsx:1740-1755`): 16 pt `comment` (session) and `post-skill` (skill),
-/// 14 pt `brain` (`size="small"`, `icon-info-active`), 16 pt colour file/folder badges.
-fn row_icon(p: &Pal, item: &Item) -> El {
-    let ink = if p.dark { rune::Color::WHITE } else { rune::Color::BLACK };
-    let info = rune::color::hex(if p.dark { "#fabbff" } else { "#912a9a" }).unwrap_or(p.info);
-    match item.kind {
-        Kind::Session => icon(&SPEECH_BUBBLE, 16.0).color(ink),
-        Kind::Agent => icon(&ic::BRAIN, 14.0).color(info),
-        Kind::Skill => icon(&ic::POST_SKILL, 16.0).color(ink),
-        Kind::File => icon(rune_theme_opencode::file_icons::file(&item.label), 16.0).color(p.text),
-        Kind::Reference => icon(rune_theme_opencode::file_icons::folder(item.key.strip_prefix("reference:").unwrap_or(&item.label), false), 16.0).color(p.text),
-    }
-}
-
-fn prepare_view(host: &dyn MentionsHost, p: &Pal, width: f32, boundary: Option<f32>) -> Option<(Spec, Vec<Row>, Option<String>)> {
-    host.mention_query()?;
-    let items = index::mention_items(host);
-    let active = host.mention_active().map(str::to_owned);
-    let rows = items
-        .iter()
-        .map(|i| Row {
-            id: i.key.clone(),
-            key: format!("mention-{}", i.key),
-            label: i.label.clone(),
-            lead: Some(row_icon(p, i)),
-            description: i.description.clone(),
-            trail: None,
-        })
-        .collect();
-    let spec = Spec {
-        key: "mentions",
-        label: opencode_i18n::t!("rune.composer.mentions"),
-        empty: opencode_i18n::t!("ui.promptInput.noMatchingItems"),
-        width,
-        boundary,
-        search: None,
-    };
-    Some((spec, rows, active))
-}
-
-fn on_pointed(host: &mut dyn MentionsHost, key: &str, tx: &mut Tx) {
-    host.suggest_pointed(key, tx);
-}
-
-fn on_pick(host: &mut dyn MentionsHost, key: &str, tx: &mut Tx) {
-    host.suggest_pick(key, tx);
-}
-
-/// The popover over the composer, full width, 8 points up: rows of icon, label and a muted
-/// description. It appears and goes at once.
-pub fn view<H: MentionsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Option<El> {
-    s.mention_query()?;
-    let width = cx.layout_size("composer").map_or(0.0, |[w, _]| w);
-    let (spec, rows, active) = prepare_view(s, p, width, list::boundary(cx))?;
-    Some(popup(p, spec, rows, active.as_deref(), |s: &mut H, key, tx| on_pointed(s, key, tx), |s: &mut H, key, tx| on_pick(s, key, tx)))
 }

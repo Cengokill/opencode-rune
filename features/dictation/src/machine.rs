@@ -7,28 +7,36 @@ use hex_client::{Cmd, Heard, Presence, Problem};
 use rune::machine::Attempt;
 
 use crate::watch::Backend;
-use crate::{Dictation, FINISH_LIMIT, HOLD, PREPARING_AFTER, SubmitKind};
+use crate::{Dictation, ERROR_TIMEOUT, FINISH_LIMIT, HOLD, HoldKey, PREPARING_AFTER, SubmitKind};
+
+/// Active push-to-talk hold: when the shortcut went down and the exact key that started it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Hold {
+    pub(crate) at: f64,
+    pub(crate) key: HoldKey,
+}
 
 /// Where a dictation is, the machine every press, key and word from Hex goes through ([`step`]).
 /// A press goes `Idle` (or `Failed`) → `Starting` → `Listening` → `Finishing` → `Idle` with the
 /// words at the caret; Esc goes back to `Idle` from any of the three, and Hex or the microphone
 /// refusing goes to `Failed`. Desktop has no dictation of its own; the phases are the iOS
 /// app's, and each carries only what it needs: a recording's attempt fences what an earlier
-/// one's thread still says, and a held shortcut's press time lives only while the microphone
-/// is open.
+/// one's thread still says, and a held shortcut's press time and key live only while the
+/// microphone is open.
 pub(crate) enum Phase {
     Idle,
     /// Pressed: Hex is starting, or taking the microphone. `slow` once that has taken
     /// `PREPARING_AFTER`, so "Preparing dictation…" shows.
-    Starting { rec: Rec, slow: bool, hold: Option<f64> },
+    Starting { rec: Rec, slow: bool, hold: Option<Hold> },
     /// Hex is listening; `heard` is the words so far, when its model sends them. `hold`: when
-    /// the shortcut that started it went down, while it is still held.
-    Listening { rec: Rec, heard: Option<Words>, hold: Option<f64> },
+    /// the shortcut that started it went down and which key started it, while still held.
+    Listening { rec: Rec, heard: Option<Words>, hold: Option<Hold> },
     /// Stopped at `stopped`; the words are coming, and go out with a send when Send or ⏎ (`Some`)
     /// finished it. The words so far stay until they land.
     Finishing { rec: Rec, heard: Option<Words>, stopped: f64, send: Option<SubmitKind> },
-    /// What went wrong, until the next press or send (as iOS keeps it).
-    Failed(Problem),
+    /// What went wrong, until dismissed, typed over, retried, sent, or (when `until` is set for
+    /// transient no-fix errors like "Hex heard nothing") expired.
+    Failed { problem: Problem, until: Option<f64> },
 }
 
 /// Words so far: `stable` won't change, `tentative` may.
@@ -61,7 +69,11 @@ impl Rec {
     }
 
     pub(crate) fn wakes(&self) -> bool {
-        matches!(self.backend, RecBackend::Hex { wakes: true, .. })
+        matches!(self.backend, RecBackend::Fake | RecBackend::Hex { wakes: true, .. })
+    }
+
+    pub(crate) fn needs_waker(&self) -> bool {
+        matches!(self.backend, RecBackend::Hex { wakes: false, .. })
     }
 
     pub(crate) fn cmd(&self) -> Option<&Sender<Cmd>> {
@@ -81,9 +93,9 @@ impl Rec {
 
 /// What reaches the machine.
 pub(crate) enum Event {
-    /// The mic or the shortcut: starts, or finishes the recording that listens. `held`: the
-    /// shortcut went down, so a long hold is push-to-talk.
-    Toggle { now: f64, held: bool },
+    /// The mic or the shortcut: starts, or finishes the recording that listens. `hold`: the
+    /// shortcut key that went down, so a long hold of that same key is push-to-talk.
+    Toggle { now: f64, hold: Option<HoldKey> },
     /// The shortcut came up.
     Release { now: f64 },
     /// Send or ⏎ (`kind` for ⌘⏎ / Alt+⏎).
@@ -91,6 +103,8 @@ pub(crate) enum Event {
     Escape,
     /// The Hex worker thread for `attempt` started, with its command channel and waker flag.
     ThreadStarted { attempt: Attempt, cmd: Sender<Cmd>, wakes: bool },
+    /// The window waker became available after frame 0 and was adopted for the active Hex thread.
+    WakerReady,
     /// A frame tick at `now`: marks slow starts and times out stalled finishes when no new
     /// events arrived (`heard_empty`).
     Tick { now: f64, heard_empty: bool },
@@ -98,8 +112,8 @@ pub(crate) enum Event {
     DismissError,
     /// Cancels any active recording and transitions to `Failed`.
     Fail(Problem),
-    /// Hex's thread (or the fake) heard something for `attempt`.
-    Heard { attempt: Attempt, heard: Heard },
+    /// Hex's thread (or the fake) heard something for `attempt` at frame clock `now`.
+    Heard { attempt: Attempt, heard: Heard, now: f64 },
 }
 
 /// What the caller does about it.
@@ -128,14 +142,17 @@ pub(crate) fn tick_due(d: &Dictation, now: f64, heard_empty: bool) -> bool {
 /// Whether the machine took the event.
 pub(crate) fn step(d: &mut Dictation, event: Event) -> (bool, Option<Effect>) {
     match (std::mem::replace(&mut d.phase, Phase::Idle), event) {
-        (Phase::Idle | Phase::Failed(_), Event::Toggle { now, held }) => {
+        (Phase::Idle | Phase::Failed { .. }, Event::Toggle { now, hold }) => {
             // Off Windows the watcher knows; elsewhere the press's thread finds out.
             if d.presence == Some(Presence::Missing) {
-                d.phase = Phase::Failed(if hex_client::MIC_WITHOUT_HEX {
-                    Problem::not_installed()
-                } else {
-                    Problem::of(hex_client::NOT_RUNNING)
-                });
+                d.phase = Phase::Failed {
+                    problem: if hex_client::MIC_WITHOUT_HEX {
+                        Problem::not_installed()
+                    } else {
+                        Problem::of(hex_client::NOT_RUNNING)
+                    },
+                    until: None,
+                };
                 return (true, None);
             }
             let attempt = d.seq.next();
@@ -145,7 +162,7 @@ pub(crate) fn step(d: &mut Dictation, event: Event) -> (bool, Option<Effect>) {
                 since: now,
                 backend: if fake { RecBackend::Fake } else { RecBackend::Starting },
             };
-            let hold = held.then_some(now);
+            let hold = hold.map(|key| Hold { at: now, key });
             d.phase = if fake && d.prepare <= 0.0 {
                 Phase::Listening { rec, heard: None, hold }
             } else {
@@ -158,8 +175,8 @@ pub(crate) fn step(d: &mut Dictation, event: Event) -> (bool, Option<Effect>) {
         (Phase::Starting { rec, .. }, Event::Submit { now, kind }) => finish(d, rec, None, now, Some(kind)),
         (Phase::Listening { rec, heard, .. }, Event::Submit { now, kind }) => finish(d, rec, heard, now, Some(kind)),
         // A hold past `HOLD` was push-to-talk, so the recording finishes as the key comes up.
-        (Phase::Starting { rec, hold: Some(at), .. }, Event::Release { now }) if now - at >= HOLD => finish(d, rec, None, now, None),
-        (Phase::Listening { rec, heard, hold: Some(at) }, Event::Release { now }) if now - at >= HOLD => finish(d, rec, heard, now, None),
+        (Phase::Starting { rec, hold: Some(Hold { at, .. }), .. }, Event::Release { now }) if now - at >= HOLD => finish(d, rec, None, now, None),
+        (Phase::Listening { rec, heard, hold: Some(Hold { at, .. }) }, Event::Release { now }) if now - at >= HOLD => finish(d, rec, heard, now, None),
         (Phase::Starting { rec, slow, hold: Some(_) }, Event::Release { .. }) => {
             d.phase = Phase::Starting { rec, slow, hold: None };
             (true, None)
@@ -174,14 +191,14 @@ pub(crate) fn step(d: &mut Dictation, event: Event) -> (bool, Option<Effect>) {
             (true, None)
         }
         // A send clears what went wrong, as iOS's does, and goes ahead.
-        (Phase::Failed(_), Event::Submit { .. }) => (false, None),
-        (Phase::Failed(_), Event::DismissError) => (true, None),
-        (phase, Event::Fail(why)) => {
+        (Phase::Failed { .. }, Event::Submit { .. }) => (false, None),
+        (Phase::Failed { .. }, Event::DismissError) => (true, None),
+        (phase, Event::Fail(problem)) => {
             let cancel = match phase {
                 Phase::Starting { rec, .. } | Phase::Listening { rec, .. } | Phase::Finishing { rec, .. } => rec.into_cmd(),
-                Phase::Idle | Phase::Failed(_) => None,
+                Phase::Idle | Phase::Failed { .. } => None,
             };
-            d.phase = Phase::Failed(why);
+            d.phase = Phase::Failed { problem, until: None };
             (true, cancel.map(Effect::Cancel))
         }
         (Phase::Starting { rec, .. } | Phase::Listening { rec, .. } | Phase::Finishing { rec, .. }, Event::Escape) => {
@@ -198,13 +215,31 @@ pub(crate) fn step(d: &mut Dictation, event: Event) -> (bool, Option<Effect>) {
             d.phase = phase;
             (matched, None)
         }
+        (mut phase, Event::WakerReady) => {
+            let adopted = match &mut phase {
+                Phase::Starting { rec, .. } | Phase::Listening { rec, .. } | Phase::Finishing { rec, .. } => match &mut rec.backend {
+                    RecBackend::Hex { wakes, .. } if !*wakes => {
+                        *wakes = true;
+                        true
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
+            d.phase = phase;
+            (adopted, None)
+        }
         (Phase::Starting { rec, slow: false, hold }, Event::Tick { now, .. }) if now - rec.since >= PREPARING_AFTER => {
             d.phase = Phase::Starting { rec, slow: true, hold };
             (true, None)
         }
         (Phase::Finishing { rec, heard, stopped, .. }, Event::Tick { now, heard_empty: true }) if now + 1e-9 >= stopped + FINISH_LIMIT => {
             let words = match heard {
-                Some(w) => format!("{}{}", w.stable, w.tentative),
+                // `heard` is owned here: append onto `stable`'s buffer instead of a fresh `format!`.
+                Some(Words { mut stable, tentative }) => {
+                    stable.push_str(&tentative);
+                    stable
+                }
                 None => String::new(),
             };
             let says = if words.trim().is_empty() {
@@ -212,15 +247,15 @@ pub(crate) fn step(d: &mut Dictation, event: Event) -> (bool, Option<Effect>) {
             } else {
                 opencode_i18n::t!("rune.dictation.timedOut")
             };
-            d.phase = Phase::Failed(Problem { says: says.to_owned(), fix: None });
+            d.phase = Phase::Failed { problem: Problem { says: says.to_owned(), fix: None }, until: None };
             (true, Some(Effect::TimedOut { words, cancel: rec.into_cmd() }))
         }
-        (phase, Event::Heard { attempt, heard }) => {
+        (phase, Event::Heard { attempt, heard, now }) => {
             if d_attempt(&phase) != Some(attempt) {
                 d.phase = phase;
                 return (false, None);
             }
-            hear(d, phase, heard)
+            hear(d, phase, heard, now)
         }
         (phase, _) => {
             d.phase = phase;
@@ -238,12 +273,12 @@ fn finish(d: &mut Dictation, rec: Rec, heard: Option<Words>, now: f64, send: Opt
 fn d_attempt(phase: &Phase) -> Option<Attempt> {
     match phase {
         Phase::Starting { rec, .. } | Phase::Listening { rec, .. } | Phase::Finishing { rec, .. } => Some(rec.attempt),
-        Phase::Idle | Phase::Failed(_) => None,
+        Phase::Idle | Phase::Failed { .. } => None,
     }
 }
 
 /// One thing the recording's thread heard, moving the phase on.
-fn hear(d: &mut Dictation, phase: Phase, h: Heard) -> (bool, Option<Effect>) {
+fn hear(d: &mut Dictation, phase: Phase, h: Heard, now: f64) -> (bool, Option<Effect>) {
     d.phase = match (phase, h) {
         (Phase::Starting { rec, hold, .. }, Heard::Ready) => Phase::Listening { rec, heard: None, hold },
         (Phase::Listening { rec, hold, .. }, Heard::Partial { stable, tentative }) => {
@@ -259,8 +294,14 @@ fn hear(d: &mut Dictation, phase: Phase, h: Heard) -> (bool, Option<Effect>) {
             };
             return (true, Some(Effect::Words { words, send }));
         }
-        (_, Heard::Failed(why)) => Phase::Failed(why),
-        (phase, _) => phase,
+        (_, Heard::Failed(problem)) => {
+            let until = problem.fix.is_none().then_some(now + ERROR_TIMEOUT);
+            Phase::Failed { problem, until }
+        }
+        (phase, _) => {
+            d.phase = phase;
+            return (false, None);
+        }
     };
     (true, None)
 }

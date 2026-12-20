@@ -1,10 +1,10 @@
 //! Delete: Desktop's confirmation (`session/delete-machine.ts`, `home/sessions/controller.tsx:
 //! 423-524`) stays, since once the server has deleted a session its copy is gone for good. Beyond
 //! Desktop, which sends the delete at once and waits with both buttons off, Delete in the dialog
-//! closes it and takes the session and its subagents off the list at once, and a toast offers it
-//! back for its 8 s: only when the toast goes is the delete sent (at once when the app quits).
-//! Undo puts the sessions back, nothing sent. Once sent, the server decides: they go with their
-//! tabs when it has deleted them, and come back with Desktop's failure toast if it refuses or
+//! closes it and takes the session and its subagents off the list and their tabs at once, and a
+//! toast offers it back for its 8 s: only when the toast goes is the delete sent (at once when the app quits).
+//! Undo puts the sessions and tabs back, nothing sent. Once sent, the server decides: they stay
+//! gone when it has deleted them, and come back with Desktop's failure toast if it refuses or
 //! hasn't answered in 15 s. Killed before the toast goes, nothing was sent: the session is still
 //! there next launch. The session is on its own server, whichever one the window works against
 //! (`ProjectSessionRow`'s `ctx()`).
@@ -65,7 +65,7 @@ pub fn step(delete: &mut Delete, event: Event) -> Effects<Effect> {
             if tree.is_empty() {
                 return Effects::none();
             }
-            let hide = Effect::Hide(asked.server.clone(), tree.iter().map(|s| s.id.clone()).collect());
+            let hide = Effect::Hide(asked.server.clone(), tree.iter().map(|s| s.id.to_string()).collect());
             Effects::two(hide, Effect::Defer { server: asked.server, session: asked.session, hidden: tree })
         }
         (state, _) => {
@@ -121,7 +121,7 @@ impl Sent {
                 };
                 let s = self.0.remove(at);
                 if ok {
-                    return Effects::one(SentEffect::Removed(s.server, s.hidden.into_iter().map(|h| h.id).collect()));
+                    return Effects::one(SentEffect::Removed(s.server, s.hidden.into_iter().map(|h| h.id.to_string()).collect()));
                 }
                 Effects::one(SentEffect::Failed(s.server, s.hidden))
             }
@@ -177,7 +177,7 @@ pub fn delete_session(host: &mut dyn SessionMenuHost, tx: &mut Tx) {
         let mut at = 0;
         while at < gone.len() {
             let parent = gone[at].clone();
-            gone.extend(h.sessions().iter().filter(|s| s.parent.as_deref() == Some(&parent)).map(|s| s.id.clone()));
+            gone.extend(h.sessions().iter().filter(|s| s.parent.as_deref() == Some(&parent)).map(|s| s.id.to_string()));
             at += 1;
         }
         gone.iter().filter_map(|g| h.session(g).cloned()).collect()
@@ -227,10 +227,11 @@ fn dispatch(host: &mut dyn SessionMenuHost, event: Event, tx: &mut Tx) {
                 let _ = on_server(host, &server, |h| {
                     h.record_inbox_shown();
                     if let Some(sessions) = h.sessions_mut() {
-                        sessions.retain(|s| !ids.contains(&s.id));
+                        sessions.retain(|s| !ids.iter().any(|id| id == &s.id));
                     }
-                    h.on_sessions_hidden(&server, &ids);
                 });
+                // Outside `on_server`: closing a tab opens another page, on whichever server.
+                host.on_sessions_hidden(&server, &ids, tx);
             }
             Effect::Defer { server, session, hidden } => {
                 host.offer_delete_undo(opencode_i18n::t!("rune.undo.sessionDeleted"), server, session, hidden);
@@ -251,21 +252,24 @@ pub fn send_delete(host: &mut dyn SessionMenuHost, server: ServerKey, session: S
 }
 
 /// Undo on a delete's toast: its sessions are listed again, nothing sent.
-pub fn undelete(host: &mut dyn SessionMenuHost, server: &ServerKey, hidden: Vec<SessionInfo>) {
-    let _ = on_server(host, server, |h| unhide(h, server, hidden));
+pub fn undelete(host: &mut dyn SessionMenuHost, server: &ServerKey, hidden: Vec<SessionInfo>, tx: &mut Tx) {
+    unhide(host, server, hidden, tx);
 }
 
-fn unhide(host: &mut dyn SessionMenuHost, server: &ServerKey, hidden: Vec<SessionInfo>) {
+fn unhide(host: &mut dyn SessionMenuHost, server: &ServerKey, hidden: Vec<SessionInfo>, tx: &mut Tx) {
     if hidden.is_empty() {
         return;
     }
-    let missing: Vec<SessionInfo> = hidden.into_iter().filter(|h| host.session(&h.id).is_none()).collect();
-    if !missing.is_empty()
-        && let Some(sessions) = host.sessions_mut()
-    {
-        sessions.extend(missing);
-    }
-    host.on_sessions_unhidden(server);
+    let ids: Vec<String> = hidden.iter().map(|h| h.id.to_string()).collect();
+    let _ = on_server(host, server, |host| {
+        let missing: Vec<SessionInfo> = hidden.into_iter().filter(|h| host.session(&h.id).is_none()).collect();
+        if !missing.is_empty()
+            && let Some(sessions) = host.sessions_mut()
+        {
+            sessions.extend(missing);
+        }
+    });
+    host.on_sessions_unhidden(server, &ids, tx);
 }
 
 /// Runs `event` through the deletes sent and carries out what it asks.
@@ -279,14 +283,14 @@ pub(crate) fn sent_event(host: &mut dyn SessionMenuHost, event: SentEvent, why: 
                 let _ = on_server(host, &server, |h| {
                     h.record_inbox_shown();
                     if let Some(sessions) = h.sessions_mut() {
-                        sessions.retain(|s| !gone.contains(&s.id));
+                        sessions.retain(|s| !gone.iter().any(|id| id == &s.id));
                     }
                     h.on_sessions_removed(&server, &gone, tx);
                 });
             }
             SentEffect::Failed(server, hidden) => {
                 tx.instant();
-                let _ = on_server(host, &server, |h| unhide(h, &server, hidden));
+                unhide(host, &server, hidden, tx);
                 // A refusal with the server's words has its own toast (`from_server`, in
                 // `session_write_replied`).
                 if why.is_empty() {

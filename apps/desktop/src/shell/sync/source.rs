@@ -66,10 +66,6 @@ pub(super) fn read(path: &Path) -> Result<Doc, String> {
 
 /// `OpenCode-conversations-YYYY-MM-DD` in Downloads.
 pub(super) fn export_dir() -> PathBuf {
-    let t = rune::LocalTime::at(now_ms());
+    let t = rune::LocalTime::at(crate::wall_ms());
     downloads().join(format!("OpenCode-conversations-{}-{:02}-{:02}", t.year, t.month, t.day))
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }

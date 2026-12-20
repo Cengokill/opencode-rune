@@ -70,7 +70,7 @@ fn table_need(s: &App) -> Option<f32> {
         .take(RECENT)
         .flat_map(|a| a.parts.iter())
         .filter_map(|p| match p {
-            Part::Text { text } if text.contains('|') => Some(widest_table(text)),
+            Part::Text { text } if text.with_str(|t| t.contains('|')) => Some(text.with_str(widest_table)),
             _ => None,
         })
         .reduce(f32::max)
@@ -148,7 +148,7 @@ fn plain(cell: &str) -> String {
 }
 
 /// The slider over a conversation: its width in points, shared by every conversation.
-pub fn control(s: &App, p: &Pal) -> El {
+pub fn control(s: &App, p: &Pal, id: &str) -> El {
     let slider = Slider::new("conversation-width", base(s))
         .range(MIN..=max_content())
         .step(8.0)
@@ -165,27 +165,36 @@ pub fn control(s: &App, p: &Pal) -> El {
                 DRAG.set(Some(v));
             }
         })
-        .build(kit(p));
+        .build(&kit(p));
     // Left of the header's actions (the context ring, its count, the panel toggle), whatever they are now:
     // the header ends 10 from the page's edge, and the pill stands 10 short of the actions.
-    let right = 10.0 + rune::memo::layout_with("header-actions", |r| r[2]).unwrap_or(112.0) + 10.0;
+    let right = 10.0 + rune::memo::layout_with(&format!("header-actions-{id}"), |r| r[2]).unwrap_or(112.0) + 10.0;
     let pill = row()
         .key("conversation-width")
         .role("group")
         .label(opencode_i18n::t!("rune.session.width"))
         .help(opencode_i18n::t!("rune.session.width"))
-        .pin(None, Some(9.0), Some(right), None)
         .h(30.0)
         .px(10.0)
         .gap(8.0)
         .center_y()
         .radius(15.0)
-        .raise()
         .box_shadow(Pal::ring_in(p.border_muted))
         .child(text("↔").color(p.icon_muted).font(TextStyle::new(13.0, 440.0).lh(16.0)).a11y_hidden())
         .child(slider);
     // Opaque under the glass, so a message passing behind it does not show through.
-    opencode_ui::style::capsule_glass(pill, false).fill(p.bg_base)
+    let pill = opencode_ui::style::capsule_glass(pill, false).fill(p.bg_base);
+    // The reply's time (issue #7) sits just left of the slider, in the same pinned row, and the
+    // session's total (issue #13) left of that.
+    row()
+        .key("conversation-controls")
+        .pin(None, Some(9.0), Some(right), None)
+        .h(30.0)
+        .gap(8.0)
+        .center_y()
+        .children(super::session::timer::total::pill(s, p, id))
+        .children(super::session::timer::pill(s, p, id))
+        .child(pill)
 }
 
 /// A table wider than the column folds the side panel away, and the panel comes back when the

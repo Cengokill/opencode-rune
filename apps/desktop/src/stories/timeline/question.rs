@@ -50,7 +50,7 @@ fn open(s: &mut App, tx: &mut Play<App>) {
     if let Some(t) = s.transcripts.get_mut(&id) {
         for m in &mut t.messages {
             if let Message::Assistant(a) = m {
-                a.parts.retain(|p| !matches!(p, Part::Tool { name, .. } if name == "question"));
+                a.parts.retain(|p| !matches!(p, Part::Tool(t) if t.name == "question"));
             }
         }
     }
@@ -118,16 +118,15 @@ rune_register::register!(crate::stories::STORY_LIST: crate::stories::Story = [
     crate::stories::Story {
         path: "Question dock/Morph",
         scene: |s| crate::stories::watch(s, crate::stories::session_view),
-        knobs: MORPH_KNOBS,
+        knobs: &[],
         keys: MORPH_KEYS,
-        variants: &[],
+        variants: &[("Loop", 0), ("Server arrival", 1)],
     },
-    crate::stories::Story::session("Question dock/Under a queue", UNDER_QUEUE_KEYS).knobs(MORPH_KNOBS),
+    crate::stories::Story::session("Question dock/Under a queue", UNDER_QUEUE_KEYS),
     crate::stories::Story::session("Timeline/Question answers", KEYS).knobs(crate::stories::ROW_KNOBS).variants(VARIANTS),
 ]);
 
 const BEAT: f64 = 1.6;
-const MORPH_KNOBS: &[rune_knobs::Group] = &[crate::knobs::QUESTION_DOCK];
 const QUESTION_VARIANTS: &[(&str, usize)] = &[("One", 0), ("Two", 1), ("Multi-select", 2), ("Long", 3), ("Typing", 4)];
 const CUSTOM_VARIANTS: &[(&str, usize)] = &[("Typing", 0), ("Long, wrapped", 1), ("Left the field", 2), ("Empty", 3)];
 const QUESTION_KEYS: &[Trigger] = &[replay(question_open)];
@@ -208,6 +207,14 @@ fn long(s: &App) -> Value {
 
 fn morph_open(s: &mut App, tx: &mut Play<App>) {
     s.finish_stream();
+    if *s.fixture_run.variant == 1 {
+        // Queue the events now so arrival runs only in poll, without a Play input commit.
+        let now = *s.clock;
+        s.schedule(now + 0.5, "form.created", form(s, &[0]));
+        s.schedule(now + 2.1, "form.replied", replied(s));
+        tx.wake_at(now + 0.5);
+        return;
+    }
     tx.after(0.5, morph_ask);
 }
 

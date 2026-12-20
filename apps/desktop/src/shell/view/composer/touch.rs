@@ -9,13 +9,22 @@ const LABEL: TextStyle = TextStyle::new(15.0, 530.0).lh(20.0);
 const SYMBOL: TextStyle = TextStyle::new(17.0, 440.0).mono().lh(20.0);
 
 pub(super) fn mounted(s: &App) -> bool {
-    if !session_view::style::touch_controls() || s.settings_open() || s.fixture_run.stage.is_some() { return false; }
+    // Phones and tablets in the web app only (`packages/app/src/composer/editor/editor.tsx:121-124`):
+    // native desktop never mounts the touch composer dock, even over remote desktop or on
+    // touch-capable 2-in-1s and pen displays that report coarse/no-hover pointers.
+    if !cfg!(target_arch = "wasm32")
+        || !session_view::style::touch_controls()
+        || s.settings_open()
+        || s.fixture_run.stage.is_some()
+    {
+        return false;
+    }
     match &*s.route {
-        Route::Home | Route::Automations => false,
+        Route::Home | Route::Automations | Route::Achievements => false,
         Route::Draft(_) => true,
         Route::Session { id, .. } => (!s.narrow() || s.narrow_view() == crate::narrow::machine::CONVERSATION)
             && crate::session_state::view(s, id) == crate::session_state::View::Session
-            && session_view::dock::shown(s).is_none(),
+            && !s.dock_shown(),
     }
 }
 
@@ -32,14 +41,17 @@ impl Delivery {
 }
 
 pub(in crate::shell::view) fn bar(s: &App, p: &Pal) -> Option<El> {
-    if !mounted(s) { return None; }
+    // Show the touch bar only while composing (composer focused) or while a run can be stopped,
+    // while keeping `mounted(s)` / `composer_docked_actions()` true for the touch composer
+    // (`packages/app/src/composer/editor/editor.tsx:144,465,531,637`, `opencode#69175`).
+    if !mounted(s) || (!s.composer.focused && !stopping(s)) { return None; }
     let shell = s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell();
     // `h-14` under its 1 pt rule, `px-2`; the page's `p-px` root (`view::shell`) keeps it 1 pt in.
     let mut bar = row().key("composer-touch-bar").w_full().min_h(57.0).h(57.0).pt(1.0).px(8.0).gap(4.0).center_y()
         .fill(p.bg_base).border_sides([1.0, 0.0, 0.0, 0.0], p.border);
     if shell {
         bar = bar.child(control(p, "exit-shell", t!("ui.promptInput.exitShell"))
-            .px(12.0).on_press_tx(|s: &mut App, tx| {
+            .px(12.0).on_press(|s: &mut App, tx: &mut Tx| {
                 s.exit_shell();
                 if crate::auto_focus_composer(tx) {
                     s.focus_composer(tx);
@@ -54,7 +66,7 @@ pub(in crate::shell::view) fn bar(s: &App, p: &Pal) -> Option<El> {
             ("shell", t!("ui.promptInput.shell"), Item::Shell, Some("!")),
         ] {
             let mark = symbol.map_or_else(|| icon(&ic::PLUS, 16.0).color(p.icon_muted), |glyph| text(glyph).font(SYMBOL).color(p.icon_muted));
-            bar = bar.child(control(p, key, label).w(44.0).on_press_tx(move |s: &mut App, tx| s.choose_add(item, tx)).child(mark));
+            bar = bar.child(control(p, key, label).w(44.0).on_press(move |s: &mut App, tx: &mut Tx| s.choose_add(item, tx)).child(mark));
         }
     }
     let sendable = ready(s) || s.composer_dictating();
@@ -68,25 +80,25 @@ pub(in crate::shell::view) fn bar(s: &App, p: &Pal) -> Option<El> {
     bar = bar.child(spacer().min_w(0.0));
     if let Some(alt) = alternate {
         bar = bar.child(control(p, "alternate", alt.label()).radius(opencode_ui::style::r(12.0)).px(16.0).fill(p.layer1)
-            .on_press_tx(|s: &mut App, tx| {
-                session_view::composer::record_send_click(s);
+            .on_press(|s: &mut App, tx: &mut Tx| {
                 s.submit(true, tx);
             }).child(text(alt.label()).font(LABEL).color(p.text)));
     }
     let submit = control(p, "touch-submit", action.label()).radius(opencode_ui::style::r(12.0)).px(16.0).gap(6.0);
     let stop = matches!(action, Delivery::Stop);
-    let ink = if stop { p.text } else { p.q.submit_text };
+    let ink = if stop { p.text } else { session_view::composer::submit_ink(p, p.bg_base, sendable) };
     let submit = if stop { submit.fill(p.layer1) } else { session_view::composer::submit_surface(submit, p, sendable) };
     let mark = icon(if stop { &ic::STOP } else if shell { &ic::ARROW_UNDO_DOWN } else { &ic::ARROW_UP }, 16.0).color(ink);
     let submit = if stop { submit.child(mark).child(text(action.label()).font(LABEL).color(ink)) }
         else { submit.child(text(action.label()).font(LABEL).color(ink)).child(mark) };
+    let surface = session_view::composer::submit_id(s, "touch-submit");
     Some(bar.child(if sendable || stop {
-        submit.on_press_tx(move |s: &mut App, tx| {
+        submit.on_press(move |s: &mut App, tx: &mut Tx| {
             if stop {
-                session_view::composer::stop_from_click(s, tx);
+                session_view::composer::stop_from_click(s, surface, tx);
             } else {
-                session_view::composer::record_send_click(s);
-                session_view::composer::submit_or_stop(s, tx);
+                s.send(tx);
+                session_view::composer::record_send_click(s, surface, tx);
             }
         })
     } else {

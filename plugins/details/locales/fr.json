@@ -69,5 +69,10 @@
   "mcp.error.copyFailed": "Impossible de copier les détails de l’erreur",
   "mcp.error.disable": "Désactiver",
   "mcp.timedOut": "{{name}} a mis trop de temps à répondre",
-  "mcp.error.details": "Serveur MCP : {{name}}\nStatut : échec\nConfiguration : mcp.servers.{{name}}\nErreur : {{error}}"
+  "mcp.error.details": "Serveur MCP : {{name}}\nStatut : échec\nConfiguration : mcp.servers.{{name}}\nErreur : {{error}}",
+  "readOnly": "Cette fenêtre est en lecture seule. Relancez sans --read-only pour agir.",
+  "mcp.signIn.paste.label": "URL de redirection",
+  "mcp.signIn.paste.placeholder": "http://127.0.0.1:…/callback?code=…",
+  "mcp.signIn.paste.required": "Collez l’URL de la barre d’adresse du navigateur",
+  "tryAgain": "Réessayer"
 }

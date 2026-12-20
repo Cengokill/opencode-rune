@@ -4,6 +4,8 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use crate::TimelineHost;
+
 /// How far back samples count, and how long without one before the speed is gone.
 const WINDOW_MS: i64 = 2000;
 const QUIET_MS: i64 = 1500;
@@ -14,6 +16,21 @@ const CHARS_PER_TOKEN: f32 = 4.0;
 
 #[derive(Default)]
 pub struct Speeds(HashMap<String, VecDeque<(i64, f32)>>);
+
+/// What `Working` keeps of the speed: the text each session's model streams, and the active
+/// session's rate in tokens per second as last drawn (none while it streams nothing).
+#[derive(Default)]
+pub struct Speed {
+    pub speeds: Speeds,
+    shown: Option<u32>,
+}
+
+impl Speed {
+    /// Notes `delta`'s text arriving for `session` at `now`.
+    pub fn feed(&mut self, session: &str, delta: &str, now: i64) {
+        self.speeds.feed(session, delta, now);
+    }
+}
 
 impl Speeds {
     /// Notes `delta`'s text arriving for `session` at `now` (wall clock, milliseconds).
@@ -56,4 +73,33 @@ impl Speeds {
         let tokens: f32 = kept.iter().skip(1).map(|(_, t)| t).sum();
         Some((tokens * 1000.0 / span as f32).round() as u32)
     }
+}
+
+/// Reads the active session's speed again, at most every 250 ms while it has samples to age out.
+/// True when what's drawn changed. A poll with nothing streamed and nothing drawn writes nothing,
+/// so `Tracked<Working>` stays clean.
+pub(super) fn tick<S: TimelineHost>(s: &mut S, tx: &mut rune::Tx) -> bool {
+    let active = s.active_session_id().filter(|id| s.is_session_live(id)).map(str::to_owned);
+    let w = s.working_state();
+    if w.speed.shown.is_none() && !active.as_deref().is_some_and(|id| w.speed.speeds.live(id)) {
+        return false;
+    }
+    let now = s.now_ms();
+    let speed = &mut s.working_state_mut().speed;
+    let rate = active.as_deref().and_then(|id| {
+        speed.speeds.prune(id, now);
+        speed.speeds.rate(id, now)
+    });
+    let waking = active.as_deref().is_some_and(|id| speed.speeds.live(id));
+    let changed = speed.shown != rate;
+    speed.shown = rate;
+    if waking {
+        tx.wake_after(std::time::Duration::from_millis(250));
+    }
+    changed
+}
+
+/// The active session's streaming speed, when it shows.
+pub fn shown<S: TimelineHost>(s: &S, session: &str) -> Option<u32> {
+    s.working_state().speed.shown.filter(|_| s.active_session_id() == Some(session))
 }
