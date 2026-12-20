@@ -148,7 +148,7 @@ pub const DOCK_W: f32 = CONTENT_W + 2.0 * DOCK_SIDE;
 /// The composer box's corner radius: Desktop's form is `rounded-xl`, 10 px (`editor.tsx:254`);
 /// rounder here, as the Claude Code app's (Cengokill's fork, a deliberate difference).
 /// The new-session Easter egg's paddle grows out of the composer from this radius.
-pub const COMPOSER_RADIUS: f32 = 18.0;
+pub const COMPOSER_RADIUS: f32 = 14.0;
 
 /// The ink of what the composer and its status bar say: the text colour, a good way toward black in
 /// light mode, as the Claude Code app's (Cengokill's fork, a deliberate difference).
