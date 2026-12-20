@@ -145,9 +145,10 @@ pub const CONTENT_W: f32 = 696.0;
 pub const DOCK_SIDE: f32 = 12.0;
 pub const DOCK_W: f32 = CONTENT_W + 2.0 * DOCK_SIDE;
 
-/// The composer box's corner radius: Desktop's form is `rounded-xl`, 10 px (`editor.tsx:254`).
+/// The composer box's corner radius: Desktop's form is `rounded-xl`, 10 px (`editor.tsx:254`);
+/// rounder here, as the Claude Code app's (Cengokill's fork, a deliberate difference).
 /// The new-session Easter egg's paddle grows out of the composer from this radius.
-pub const COMPOSER_RADIUS: f32 = 10.0;
+pub const COMPOSER_RADIUS: f32 = 18.0;
 
 /// The composer surface's background fill: `layer1` in dark mode, `bg_base` in light mode.
 pub fn composer_fill(p: &Pal) -> Color {

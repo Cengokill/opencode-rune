@@ -24,7 +24,8 @@ use crate::style::DOCK_SIDE;
 
 /// The editor's height cap, its padding included (Desktop's `max-h-[180px]`).
 pub const COMPOSER_MAX_H: f32 = 180.0;
-pub const PROMPT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0);
+// A point larger than Desktop's 13, as the Claude Code app's (Cengokill's fork); the 20 pt line is kept.
+pub const PROMPT: TextStyle = TextStyle::new(14.0, 440.0).lh(20.0);
 /// Shell mode's editor (`editor.tsx:322`): the prompt's 13/20 at 440 in the mono face, -0.04 tracking.
 pub const SHELL_PROMPT: TextStyle = TextStyle::new(13.0, 440.0).mono().lh(20.0).tracking(-0.04);
 

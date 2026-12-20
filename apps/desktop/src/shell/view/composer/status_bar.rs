@@ -13,6 +13,7 @@ use crate::popup::{self, Item, Menu, MenuButton as _};
 use super::super::header::plugins::{Summary, compact_progress_circle, summary, toggle_context_popover};
 
 const BAR_H: f32 = 28.0;
+const BAR_TEXT: rune::TextStyle = rune::TextStyle::new(14.0, 440.0).lh(16.0).tracking(-0.04);
 /// Points the bar rides up toward the box (`dock.rs` takes them off the dock's bottom padding).
 pub(in crate::shell::view) const LIFT: f32 = 8.0;
 const GAUGE_KEY: &str = "status-context";
@@ -80,7 +81,8 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
             .hover(p.hover)
             .press(p.pressed)
     };
-    let words = |t: String| text(t).font(UI).color(p.muted).group_color(p.text).truncate_fade();
+    // The Claude Code app's look (Cengokill's fork): its words and glyphs in the text colour, a point larger.
+    let words = |t: String| text(t).font(BAR_TEXT).color(p.text).truncate_fade();
     let chevron = || icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon_muted);
 
     let (pdir, pproj) = (dir.clone(), project.clone());
@@ -108,7 +110,7 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
     let place = if worktree { t!("rune.statusBar.worktree") } else { t!("rune.statusBar.local") };
     let (ldir, lproj) = (dir.clone(), pproj.clone());
     let place_btn = ghost("status-place", place)
-        .child(icon(&ic::SERVER, 16.0).color(p.icon_muted))
+        .child(icon(&ic::SERVER, 16.0).color(p.text))
         .child(words(place.to_owned()))
         .menu_button("status-place", move |s: &mut App, tx: &mut Tx| {
             let mut menu = Menu::new(place).min_width(200.0).above().item(Item::new("new", t!("command.session.new")).icon(&ic::PLUS));
@@ -128,7 +130,7 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
         let (copied, bproj) = (branch.clone(), pproj);
         let branch_btn = ghost("status-branch", &branch)
             .max_w(220.0)
-            .child(icon(&ic::BRANCH, 16.0).color(p.icon_muted))
+            .child(icon(&ic::BRANCH, 16.0).color(p.text))
             .child(words(branch).dir(rune::Direction::Auto))
             .menu_button("status-branch", move |s: &mut App, tx: &mut Tx| {
                 let mut menu = Menu::new(t!("rune.statusBar.changeBranch")).min_width(200.0).above();
