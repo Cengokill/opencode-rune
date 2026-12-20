@@ -17,6 +17,7 @@ pub(super) use dock::composer_dock;
 pub(crate) use dock::composer_in;
 pub(crate) use dock::COMPOSER_EDITOR_REGION;
 pub(super) use status_bar::bar as status_bar_under;
+pub(super) use status_bar::draft_bar;
 
 fn pickers_for_bar(s: &App, p: &Pal) -> Vec<El> {
     toolbar::pickers(s, p)

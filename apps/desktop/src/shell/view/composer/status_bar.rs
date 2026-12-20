@@ -50,6 +50,25 @@ pub(in crate::shell::view) fn bar(s: &App, p: &Pal, id: &str) -> Option<El> {
     }))
 }
 
+/// The bar under the new-session page's composer, while it is on: the agent, model and effort
+/// pickers the box gives up to it. Where the session starts is the page's own tray, and a draft has
+/// no branch or context yet, so the rest of the bar waits for the session.
+pub(in crate::shell::view) fn draft_bar(s: &App, p: &Pal) -> Option<El> {
+    if !crate::session::composer::status_bar::enabled(s) {
+        return None;
+    }
+    let line = row()
+        .key("status-bar-line")
+        .w_full()
+        .min_h(36.0)
+        .px(8.0)
+        .gap(2.0)
+        .center_y()
+        .child(el().key("status-room").grow(1.0).min_w(0.0))
+        .children(super::pickers_for_bar(s, p));
+    Some(col().key("status-bar").w_full().child(line))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<String>, branch: Option<String>, worktree: bool, usage: Option<Summary>, narrow: bool) -> El {
     let ghost = |key: &str, label: &str| {
