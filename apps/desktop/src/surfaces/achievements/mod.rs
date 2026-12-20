@@ -110,6 +110,5 @@ impl Feature<App> for AchievementsFeature {
             .section("view"),
         );
         builder.schedule(crate::tick::stage::REACT_STATUS, "achievements.poll", glance::poll);
-        builder.schedule(crate::tick::stage::REACT_STATUS, "achievements.beacon", beacon::poll);
     }
 }

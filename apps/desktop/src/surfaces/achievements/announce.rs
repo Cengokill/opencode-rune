@@ -76,8 +76,7 @@ fn tell(s: &mut App, earned: &[usize], completes: impl Fn(usize) -> bool) -> boo
         }
     }
     if style == Style::Full {
-        let now = *s.clock;
-        super::beacon::step(s.kernel.slots.get_mut(&super::BEACON), super::beacon::Event::Earned { now });
+        let _ = super::beacon::step(s.kernel.slots.get_mut(&super::BEACON), super::beacon::Event::Earned);
     }
     let sounds = &s.settings.sounds;
     let completed = earned.iter().copied().rfind(|&at| moment(at) == Moment::Last);
