@@ -53,7 +53,36 @@ pub(super) const FADE_FLOOR: f32 = 0.5;
 /// faint until hovered or pressed, their keys as keycap chips at the row's end on hover or
 /// keyboard focus (`titlebar.tsx` SidebarAction, `recently-closed-tabs-menu.tsx`).
 pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, keys: Vec<String>, pressed: bool) -> El {
-    let ink = if pressed { p.text } else { p.faint };
+    action_row_lit(p, key, glyph, label, keys, pressed, None)
+}
+
+/// The glyph of a row lit by an achievement just earned (`achievements::beacon`): a halo spreads
+/// from it and it swells past its size and settles. `round` restarts both for the next one, and
+/// Reduce Motion lands on their last pose.
+fn lit_glyph(p: &Pal, glyph: &'static Icon, round: u32) -> El {
+    use rune::{Beat, Easing, Sequence};
+    const OUT: Easing = Easing::cubic(0.16, 1.0, 0.3, 1.0);
+    const SWELL: &[Beat] = &[
+        Beat::new(0.0).easing(OUT),
+        Beat::new(0.16).easing(OUT).scale(1.5),
+        Beat::new(0.32).easing(OUT).scale(0.92),
+        Beat::new(0.46).easing(OUT),
+    ];
+    const HALO: &[Beat] = &[
+        Beat::new(0.0).easing(OUT).opacity(0.0).scale(0.5),
+        Beat::new(0.06).easing(OUT).opacity(0.9).scale(0.8),
+        Beat::new(0.55).easing(OUT).opacity(0.0).scale(2.2),
+    ];
+    let accent = p.bg_accent.mix(Color::WHITE, 0.1);
+    el().key(format!("sidebar-achievements-lit-{round}"))
+        .size(16.0, 16.0)
+        .child(el().size(16.0, 16.0).radius(8.0).fill(accent.alpha(0.45)).a11y_hidden().sequence(Sequence::new(HALO)))
+        .child(icon(glyph, 16.0).color(accent).absolute(0.0, 0.0).sequence(Sequence::new(SWELL)))
+}
+
+/// [`action_row`], lit by a swell of round `lit` when it has one.
+pub(super) fn action_row_lit(p: &Pal, key: &str, glyph: &'static Icon, label: &str, keys: Vec<String>, pressed: bool, lit: Option<u32>) -> El {
+    let ink = if lit.is_some() { p.bg_accent.mix(Color::WHITE, 0.1) } else if pressed { p.text } else { p.faint };
     // `text-[13px] leading-[var(--line-height-compact)]` (no negative tracking), `min-w-0 truncate`.
     let name = || text(label).font(TextStyle::new(13.0, 440.0).lh(16.0)).color(ink).group_color(p.text).truncate();
     let r = row()
@@ -71,7 +100,10 @@ pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, 
         .hover(if pressed { Color::TRANSPARENT } else { p.hover })
         .press(if pressed { Color::TRANSPARENT } else { p.pressed })
         .hover_motion(INSTANT, INSTANT)
-        .child(icon(glyph, 16.0).color(ink).group_color(p.text));
+        .child(match lit {
+            Some(round) => lit_glyph(p, glyph, round),
+            None => icon(glyph, 16.0).color(ink).group_color(p.text),
+        });
     let r = if pressed { r.fill(p.pressed) } else { r };
     if keys.is_empty() {
         return r.child(name());
@@ -348,19 +380,21 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
         let achievements_open = *route == Route::Achievements && !settings_open;
         let nav_proto = s.settings.navigation_prototype();
         let proj_nav = s.project_navigation();
+        let lit = crate::achievements::beacon::round(s);
         let actions_inputs = (
             (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
             opencode_i18n::locale().id(),
             session_view::scroller::device_scale().to_bits(),
             crate::keymap::overrides::version(),
             (home, automations_open, achievements_open, settings_open, nav_proto, proj_nav),
+            lit,
         );
         rune::region_with("sidebar-actions", actions_inputs, || {
             col()
                 .key("sidebar-actions")
                 .w_full()
                 .gap(3.0)
-                .children(actions(p, [home, automations_open, achievements_open, settings_open], nav_proto, proj_nav))
+                .children(actions(p, [home, automations_open, achievements_open, settings_open], nav_proto, proj_nav, lit))
         })
     });
     let header_slots = crate::plugin_host::sidebar_header_slots(s, p);
@@ -433,7 +467,7 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
 /// Home, Search sessions and New session; Customize trades Home for Settings at the end;
 /// Consolidated lists New session, Sessions and Settings (`titlebar.tsx`, #64668).
 /// `open` says which of Home, Automations, Achievements and Settings shows.
-fn actions(p: &Pal, open: [bool; 4], nav_proto: bool, proj_nav: bool) -> Vec<El> {
+fn actions(p: &Pal, open: [bool; 4], nav_proto: bool, proj_nav: bool, lit: Option<u32>) -> Vec<El> {
     let [home, automations_open, achievements_open, settings_open] = open;
     let new = || action_row(p, "new", &ic::EDIT, t!("command.session.new"), crate::keymap::Bind::TabNew.keycaps(), false)
         .matched(super::titlebar::NAV_NEW).matched_crop().motion(GLIDE)
@@ -467,7 +501,7 @@ fn actions(p: &Pal, open: [bool; 4], nav_proto: bool, proj_nav: bool) -> Vec<El>
             .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
     };
     let achievements = || {
-        action_row(p, "sidebar-achievements", crate::achievements::TROPHY, t!("rune.achievements.title"), vec![], achievements_open)
+        action_row_lit(p, "sidebar-achievements", crate::achievements::TROPHY, t!("rune.achievements.title"), vec![], achievements_open, lit)
             .matched(super::titlebar::NAV_ACHIEVEMENTS).matched_crop().motion(GLIDE)
             .on_press(|s: &mut App, tx: &mut Tx| crate::achievements::toggle(s, tx))
     };

@@ -257,7 +257,9 @@ impl SettingsHost for App {
     }
 
     fn play_sound(&mut self, id: &str) {
-        crate::sounds::play(id);
+        // The achievements' clips follow their own volume (Cengokill's fork).
+        let percent = if crate::sounds::is_achievement(id) { self.settings.sounds.achievement_percent() } else { 100 };
+        crate::sounds::play_at(id, percent);
     }
 
     fn developer_section(&self, p: &Pal) -> Option<El> {

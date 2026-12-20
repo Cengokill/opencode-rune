@@ -8,6 +8,7 @@ pub(super) fn composer_stamp(s: &App, p: &Pal) -> u64 {
         super::shell_region_stamp(p),
         session_view::style::dock_w().to_bits(),
         (s.narrow(), s.layout.narrow.sm()),
+        crate::session::composer::status_bar::enabled(s),
         crate::speech::listening(s),
         super::project_servers_stamp(),
         (
@@ -69,6 +70,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         {
             let egg = s.kernel.slots.untracked(&crate::egg::EGG).live.is_some();
             let composer = crate::egg::view::composer_part(s, composer(s, p).max_w(880.0));
+            let bar = super::composer::draft_bar(s, p);
             let composer = if egg { composer.paint_order(1) } else { composer };
             let tray = crate::egg::view::composer_part(s, super::draft_location::location(s, p, show_folder));
             let wrap = col()
@@ -77,6 +79,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
                 .mt(32.0)
                 .gap(4.0)
                 .child(composer)
+                .children(bar)
                 .child(tray)
                 .children(crate::egg::view::front(s));
             crate::egg::view::composer_wrap(s, wrap)
@@ -88,6 +91,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
             .mt(32.0)
             .gap(4.0)
             .child(composer(s, p).max_w(880.0))
+            .children(super::composer::draft_bar(s, p))
             .child(super::draft_location::location(s, p, show_folder))
     });
     let after = crate::plugin_host::draft_composer_after_slots(s, p);

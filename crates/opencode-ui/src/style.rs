@@ -145,9 +145,26 @@ pub const CONTENT_W: f32 = 696.0;
 pub const DOCK_SIDE: f32 = 12.0;
 pub const DOCK_W: f32 = CONTENT_W + 2.0 * DOCK_SIDE;
 
-/// The composer box's corner radius: Desktop's form is `rounded-xl`, 10 px (`editor.tsx:254`).
+/// The composer box's corner radius: Desktop's form is `rounded-xl`, 10 px (`editor.tsx:254`);
+/// rounder here, as the Claude Code app's (Cengokill's fork, a deliberate difference).
 /// The new-session Easter egg's paddle grows out of the composer from this radius.
-pub const COMPOSER_RADIUS: f32 = 10.0;
+pub const COMPOSER_RADIUS: f32 = 18.0;
+
+/// The ink of what the composer and its status bar say: the text colour, a good way toward black in
+/// light mode, as the Claude Code app's (Cengokill's fork, a deliberate difference).
+pub fn composer_ink(p: &Pal) -> Color {
+    if p.dark { p.text } else { p.text.mix(Color::BLACK, 0.5) }
+}
+
+/// The composer box's shadows: the raised elevation with a wider, softer drop under it in light
+/// mode, as the Claude Code app's (Cengokill's fork, a deliberate difference).
+pub fn composer_elevation(p: &Pal) -> [rune::Shadow; 4] {
+    if p.dark {
+        return p.floating;
+    }
+    let drop = |y: f32, blur: f32, spread: f32, alpha: f32| rune::Shadow { y, blur, spread, color: Color::BLACK.alpha(alpha), ..rune::Shadow::default() };
+    [drop(10.0, 32.0, 0.0, 0.09), drop(2.0, 8.0, -1.0, 0.07), drop(0.0, 0.0, 0.5, 0.16), rune::Shadow::default()]
+}
 
 /// The composer surface's background fill: `layer1` in dark mode, `bg_base` in light mode.
 pub fn composer_fill(p: &Pal) -> Color {

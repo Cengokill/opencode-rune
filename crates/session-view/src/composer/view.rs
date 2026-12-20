@@ -47,7 +47,7 @@ fn apply_card_surface<S: ComposerHost>(s: &S, p: &Pal, box_el: El, has_face: boo
     } else {
         box_el
     };
-    underlay.fill(composer_fill(p)).elevate(p.raised).clip_soft(0.0)
+    underlay.fill(composer_fill(p)).elevate(opencode_ui::style::composer_elevation(p)).clip_soft(0.0)
 }
 
 /// Renders only an active request dock (question or permission) without the prompt composer,
@@ -274,7 +274,7 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
                                             .pr(12.0 - SCROLLBAR)
                                             .pt(16.0)
                                             .pb(8.0)
-                                            .color(p.text)
+                                            .color(opencode_ui::style::composer_ink(p))
                                             .w_full()
                                             .min_h(EDITOR_MIN_H)
                                             // Official Desktop snaps composer line-wrap height in

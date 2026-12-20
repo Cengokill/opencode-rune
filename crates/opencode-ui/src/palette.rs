@@ -73,8 +73,8 @@ pub struct Pal {
     /// A text field's selection: Chromium's default (`::selection` unstyled), white text on its
     /// blue while the window is active and #323232 on grey while it isn't.
     pub field_selection: rune::SelectionStyle,
-    /// The timeline's selection (`quote-highlight.css`): `blue-1100` at 10% in light, `blue-400`
-    /// at 25% in dark, the text keeping its colour.
+    /// The timeline's selection (`quote-highlight.css`, made stronger and greyer here): `blue-1100`
+    /// greyed at 38% in light, `blue-400` greyed at 55% in dark, the text keeping its colour.
     pub timeline_selection: Color,
     /// A cancelled background shell or subagent's notice: `yellow-900`, `state-fg-warning` in dark.
     pub cancelled: Color,
@@ -548,7 +548,10 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         inline_code_bg: t.alpha(text, 0.08),
         selection: t.alpha(c("text-text-accent"), 0.3),
         field_selection: rune::SelectionStyle::chromium(),
-        timeline_selection: if dark { t.alpha(c("blue-400"), 0.25) } else { t.alpha(c("blue-1100"), 0.1) },
+        // Official's 10% and 25% (`quote-highlight.css`) are almost invisible on a message; stronger here
+        // (Cengokill's fork, a deliberate difference), the text still readable over it.
+        // The blue is greyed toward the text colour so blue text stays readable over it.
+        timeline_selection: if dark { t.alpha(c("blue-400").mix(text, 0.45), 0.55) } else { t.alpha(c("blue-1100").mix(text, 0.5), 0.38) },
         cancelled: pick("state-fg-warning", "yellow-900"),
         avatar_fg: c("avatar-fg"),
         avatars: ["orange", "yellow", "cyan", "green", "red", "pink", "blue", "purple", "gray"].map(avatar),

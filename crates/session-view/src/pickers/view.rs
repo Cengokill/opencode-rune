@@ -96,11 +96,11 @@ pub fn trigger<S: PickerHost>(s: &S, p: &Pal, kind: Kind, label: &str, color: Co
 /// It opens a dialog rather than a menu, so it never shows as pressed (`composer.tsx:106-111`).
 /// ⌘⇧K › Composer chrome can lead it with the provider's glyph ([`provider_box`]) and name the
 /// model another way; at their defaults it is Desktop's chip.
-pub fn model_trigger<S: PickerHost>(s: &S, p: &Pal, m: &ModelRef, provider: Option<&str>, model: &str, badge: Option<(&str, bool)>, chevron: bool) -> El {
+pub fn model_trigger<S: PickerHost>(s: &S, p: &Pal, m: &ModelRef, provider: Option<&str>, model: &str, badge: Option<(&str, bool)>, ink: Color, chevron: bool) -> El {
     let (look, path) = chrome(s.knobs());
     // Names drop `tnum` once the chrome is tuned: it widened the hyphen in names like `GPT-5`.
     let font = if look == Look::None && path == 0 { BUTTON } else { NAME };
-    let name = text(model.to_owned()).key("model-name").font(font).color(p.muted).shrink().truncate_fade();
+    let name = text(model.to_owned()).key("model-name").font(font).color(ink).shrink().truncate_fade();
     let maker = |words: &str| text(words.to_owned()).key("model-provider").font(font).color(p.faint).shrink().truncate_fade();
     let label = row().key("model-label").shrink().min_w(0.0).center_y();
     let label = match (path, provider) {
@@ -267,7 +267,7 @@ pub fn triggers<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
         let name = s.pickers().model_name(&model);
         let provider = s.pickers().provider_label(&model);
         let badge = model_trigger_badge(s, &model.key());
-        out.push(model_trigger(s, p, &model, provider.as_deref(), &name, badge.as_ref().map(|(l, d)| (l.as_str(), *d)), true).shrink().min_w(0.0));
+        out.push(model_trigger(s, p, &model, provider.as_deref(), &name, badge.as_ref().map(|(l, d)| (l.as_str(), *d)), p.muted, true).shrink().min_w(0.0));
         if s.has_effort() {
             out.push(effort_trigger(s, p, &model.variant, true));
         }

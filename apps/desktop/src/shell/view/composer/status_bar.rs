@@ -10,12 +10,17 @@ use rune::{El, Side, Tx, el, icon, row, text};
 use super::super::*;
 use crate::popup::{self, Item, Menu, MenuButton as _};
 
-use super::super::header::plugins::{Summary, compact_progress_circle, summary, toggle_context_popover};
+use super::super::header::plugins::{Summary, context_bar, summary, toggle_context_popover};
 
 const BAR_H: f32 = 28.0;
+const BAR_TEXT: rune::TextStyle = rune::TextStyle::new(14.0, 440.0).lh(16.0).tracking(-0.04);
+/// Points the bar rides up toward the box (`dock.rs` takes them off the dock's bottom padding).
+pub(in crate::shell::view) const LIFT: f32 = 8.0;
 const GAUGE_KEY: &str = "status-context";
 
-/// The bar for session `id`, or `None` while it is off.
+/// The bar for session `id`, or `None` while it is off. The composer dock gives up `LIFT` points
+/// of its bottom padding while the bar is on (`dock.rs`) and the bar takes them back below, so the box
+/// stays where it was and the bar sits that much closer to it.
 pub(in crate::shell::view) fn bar(s: &App, p: &Pal, id: &str) -> Option<El> {
     if !crate::session::composer::status_bar::enabled(s) {
         return None;
@@ -50,6 +55,25 @@ pub(in crate::shell::view) fn bar(s: &App, p: &Pal, id: &str) -> Option<El> {
     }))
 }
 
+/// The bar under the new-session page's composer, while it is on: the agent, model and effort
+/// pickers the box gives up to it. Where the session starts is the page's own tray, and a draft has
+/// no branch or context yet, so the rest of the bar waits for the session.
+pub(in crate::shell::view) fn draft_bar(s: &App, p: &Pal) -> Option<El> {
+    if !crate::session::composer::status_bar::enabled(s) {
+        return None;
+    }
+    let line = row()
+        .key("status-bar-line")
+        .w_full()
+        .min_h(36.0)
+        .px(8.0)
+        .gap(2.0)
+        .center_y()
+        .child(el().key("status-room").grow(1.0).min_w(0.0))
+        .children(super::pickers_for_bar(s, p));
+    Some(col().key("status-bar").w_full().child(line))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<String>, branch: Option<String>, worktree: bool, usage: Option<Summary>, narrow: bool) -> El {
     let ghost = |key: &str, label: &str| {
@@ -57,7 +81,8 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
             .hover(p.hover)
             .press(p.pressed)
     };
-    let words = |t: String| text(t).font(UI).color(p.muted).group_color(p.text).truncate_fade();
+    // The Claude Code app's look (Cengokill's fork): its words and glyphs in the text colour, a point larger.
+    let words = |t: String| text(t).font(BAR_TEXT).color(opencode_ui::style::composer_ink(p)).truncate_fade();
     let chevron = || icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon_muted);
 
     let (pdir, pproj) = (dir.clone(), project.clone());
@@ -85,7 +110,7 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
     let place = if worktree { t!("rune.statusBar.worktree") } else { t!("rune.statusBar.local") };
     let (ldir, lproj) = (dir.clone(), pproj.clone());
     let place_btn = ghost("status-place", place)
-        .child(icon(&ic::SERVER, 16.0).color(p.icon_muted))
+        .child(icon(&ic::SERVER, 16.0).color(opencode_ui::style::composer_ink(p)))
         .child(words(place.to_owned()))
         .menu_button("status-place", move |s: &mut App, tx: &mut Tx| {
             let mut menu = Menu::new(place).min_width(200.0).above().item(Item::new("new", t!("command.session.new")).icon(&ic::PLUS));
@@ -105,7 +130,7 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
         let (copied, bproj) = (branch.clone(), pproj);
         let branch_btn = ghost("status-branch", &branch)
             .max_w(220.0)
-            .child(icon(&ic::BRANCH, 16.0).color(p.icon_muted))
+            .child(icon(&ic::BRANCH, 16.0).color(opencode_ui::style::composer_ink(p)))
             .child(words(branch).dir(rune::Direction::Auto))
             .menu_button("status-branch", move |s: &mut App, tx: &mut Tx| {
                 let mut menu = Menu::new(t!("rune.statusBar.changeBranch")).min_width(200.0).above();
@@ -133,14 +158,14 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
             .role("button")
             .label(label)
             .help(label)
-            .size(BAR_H, BAR_H)
+            .size(26.0 + 12.0, BAR_H)
             .center()
             .radius(opencode_ui::style::r(6.0))
             .hover(p.hover)
             .press(p.pressed)
             .on_press(|s: &mut App, tx: &mut Tx| toggle_context_popover(s, GAUGE_KEY, Side::Top, tx))
-            .child(compact_progress_circle(p, u.percent.unwrap_or(0)));
+            .child(context_bar(p, u.percent.unwrap_or(0)));
         line = line.child(gauge);
     }
-    col().key("status-bar").w_full().center().px(DOCK_SIDE).child(line.max_w(session_view::style::dock_w() - 2.0 * DOCK_SIDE))
+    col().key("status-bar").w_full().center().px(DOCK_SIDE).pb(LIFT).child(line.max_w(session_view::style::dock_w() - 2.0 * DOCK_SIDE))
 }
