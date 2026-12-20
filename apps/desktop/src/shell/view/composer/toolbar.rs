@@ -323,6 +323,7 @@ fn items_inner(
                 m.provider.as_deref(),
                 &m.model_name,
                 m.badge.as_ref().map(|(l, d)| (l.as_str(), *d)),
+                p.muted,
                 fold.chevrons,
             )
             .shrink()
@@ -377,14 +378,14 @@ pub(super) fn pickers(s: &App, p: &Pal) -> Vec<El> {
     let model = &meta.selected.model;
     let mut out = Vec::new();
     if let Some(name) = m.agent.as_deref() {
-        out.push(picker_trigger(s, p, Kind::Agent, name, p.muted, true));
+        out.push(picker_trigger(s, p, Kind::Agent, name, opencode_ui::style::composer_ink(p), true));
     }
     if meta.presets {
         out.push(session_view::pickers::presets::view::trigger(s, p, true).shrink().min_w(0.0));
         return out;
     }
     out.push(
-        session_view::pickers::view::model_trigger(s, p, model, m.provider.as_deref(), &m.model_name, m.badge.as_ref().map(|(l, d)| (l.as_str(), *d)), true)
+        session_view::pickers::view::model_trigger(s, p, model, m.provider.as_deref(), &m.model_name, m.badge.as_ref().map(|(l, d)| (l.as_str(), *d)), opencode_ui::style::composer_ink(p), true)
             .shrink()
             .min_w(0.0),
     );

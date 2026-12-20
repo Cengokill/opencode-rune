@@ -82,7 +82,7 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
             .press(p.pressed)
     };
     // The Claude Code app's look (Cengokill's fork): its words and glyphs in the text colour, a point larger.
-    let words = |t: String| text(t).font(BAR_TEXT).color(p.text).truncate_fade();
+    let words = |t: String| text(t).font(BAR_TEXT).color(opencode_ui::style::composer_ink(p)).truncate_fade();
     let chevron = || icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon_muted);
 
     let (pdir, pproj) = (dir.clone(), project.clone());
@@ -110,7 +110,7 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
     let place = if worktree { t!("rune.statusBar.worktree") } else { t!("rune.statusBar.local") };
     let (ldir, lproj) = (dir.clone(), pproj.clone());
     let place_btn = ghost("status-place", place)
-        .child(icon(&ic::SERVER, 16.0).color(p.text))
+        .child(icon(&ic::SERVER, 16.0).color(opencode_ui::style::composer_ink(p)))
         .child(words(place.to_owned()))
         .menu_button("status-place", move |s: &mut App, tx: &mut Tx| {
             let mut menu = Menu::new(place).min_width(200.0).above().item(Item::new("new", t!("command.session.new")).icon(&ic::PLUS));
@@ -130,7 +130,7 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
         let (copied, bproj) = (branch.clone(), pproj);
         let branch_btn = ghost("status-branch", &branch)
             .max_w(220.0)
-            .child(icon(&ic::BRANCH, 16.0).color(p.text))
+            .child(icon(&ic::BRANCH, 16.0).color(opencode_ui::style::composer_ink(p)))
             .child(words(branch).dir(rune::Direction::Auto))
             .menu_button("status-branch", move |s: &mut App, tx: &mut Tx| {
                 let mut menu = Menu::new(t!("rune.statusBar.changeBranch")).min_width(200.0).above();
