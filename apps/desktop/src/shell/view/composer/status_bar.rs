@@ -14,7 +14,7 @@ use super::super::header::plugins::{Summary, compact_progress_circle, summary, t
 
 const BAR_H: f32 = 28.0;
 /// Points the bar rides up toward the box (`dock.rs` takes them off the dock's bottom padding).
-pub(in crate::shell::view) const LIFT: f32 = 4.0;
+pub(in crate::shell::view) const LIFT: f32 = 8.0;
 const GAUGE_KEY: &str = "status-context";
 
 /// The bar for session `id`, or `None` while it is off. The composer dock gives up `LIFT` points
