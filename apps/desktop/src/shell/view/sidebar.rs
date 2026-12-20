@@ -1,4 +1,4 @@
-use rune::Shadow;
+use rune::{Beat, Easing, Sequence, Shadow};
 use rune_kit::headless::split_drag::{
     self, DragDirection, SplitDragConfig, SplitDragEffect, SplitDragEvent, SplitDragState,
 };
@@ -56,33 +56,45 @@ pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, 
     action_row_lit(p, key, glyph, label, keys, pressed, None)
 }
 
-/// The glyph of a row lit by an achievement just earned (`achievements::beacon`): a halo spreads
-/// from it and it swells past its size and settles. `round` restarts both for the next one, and
-/// Reduce Motion lands on their last pose.
-fn lit_glyph(p: &Pal, glyph: &'static Icon, round: u32) -> El {
-    use rune::{Beat, Easing, Sequence};
-    const OUT: Easing = Easing::cubic(0.16, 1.0, 0.3, 1.0);
-    const SWELL: &[Beat] = &[
-        Beat::new(0.0).easing(OUT),
-        Beat::new(0.16).easing(OUT).scale(1.5),
-        Beat::new(0.32).easing(OUT).scale(0.92),
-        Beat::new(0.46).easing(OUT),
-    ];
-    const HALO: &[Beat] = &[
-        Beat::new(0.0).easing(OUT).opacity(0.0).scale(0.5),
-        Beat::new(0.06).easing(OUT).opacity(0.9).scale(0.8),
-        Beat::new(0.55).easing(OUT).opacity(0.0).scale(2.2),
-    ];
-    let accent = p.bg_accent.mix(Color::WHITE, 0.1);
-    el().key(format!("sidebar-achievements-lit-{round}"))
-        .size(16.0, 16.0)
-        .child(el().size(16.0, 16.0).radius(8.0).fill(accent.alpha(0.45)).a11y_hidden().sequence(Sequence::new(HALO)))
-        .child(icon(glyph, 16.0).color(accent).absolute(0.0, 0.0).sequence(Sequence::new(SWELL)))
-}
-
-/// [`action_row`], lit by a swell of round `lit` when it has one.
+/// [`action_row`], lit by a 0.7 s warm pixelated centre-out wave and slight swell of round `lit`,
+/// then returning to normal with a softly pulsing gold icon until opened.
 pub(super) fn action_row_lit(p: &Pal, key: &str, glyph: &'static Icon, label: &str, keys: Vec<String>, pressed: bool, lit: Option<u32>) -> El {
-    let ink = if lit.is_some() { p.bg_accent.mix(Color::WHITE, 0.1) } else if pressed { p.text } else { p.faint };
+    if let Some(round) = lit {
+        const OUT: Easing = Easing::cubic(0.16, 1.0, 0.3, 1.0);
+        const SWELL: &[Beat] = &[
+            Beat::new(0.0).easing(OUT),
+            Beat::new(0.22).easing(OUT).scale(1.06),
+            Beat::new(0.50).easing(OUT).scale(1.01),
+            Beat::new(0.70).easing(OUT),
+        ];
+        let ink = if pressed { p.text } else { p.faint };
+        let inner = row()
+            .key(format!("{key}-lit-{round}"))
+            .h(28.0)
+            .w_full()
+            .px(8.0)
+            .gap(8.0)
+            .center_y()
+            .radius(opencode_ui::style::r(6.0))
+            .sequence(Sequence::new(SWELL))
+            .child(crate::achievements::beacon::wave())
+            .child(crate::achievements::beacon::gold_icon(p, glyph, round))
+            .child(text(label).font(TextStyle::new(13.0, 440.0).lh(16.0)).color(ink).group_color(p.text).truncate());
+        return row()
+            .key(key)
+            .role("button")
+            .label(label)
+            .h(28.0)
+            .w_full()
+            .radius(opencode_ui::style::r(6.0))
+            .focus_inset(p)
+            .hover_group_focus()
+            .hover(if pressed { Color::TRANSPARENT } else { p.hover })
+            .press(if pressed { Color::TRANSPARENT } else { p.pressed })
+            .hover_motion(INSTANT, INSTANT)
+            .child(inner);
+    }
+    let ink = if pressed { p.text } else { p.faint };
     // `text-[13px] leading-[var(--line-height-compact)]` (no negative tracking), `min-w-0 truncate`.
     let name = || text(label).font(TextStyle::new(13.0, 440.0).lh(16.0)).color(ink).group_color(p.text).truncate();
     let r = row()
@@ -100,10 +112,7 @@ pub(super) fn action_row_lit(p: &Pal, key: &str, glyph: &'static Icon, label: &s
         .hover(if pressed { Color::TRANSPARENT } else { p.hover })
         .press(if pressed { Color::TRANSPARENT } else { p.pressed })
         .hover_motion(INSTANT, INSTANT)
-        .child(match lit {
-            Some(round) => lit_glyph(p, glyph, round),
-            None => icon(glyph, 16.0).color(ink).group_color(p.text),
-        });
+        .child(icon(glyph, 16.0).color(ink).group_color(p.text));
     let r = if pressed { r.fill(p.pressed) } else { r };
     if keys.is_empty() {
         return r.child(name());
