@@ -305,6 +305,21 @@ pub(crate) fn toggle_context_popover(app: &mut App, anchor: &str, side: Side, tx
     crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Header);
 }
 
+/// The status bar's context gauge, a small bar like the Claude Code app's (Cengokill's fork, a
+/// deliberate difference from official's ring): empty with no context used, filling left to right
+/// with the share used; blue while it is low or moderate, orange from 50%, red when nearly full.
+pub(crate) fn context_bar(p: &Pal, percent: u32) -> El {
+    const W: f32 = 26.0;
+    let percent = percent.min(100);
+    let ink = match percent {
+        0..50 => p.interactive,
+        50..90 => p.warning,
+        _ => p.danger,
+    };
+    let fill = el().key("context-bar-fill").h_full().w_frac(percent as f32 / 100.0).radius(4.0).fill(ink).a11y_hidden();
+    row().key("context-bar").size(W, 8.0).radius(4.0).fill(p.q.layer4).clip_soft(0.0).a11y_hidden().child(fill)
+}
+
 /// Compact 16 px `ProgressCircle` (`view: 14`, `stroke: 1.5`, `pal.q.layer4` track + `pal.icon`
 /// arc), sharing `opencode_plugin_runtime::ui_nodes::ring_icons`'s ephemeral icon cache.
 pub(crate) fn compact_progress_circle(p: &Pal, percent: u32) -> El {

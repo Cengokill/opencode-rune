@@ -10,7 +10,7 @@ use rune::{El, Side, Tx, el, icon, row, text};
 use super::super::*;
 use crate::popup::{self, Item, Menu, MenuButton as _};
 
-use super::super::header::plugins::{Summary, compact_progress_circle, summary, toggle_context_popover};
+use super::super::header::plugins::{Summary, context_bar, summary, toggle_context_popover};
 
 const BAR_H: f32 = 28.0;
 const BAR_TEXT: rune::TextStyle = rune::TextStyle::new(14.0, 440.0).lh(16.0).tracking(-0.04);
@@ -158,13 +158,13 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
             .role("button")
             .label(label)
             .help(label)
-            .size(BAR_H, BAR_H)
+            .size(26.0 + 12.0, BAR_H)
             .center()
             .radius(opencode_ui::style::r(6.0))
             .hover(p.hover)
             .press(p.pressed)
             .on_press(|s: &mut App, tx: &mut Tx| toggle_context_popover(s, GAUGE_KEY, Side::Top, tx))
-            .child(compact_progress_circle(p, u.percent.unwrap_or(0)));
+            .child(context_bar(p, u.percent.unwrap_or(0)));
         line = line.child(gauge);
     }
     col().key("status-bar").w_full().center().px(DOCK_SIDE).pb(LIFT).child(line.max_w(session_view::style::dock_w() - 2.0 * DOCK_SIDE))
