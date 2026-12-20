@@ -1,0 +1,155 @@
+# The fork's tests (AGENTS.md, Tests): on every pull request and on every commit in it, and on
+# each push to the long-lived branches. GitHub-hosted runners only: the repository and the Rune
+# dependency are public, and no job needs a secret.
+#
+# - rapide: each commit the pull request adds (first parent), one after another: the JS plugin
+#   tests and the Rust tests of the crates that build without a window. A broken commit in the
+#   middle of a pull request is named, not hidden by a later fix.
+# - garde-fous: the cheap guardrails on the head commit.
+# - complet: every test of the workspace and clippy, on Windows, the platform the fork ships.
+# - demarrage: the app starts on its fixture and stays up, on Windows.
+name: Fork tests
+
+on:
+  pull_request:
+    branches: [develop, main, "release/**"]
+  push:
+    branches: [develop, main, "release/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Crates whose tests build without the GUI stack.
+  FAST_CRATES: -p opencode-feature-achievements -p opencode-feature-updater -p win-install -p opencode-kit
+
+jobs:
+  rapide:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: fork-tests-rapide
+          save-if: ${{ github.event_name == 'push' }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Each commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            commits="$HEAD"
+          else
+            commits=$(git rev-list --reverse --first-parent "$BASE..$HEAD")
+          fi
+          [ -n "$commits" ] || commits="$HEAD"
+          failed=""
+          for c in $commits; do
+            echo "::group::$(git log -1 --format='%h %s' "$c")"
+            git checkout -q --detach "$c"
+            ok=1
+            if ls tests/plugins/*.test.js >/dev/null 2>&1; then
+              node --test "tests/plugins/*.test.js" || ok=0
+            fi
+            # shellcheck disable=SC2086
+            cargo test --locked $FAST_CRATES || ok=0
+            echo "::endgroup::"
+            if [ "$ok" = 0 ]; then
+              echo "::error::Tests failed on $(git log -1 --format='%h %s' "$c")"
+              failed="$failed $c"
+            fi
+          done
+          git checkout -q --detach "$HEAD"
+          [ -z "$failed" ] || { echo "Failing commits:$failed"; exit 1; }
+
+  garde-fous:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: fork-tests-guardrails
+          save-if: ${{ github.event_name == 'push' }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Guardrails
+        run: bash scripts/guardrails.sh
+
+  complet:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        shell: bash
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: fork-tests-windows
+          save-if: ${{ github.event_name == 'push' }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Plugin tests
+        shell: bash
+        run: node --test "tests/plugins/*.test.js"
+      - name: Workspace tests
+        shell: bash
+        run: cargo test --locked --workspace
+      - name: Clippy
+        shell: bash
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+  demarrage:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        shell: bash
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: fork-tests-windows-app
+          save-if: ${{ github.event_name == 'push' }}
+      - name: Build the app
+        shell: bash
+        run: cargo build --locked -p opencode-desktop
+      # The fixture needs no server; the app must still be running after 20 s.
+      - name: Start on the fixture
+        shell: pwsh
+        run: |
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'roaming'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'local'
+          New-Item -ItemType Directory -Force $env:APPDATA, $env:LOCALAPPDATA | Out-Null
+          $app = Start-Process -FilePath 'target\debug\opencode-desktop.exe' -ArgumentList '--fixture' -PassThru
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) { throw "opencode-desktop --fixture exited with code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id -Force

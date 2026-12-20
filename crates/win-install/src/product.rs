@@ -155,3 +155,7 @@ fn folder_of(name: &str) -> String {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "product_tests.rs"]
+mod tests;

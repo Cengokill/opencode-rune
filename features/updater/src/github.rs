@@ -221,3 +221,7 @@ fn open(url: &str) -> Result<(), String> {
         Err(e) => Err(format!("Could not open the release page: {e}")),
     }
 }
+
+#[cfg(test)]
+#[path = "github_tests.rs"]
+mod tests;

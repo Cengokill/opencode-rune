@@ -476,20 +476,30 @@ let appFieldStats = { direct: 0, wrappers: 0, wrapperSubfields: 0, effective: 0 
 // ── Rules 7, 8, 10: Tracked Rust source scans ─────────────────────────────────
 
 const TEST_PATH_RE = /(^|\/)(tests\.rs|[^/]+_tests?\.rs|tests\/)/;
-const TEST_ATTR_RE = /#\[\s*(?:test\b|cfg\s*\([^)]*\btest\b)/;
+const TEST_FN_RE = /#\[\s*test\b/;
+const TEST_CFG_RE = /#\[\s*cfg\s*\([^)]*\btest\b[^\]]*\]/g;
+// The only test code a source file may hold: the line that pulls its `<name>_tests.rs` beside it.
+const TEST_MOD_RE = /#\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*#\[\s*path\s*=\s*"[A-Za-z0-9_]+_tests\.rs"\s*\]\s*mod\s+tests\s*;/g;
 const CRATE_WILDCARD_RE = /(?:^|[;\n{}])\s*(?:pub(?:\([^)]*\))?\s+)?use\s+crate\s*::\s*\*\s*;/;
 
 for (const f of trackedRs) {
   const raw = readOptionalText(f);
   if (raw === null) continue;
 
-  // Rule 7: Zero automated tests (attributes outside comments/strings AND test filenames)
-  if (TEST_PATH_RE.test(f)) {
-    errors.push(`${f}: test file path forbidden by AGENTS.md (no automated tests)`);
-  }
+  // Rule 7: Tests live apart from the code they test (AGENTS.md, Cengokill's fork): in a
+  // `<name>_tests.rs` file or a crate's `tests/` folder. A source file holds no `#[test]` and no
+  // `#[cfg(test)]` but the `#[cfg(test)] #[path = "<name>_tests.rs"] mod tests;` that pulls its
+  // own tests in, so a sync with the official app, which has none, never conflicts inside them.
   const clean = stripRust(raw, { blankStrings: true });
-  if (TEST_ATTR_RE.test(clean)) {
-    errors.push(`${f}: contains #[test] or #[cfg(...test...)] (forbidden by AGENTS.md)`);
+  if (!TEST_PATH_RE.test(f)) {
+    if (TEST_FN_RE.test(clean)) {
+      errors.push(`${f}: #[test] outside a *_tests.rs file or tests/ folder (AGENTS.md)`);
+    }
+    const cfgs = (clean.match(TEST_CFG_RE) || []).length;
+    const mods = (stripRust(raw, { blankStrings: false }).match(TEST_MOD_RE) || []).length;
+    if (cfgs > mods) {
+      errors.push(`${f}: #[cfg(test)] other than '#[cfg(test)] #[path = "<name>_tests.rs"] mod tests;' (AGENTS.md)`);
+    }
   }
 
   // Rule 8: Hard <= 800 line ceiling in apps/desktop/, features/, and hand-written workspace crates/
