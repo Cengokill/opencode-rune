@@ -142,6 +142,8 @@ const SLIDER_W: f32 = 180.0;
 /// in the official app).
 fn volume_row<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
     let pct = s.settings().sounds.achievement_volume.min(100);
+    // The discreet display plays at its own volume, so the slider has nothing to set.
+    let locked = s.settings().sounds.achievement_display == AchievementDisplay::Discreet;
     let frac = f32::from(pct) / 100.0;
     let accent = p.bg_accent.mix(Color::WHITE, 0.1);
     let track_bg = if p.dark { p.layer2 } else { p.q.layer4 };
@@ -181,9 +183,11 @@ fn volume_row<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .on_drag(|s: &mut H, g: &mut Drag, tx: &mut Tx| drag_volume(s, g, tx))
         .on_key(|s: &mut H, ev: &KeyEvent, tx: &mut Tx| key_volume(s, ev, tx))
         .child(row().key("achievement-volume-scale").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(track).child(thumb));
+    let slider = if locked { slider.disabled(true).opacity(0.5) } else { slider };
     let control = row().gap(12.0).center_y().child(slider).child(text(format!("{pct} %")).font(VALUE).color(p.text).w(40.0));
     let about = text(t!("rune.settings.achievementVolume.description")).font(BODY).color(p.muted).wrap();
-    crate::setting_with(p, "settings-sounds-achievement-volume", t!("rune.settings.achievementVolume.title"), about, control, false)
+    let row = crate::setting_with(p, "settings-sounds-achievement-volume", t!("rune.settings.achievementVolume.title"), about, control, false);
+    if locked { row.opacity(0.5) } else { row }
 }
 
 fn set_volume(s: &mut dyn SettingsHost, pct: u8) {
@@ -199,6 +203,9 @@ fn preview_volume(s: &mut dyn SettingsHost) {
 }
 
 fn drag_volume(s: &mut dyn SettingsHost, g: &Drag, tx: &mut Tx) {
+    if s.settings().sounds.achievement_display == AchievementDisplay::Discreet {
+        return;
+    }
     tx.instant();
     if matches!(g.phase, Phase::Down | Phase::Move) {
         let x = ((g.x - 8.0) / (g.w - 16.0).max(1.0)).clamp(0.0, 1.0);
@@ -210,6 +217,9 @@ fn drag_volume(s: &mut dyn SettingsHost, g: &Drag, tx: &mut Tx) {
 }
 
 fn key_volume(s: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.settings().sounds.achievement_display == AchievementDisplay::Discreet {
+        return false;
+    }
     let at = s.settings().sounds.achievement_volume.min(100);
     let rtl = opencode_i18n::direction() == opencode_i18n::Direction::Rtl;
     let to = match ev.key {

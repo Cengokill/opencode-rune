@@ -400,7 +400,7 @@
   "rune.settings.sounds.finale.title": "Last achievement of a category",
   "rune.settings.sounds.finale.description": "Play a sound when a category of achievements is complete",
   "rune.settings.achievementVolume.title": "Achievement volume",
-  "rune.settings.achievementVolume.description": "How loud the sound of an achievement is, from 0 to 100 percent",
+  "rune.settings.achievementVolume.description": "How loud the sound of an achievement is, from 0 to 100 percent. The discreet display always plays at 10 percent.",
   "rune.settings.achievementDisplay.title": "Achievement display",
   "rune.settings.achievementDisplay.description": "Normal shows the full toast and highlights the Achievements button. Discreet shows a small, quiet toast.",
   "rune.settings.achievementDisplay.normal": "Normal",

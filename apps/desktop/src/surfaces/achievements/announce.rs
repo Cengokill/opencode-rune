@@ -83,7 +83,7 @@ fn tell(s: &mut App, earned: &[usize], completes: impl Fn(usize) -> bool) -> boo
     let completed = earned.iter().copied().rfind(|&at| moment(at) == Moment::Last);
     let sound = if completed.is_some() { &sounds.finale } else { &sounds.achievement };
     if let Some(id) = sound {
-        crate::sounds::play_variant_at(id, all()[completed.unwrap_or(last)].branch.key(), sounds.achievement_volume);
+        crate::sounds::play_variant_at(id, all()[completed.unwrap_or(last)].branch.key(), sounds.achievement_percent());
     }
     true
 }

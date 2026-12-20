@@ -383,6 +383,8 @@ pub struct Sounds {
 
 /// The achievements' sound volume by default, in percent.
 pub const ACHIEVEMENT_VOLUME: u8 = 25;
+/// The achievements' volume in the discreet display, whatever the slider says.
+pub const DISCREET_VOLUME: u8 = 10;
 
 choice! {
     /// How an achievement just earned shows: the full toast and a highlighted sidebar button, or a
@@ -421,6 +423,14 @@ impl Default for Sounds {
 }
 
 impl Sounds {
+    /// The volume an achievement's sound plays at: the slider's, or the discreet display's own.
+    pub fn achievement_percent(&self) -> u8 {
+        match self.achievement_display {
+            AchievementDisplay::Normal => self.achievement_volume,
+            AchievementDisplay::Discreet => DISCREET_VOLUME,
+        }
+    }
+
     pub fn to_json(&self) -> serde_json::Value {
         let (mut now, mut usual) = (self.clone(), Sounds::default());
         let mut json = serde_json::Map::new();
