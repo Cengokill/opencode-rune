@@ -97,7 +97,16 @@ target\dev-fast\opencode-desktop.exe --scene achievements --size 1440x900 --scal
 
 ## Contributing
 
-The repository has no automated tests: check a change by running the app, then run the guardrails.
+Check a change by running the app, then run the tests and the guardrails (they also run on every pull request):
+
+```powershell
+cargo test --workspace
+```
+
+```powershell
+node --test "tests/plugins/*.test.js"
+```
+
 
 ```powershell
 pwsh scripts/guardrails.ps1

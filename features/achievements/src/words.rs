@@ -163,3 +163,7 @@ pub(crate) fn skill_of(path: &str) -> Option<&str> {
     parts.next().filter(|n| n.eq_ignore_ascii_case("SKILL.md"))?;
     parts.next().filter(|n| !n.is_empty())
 }
+
+#[cfg(test)]
+#[path = "words_tests.rs"]
+mod tests;

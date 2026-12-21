@@ -116,23 +116,26 @@ fn step(state: &mut State, ev: Event) -> Effect {
     }
 }
 
-/// The conversation's own folder in the side bar: the block of the group that lists it.
+/// The conversation's own folder in the side bar: the block of the section (a section of its own,
+/// or its project's group) that lists it.
 fn side_zone(s: &App, session: &str) -> Option<[f32; 4]> {
-    use crate::shell::tabs::groups as tg;
-    if s.sidebar_shown_w() <= 0.0 {
+    use crate::tabs::sections::{self as sec, Entry};
+    if s.sidebar_shown_w() <= 0.0 || !sec::on(s) {
         return None;
     }
-    let items = tg::metas(s);
-    let groups = tg::groups(s, &items)?;
-    let group = groups.iter().find(|g| g.visible.iter().any(|&i| s.tabs.get(i).is_some_and(|t| t.id == session)))?;
-    s.kernel.slots.untracked(&tg::LAYOUT).rects.borrow().get(&format!("section:{}", group.key)).copied()
+    let laid = sec::laid(s);
+    let id = laid.entries.iter().find_map(|e| match e {
+        Entry::Section(section, tabs) if tabs.iter().any(|&i| s.tabs.get(i).is_some_and(|t| t.id == session)) => Some(section.id.as_str()),
+        _ => None,
+    })?;
+    s.kernel.slots.untracked(&sec::LIVE).rects.borrow().get(&format!("block:{id}")).copied()
 }
 
-/// The prompt held over the conversation's own folder in the side bar (`group`'s block): its words,
-/// for the preview row the folder shows while the copy hovers it.
-pub(crate) fn preview_in<'a>(s: &'a App, group: &crate::tabs::groups::Group) -> Option<&'a str> {
+/// The prompt held over the conversation's own folder in the side bar (the section listing `tabs`):
+/// its words, for the preview row the section shows while the copy hovers it.
+pub(crate) fn preview_in<'a>(s: &'a App, tabs: &[usize]) -> Option<&'a str> {
     let State::Held(h) = s.kernel.slots.untracked(&LIFT) else { return None };
-    let own = group.visible.iter().any(|&i| s.tabs.get(i).is_some_and(|t| t.id == h.session));
+    let own = tabs.iter().any(|&i| s.tabs.get(i).is_some_and(|t| t.id == h.session));
     (h.over == Over::Side && own).then_some(h.text.as_str())
 }
 
@@ -187,7 +190,7 @@ fn fork_after(s: &mut App, session: &str, reply: &str, tx: &mut Tx) -> bool {
     });
     match next {
         Some(Some(user)) => s.fork_from(session, &user, tx),
-        Some(None) => crate::session::timeline::fork::fork_target(s, session, crate::session::timeline::fork::machine::Target::Full, tx),
+        Some(None) => s.fork_whole(session, tx),
         None => false,
     }
 }

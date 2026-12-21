@@ -269,6 +269,29 @@ function tarBinary() {
   return "tar";
 }
 
+function stageBinary(sourceBin, destDir, spec, version) {
+  mkdirSync(destDir, { recursive: true });
+  const { bin: destBin, ver: destVer } = stagedPaths(spec, destDir);
+  clearDestination(destDir, destBin, destVer);
+  copyFileSync(sourceBin, destBin);
+  if (spec.os !== "win32" && process.platform !== "win32") {
+    chmodSync(destBin, 0o755);
+  }
+  const size = statSync(destBin).size;
+  if (size === 0) {
+    throw new Error(`Bundled CLI is empty: ${destBin}`);
+  }
+  if (spec.os === "darwin" && process.platform === "darwin") {
+    const actualArch = execFileSync("lipo", ["-archs", destBin], { encoding: "utf8" }).trim();
+    if (actualArch !== spec.lipo) {
+      throw new Error(`Bundled CLI arch '${actualArch}', expected '${spec.lipo}'`);
+    }
+    execFileSync("codesign", ["--force", "--sign", "-", destBin], { stdio: "inherit" });
+  }
+  writeFileSync(destVer, `${version}\n`, "utf8");
+  console.error(`fetch-cli: staged ${destBin} (${version}, ${size} bytes)`);
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const target = args.target || hostTarget();
@@ -281,6 +304,24 @@ async function main() {
   if (!spec) {
     console.error(`Unsupported CLI target '${target}'. Expected one of: ${Object.keys(CLI_BINARIES).join(", ")}`);
     process.exit(2);
+  }
+
+  const localBin = process.env.OPENCODE_RUNE_CLI_BIN?.trim();
+  if (localBin) {
+    if (!existsSync(localBin)) {
+      throw new Error(`OPENCODE_RUNE_CLI_BIN does not exist: ${localBin}`);
+    }
+    const version = (
+      args.version ||
+      process.env.OPENCODE_CLI_VERSION ||
+      process.env.OPENCODE_RUNE_VERSION ||
+      ""
+    ).trim();
+    if (!version) {
+      throw new Error("OPENCODE_RUNE_CLI_BIN requires --version, OPENCODE_CLI_VERSION, or OPENCODE_RUNE_VERSION");
+    }
+    stageBinary(localBin, destDir, spec, version);
+    return;
   }
 
   const versionSpec =
@@ -383,26 +424,7 @@ function stage(spec, destDir, version, tgzPath, work) {
     throw new Error(`Missing expected binary ${extracted} in ${spec.pkg}@${version}`);
   }
 
-  mkdirSync(destDir, { recursive: true });
-  const { bin: destBin, ver: destVer } = stagedPaths(spec, destDir);
-  clearDestination(destDir, destBin, destVer);
-  copyFileSync(extracted, destBin);
-  if (spec.os !== "win32" && process.platform !== "win32") {
-    chmodSync(destBin, 0o755);
-  }
-  const size = statSync(destBin).size;
-  if (size === 0) {
-    throw new Error(`Bundled CLI is empty: ${destBin}`);
-  }
-  if (spec.os === "darwin" && process.platform === "darwin") {
-    const actualArch = execFileSync("lipo", ["-archs", destBin], { encoding: "utf8" }).trim();
-    if (actualArch !== spec.lipo) {
-      throw new Error(`Bundled CLI arch '${actualArch}', expected '${spec.lipo}'`);
-    }
-    execFileSync("codesign", ["--force", "--sign", "-", destBin], { stdio: "inherit" });
-  }
-  writeFileSync(destVer, `${version}\n`, "utf8");
-  console.error(`fetch-cli: staged ${destBin} (${version}, ${size} bytes)`);
+  stageBinary(extracted, destDir, spec, version);
 }
 
 main().catch((err) => {

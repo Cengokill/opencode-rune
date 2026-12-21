@@ -37,7 +37,7 @@ pub(super) fn classify(server: &Server, docs: Vec<Doc>) -> (Vec<Item>, Vec<Strin
     let mut items = Vec::with_capacity(docs.len());
     let mut failed = Vec::new();
     for doc in docs {
-        let theirs = match server.session_transfer(&doc.id) {
+        let theirs = match opencode_kit::async_task::block_on_fast(server.session_transfer(&doc.id)) {
             Ok(theirs) => theirs,
             Err(e) => {
                 failed.push(format!("{}: {e}", doc.title));
@@ -109,14 +109,14 @@ pub(super) fn apply(server: &Server, items: &[Item], mut progress: impl FnMut(us
 
 fn import_one(server: &Server, item: &Item) -> Result<(), String> {
     if item.kind == Kind::New {
-        return server.import_session(&item.body).map_err(|e| e.to_string());
+        return opencode_kit::async_task::block_on_fast(server.import_session(&item.body)).map_err(|e| e.to_string());
     }
     // Replacing: the server refuses an id it holds, so its copy goes first, and comes back if the
     // file's cannot be imported.
-    server.delete_session(&item.id).map_err(|e| e.to_string())?;
-    match server.import_session(&item.body) {
+    opencode_kit::async_task::block_on_fast(server.delete_session(&item.id)).map_err(|e| e.to_string())?;
+    match opencode_kit::async_task::block_on_fast(server.import_session(&item.body)) {
         Ok(()) => Ok(()),
-        Err(e) => match item.backup.as_ref().map(|old| server.import_session(old)) {
+        Err(e) => match item.backup.as_ref().map(|old| opencode_kit::async_task::block_on_fast(server.import_session(old))) {
             Some(Err(lost)) => Err(format!("{e}; the server's copy could not be put back: {lost}")),
             _ => Err(e.to_string()),
         },

@@ -2,7 +2,8 @@
 //! each achievement opening the next ones. `opencode-feature-achievements` holds the catalogue
 //! and counts; here are the page, what the app reports to it, and the toast an achievement earns.
 
-#![forbid(unsafe_code)]
+// `deny`, not `forbid`: the story registration (`story.rs`) emits a linker section under `allow(unsafe_code)`.
+#![deny(unsafe_code)]
 
 pub mod announce;
 pub mod beacon;

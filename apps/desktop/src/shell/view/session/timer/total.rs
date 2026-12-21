@@ -197,7 +197,7 @@ fn fetch(s: &mut App, id: String) {
     let deliver = s.deliverer();
     let job = id.clone();
     let spawned = rune::task::spawn("session-total", move || {
-        let turns = server.turn_times(&job).ok();
+        let turns = opencode_kit::async_task::block_on_fast(server.turn_times(&job)).ok();
         deliver(Box::new(move |s: &mut App, _: &mut Tx| arrived(s, &job, turns)));
     });
     if spawned.is_err() {

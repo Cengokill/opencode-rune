@@ -103,3 +103,7 @@ pub(super) fn tick<S: TimelineHost>(s: &mut S, tx: &mut rune::Tx) -> bool {
 pub fn shown<S: TimelineHost>(s: &S, session: &str) -> Option<u32> {
     s.working_state().speed.shown.filter(|_| s.active_session_id() == Some(session))
 }
+
+#[cfg(test)]
+#[path = "speed_tests.rs"]
+mod tests;

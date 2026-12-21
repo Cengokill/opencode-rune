@@ -187,3 +187,7 @@ table! {
         "an" "fondateur" Feat open CAKE (Goal::Once) "rune.achievements.an.name" "rune.achievements.an.how"
     }
 }
+
+#[cfg(test)]
+#[path = "table_tests.rs"]
+mod tests;

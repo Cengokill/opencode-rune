@@ -377,5 +377,15 @@
   "viewport.zoomExit": "La page utilise la taille du volet, car son zoom a changé.",
   "viewport.fitFailed": "Impossible d’ajuster l’aperçu. Utilisez la taille du volet ou essayez d’autres dimensions.",
   "video.unsupportedCodec": "Les vidéos H.264 et HEVC ne sont pas prises en charge dans le navigateur intégré.",
-  "video.openInFiles": "Lire dans Fichiers"
+  "video.openInFiles": "Lire dans Fichiers",
+  "tab.mute": "Couper le son de l’onglet",
+  "tab.unmute": "Rétablir le son de l’onglet",
+  "command.muteAll": "Couper le son de tous les onglets du navigateur",
+  "command.unmuteAll": "Rétablir le son de tous les onglets du navigateur",
+  "command.playing": "Aller à l’onglet du navigateur qui joue du son",
+  "settings.sound.title": "Son",
+  "settings.sound.muteAgent.title": "Couper le son des pages ouvertes par l’agent",
+  "settings.sound.muteAgent.description": "Rétablissez-le avec le haut-parleur de l’onglet",
+  "settings.sound.muteHidden.title": "Couper le son des onglets non visibles",
+  "settings.sound.muteHidden.description": "Les pages continuent leur lecture, sans son, jusqu’à ce que vous affichiez leur onglet"
 }

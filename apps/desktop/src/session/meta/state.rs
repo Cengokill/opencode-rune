@@ -8,6 +8,8 @@
 //! session whose messages are on screen is never replaced by a panel: offline, signed out or on
 //! an unsupported server it stays readable, and the header says which ([`status`]).
 
+use std::collections::{HashMap, HashSet};
+
 use opencode_kit::servers::ServerKey;
 use rustc_hash::FxHashMap;
 
@@ -118,21 +120,117 @@ impl States {
         })
     }
 
-    pub(crate) fn extend_descendants(&self, server: &str, ids: &mut Vec<String>) {
-        let Some(entries) = self.0.get(server) else { return };
-        loop {
-            let before = ids.len();
-            for (id, entry) in entries {
+    /// Counts how many entries on `server` record each ID in `ids` as their direct parent.
+    /// Returns `None` for small batches so callers avoid allocating a lookup table.
+    pub(crate) fn parent_counts_in<'a>(
+        &self,
+        server: &str,
+        ids: &'a [String],
+        id_set: Option<&HashSet<&'a str>>,
+    ) -> Option<HashMap<&'a str, usize>> {
+        if ids.len() <= 2 {
+            return None;
+        }
+        let entries = self.0.get(server);
+        if entries.is_none_or(|m| m.len() <= 16) && ids.len() <= 16 {
+            return None;
+        }
+        let mut counts = HashMap::new();
+        if let Some(entries) = entries {
+            for entry in entries.values() {
                 if let Some(parent) = entry.parent.as_deref()
-                    && ids.iter().any(|d| d == parent)
-                    && !ids.iter().any(|d| d == id)
+                    && let Some(key) = match id_set {
+                        Some(set) => set.get(parent).copied(),
+                        None => ids.iter().find(|d| d.as_str() == parent).map(String::as_str),
+                    }
                 {
-                    ids.push(id.clone());
+                    *counts.entry(key).or_insert(0) += 1;
                 }
             }
-            if ids.len() == before {
-                break;
+        }
+        Some(counts)
+    }
+
+    /// Approximate heap bytes retained by per-server session resolution and parent-lineage maps.
+    #[cfg(feature = "perf-monitor")]
+    pub(crate) fn estimated_bytes(&self) -> usize {
+        fn map_bytes<K, V>(cap: usize) -> usize {
+            if cap == 0 {
+                return 0;
             }
+            let raw = cap.saturating_mul(8).saturating_add(6).saturating_div(7).max(4);
+            raw.checked_next_power_of_two()
+                .unwrap_or(raw)
+                .saturating_mul(size_of::<(K, V)>().saturating_add(1))
+                .saturating_add(16)
+        }
+        let mut total = map_bytes::<ServerId, FxHashMap<String, Entry>>(self.0.capacity());
+        for (srv, inner) in &self.0 {
+            total = total
+                .saturating_add(srv.capacity())
+                .saturating_add(map_bytes::<String, Entry>(inner.capacity()));
+            for (sid, entry) in inner {
+                total = total
+                    .saturating_add(sid.capacity())
+                    .saturating_add(entry.parent.as_deref().map_or(0, str::len));
+            }
+        }
+        total
+    }
+
+    pub(crate) fn extend_descendants(&self, server: &str, ids: &mut Vec<String>) {
+        if ids.is_empty() {
+            return;
+        }
+        let Some(entries) = self.0.get(server) else { return };
+        if entries.len() <= 16 {
+            loop {
+                let before = ids.len();
+                for (id, entry) in entries {
+                    if let Some(parent) = entry.parent.as_deref()
+                        && ids.iter().any(|d| d == parent)
+                        && !ids.contains(id)
+                    {
+                        ids.push(id.clone());
+                    }
+                }
+                if ids.len() == before {
+                    break;
+                }
+            }
+            return;
+        }
+        let added: Vec<&str> = {
+            let mut visited: HashSet<&str> = HashSet::with_capacity(ids.len());
+            let mut queue: Vec<&str> = Vec::with_capacity(ids.len());
+            for id in &*ids {
+                if visited.insert(id.as_str()) {
+                    queue.push(id.as_str());
+                }
+            }
+            let mut by_parent: HashMap<&str, Vec<&str>> = HashMap::new();
+            for (id, entry) in entries {
+                if let Some(parent) = entry.parent.as_deref() {
+                    by_parent.entry(parent).or_default().push(id.as_str());
+                }
+            }
+            let mut out: Vec<&str> = Vec::new();
+            let mut at = 0;
+            while at < queue.len() {
+                if let Some(children) = by_parent.get(queue[at]) {
+                    for &child in children {
+                        if visited.insert(child) {
+                            queue.push(child);
+                            out.push(child);
+                        }
+                    }
+                }
+                at += 1;
+            }
+            out
+        };
+        if !added.is_empty() {
+            ids.extend(added.into_iter().map(str::to_owned));
         }
     }
 
@@ -194,6 +292,26 @@ impl States {
             .map(|(id, _)| id)
     }
 
+    /// Retrying sessions on `server` whose resolution would transition at `now`:
+    /// `(id, true)` for `ResolutionEvent::Known`, `(id, false)` for `ResolutionEvent::Tick`.
+    fn due_transitions(
+        &self,
+        server: &str,
+        now: f64,
+        mut is_known: impl FnMut(&str) -> bool,
+    ) -> Vec<(String, bool)> {
+        let mut due = Vec::new();
+        for (id, entry) in self.0.get(server).into_iter().flatten() {
+            let known = match entry.resolution {
+                Resolution::Resolving { .. } | Resolution::Unreachable if is_known(id) => true,
+                Resolution::Resolving { since } if now - since >= TIMEOUT => false,
+                _ => continue,
+            };
+            due.push((id.clone(), known));
+        }
+        due
+    }
+
     /// Non-swapping O(1) tri-state readiness probe for parked servers (`session_state::poll`).
     pub(crate) fn parked_readiness(
         &self,
@@ -226,7 +344,7 @@ fn server(s: &App) -> ServerId { crate::launch::window_server(s).unwrap_or_defau
 /// or `open_mentioned`) that the server has never confirmed (`created == 0 && updated == 0`)
 /// and that holds no loaded messages or pending start.
 fn is_unconfirmed_stub(s: &App, id: &str) -> bool {
-    s.live()
+    matches!(rune::Tracked::untracked(&s.source), crate::Source::Live { .. })
         && !rune::Tracked::untracked(&s.queue.starts).has(id)
         && rune::Tracked::untracked(&s.transcripts).get(id).is_none_or(|t| t.messages.is_empty())
         && s.session_untracked(id).is_some_and(|i| i.created == 0 && i.updated == 0)
@@ -298,9 +416,24 @@ fn off_checkout_ancestors(s: &App, srv: &ServerKey, id: &str) -> Vec<String> {
         }
         chain
     };
-    crate::servers::runtime::peer(srv)
-        .and_then(|peer| peer.with_data(|sessions, _, _| walk(sessions)))
-        .unwrap_or_else(|| walk(&[]))
+    let via_peer = crate::servers::runtime::peer(srv)
+        .and_then(|peer| peer.with_data(|sessions, _, _| walk(sessions)));
+    #[cfg(not(target_arch = "wasm32"))]
+    let via_peer = via_peer.or_else(|| {
+        crate::servers::runtime::with_parked_session_data(s, srv, |sessions, _| walk(sessions))
+    });
+    via_peer.unwrap_or_else(|| walk(&[]))
+}
+
+/// Whether `id` or any of its ancestors on `srv` satisfies `pred` without swapping checkouts.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn ancestors_any_on(s: &App, srv: &ServerKey, id: &str, pred: impl FnMut(&str) -> bool) -> bool {
+    if srv == crate::servers::runtime::active(s) {
+        ancestors_here(s, id).any(pred)
+    } else {
+        let mut pred = pred;
+        off_checkout_ancestors(s, srv, id).iter().any(|a| pred(a.as_str()))
+    }
 }
 
 pub fn note_parent(s: &mut App, id: &str, parent: &str) {
@@ -365,8 +498,24 @@ fn run(s: &mut App, effects: Effects<ResolutionEffect>, tx: &mut Tx) -> bool {
 
 /// The tab of `id` opened.
 pub fn opened(s: &mut App, id: &str, tx: &mut Tx) {
+    let (existing, parent) = {
+        let srv = crate::servers::runtime::active(s).as_str();
+        let parent = direct_parent(s, srv, id);
+        let states = rune::Tracked::untracked(&s.services.session_states);
+        let unchanged = states.get(srv, id).filter(|_| {
+            parent
+                .as_deref()
+                .is_none_or(|p| states.parent(srv, id) == Some(p))
+        });
+        (unchanged, parent)
+    };
+    if let Some(current) = existing {
+        if current == Resolution::NotFound {
+            prune_stub(s, id);
+        }
+        return;
+    }
     let srv = server(s);
-    let parent = direct_parent(s, &srv, id);
     let known = s.session(id).is_some() && !is_unconfirmed_stub(s, id);
     let now = *s.clock;
     let effects = s.services.session_states.apply(&srv, id, parent.as_deref(), ResolutionEvent::Opened { known, now });
@@ -454,15 +603,16 @@ pub fn reconnected(s: &mut App, tx: &mut Tx) {
 /// `poll`: a resolving session its info or page reached is ready; one that waited too long can't
 /// be reached.
 pub fn poll(s: &mut App, tx: &mut Tx) -> bool {
-    let key = crate::servers::runtime::active(s).as_str();
-    if s.services.session_states.retrying(key).next().is_none() {
+    let key = s.checkout.active_untracked().as_str();
+    let now = *s.clock;
+    let due = rune::Tracked::untracked(&s.services.session_states)
+        .due_transitions(key, now, |id| s.session_untracked(id).is_some() && !is_unconfirmed_stub(s, id));
+    if due.is_empty() {
         return false;
     }
-    let (srv, now) = (server(s), *s.clock);
-    let resolving: Vec<String> = s.services.session_states.retrying(&srv).cloned().collect();
+    let srv = server(s);
     let mut changed = false;
-    for id in resolving {
-        let known = s.session(&id).is_some() && !is_unconfirmed_stub(s, &id);
+    for (id, known) in due {
         let parent = known.then(|| direct_parent(s, &srv, &id)).flatten();
         let event = if known { ResolutionEvent::Known } else { ResolutionEvent::Tick { now } };
         let effects = s.services.session_states.apply(&srv, &id, parent.as_deref(), event);
@@ -478,7 +628,7 @@ pub fn poll(s: &mut App, tx: &mut Tx) -> bool {
 /// out or incompatible panel, and an unreachable one whose info it hadn't listed.
 pub fn view(s: &App, id: &str) -> View {
     let key = crate::servers::runtime::active(s);
-    let resolution = s.services.session_states.get(&server(s), id);
+    let resolution = s.services.session_states.get(key.as_str(), id);
     if resolution == Some(Resolution::NotFound) {
         return View::NotFound;
     }
@@ -512,22 +662,22 @@ fn offline(s: &App) -> bool {
 /// live: signed out (with Sign in again), an unsupported version, offline, or the stream
 /// reconnecting. Nothing while it's live.
 pub fn status(s: &App, p: &Pal) -> Option<El> {
-    use opencode_kit::servers::link::Link;
-    let key = crate::servers::runtime::active(s);
+    use crate::servers::runtime::LinkStatusKind;
+    let kind = crate::servers::runtime::active_link_status_kind(s)?;
+    let key = s.checkout.active_untracked();
     let small = |words: &str| rune::text(words.to_owned()).key("connection-status").font(crate::view::UI_SMALL).color(p.faint);
     // One machine says it (`opencode_kit::servers::link`), stepped by the stream, the other
     // calls, the launch, the health probe and the OS (`reconnect`).
-    match crate::reconnect::link_of(s, key.as_str()) {
-        Link::SignedOut => Some(server_unavailable::signed_out_status(p, key)),
-        Link::Incompatible => Some(small(opencode_i18n::t!("session.error.incompatible"))),
+    Some(match kind {
+        LinkStatusKind::SignedOut => server_unavailable::signed_out_status(p, key),
+        LinkStatusKind::Incompatible => small(opencode_i18n::t!("session.error.incompatible")),
         // Something on the network answers in the server's place (a sign-in page).
-        Link::Intercepted { .. } => Some(small(opencode_i18n::t!("rune.session.interceptedCopy"))),
-        Link::Offline { .. } => Some(small(opencode_i18n::t!("rune.session.offlineCopy"))),
+        LinkStatusKind::Intercepted => small(opencode_i18n::t!("rune.session.interceptedCopy")),
+        LinkStatusKind::Offline => small(opencode_i18n::t!("rune.session.offlineCopy")),
         // It took the launch's connection and hasn't answered since (`launch::FIRST_PATIENCE`).
-        Link::Slow { .. } => Some(small(opencode_i18n::t!("rune.session.slowCopy"))),
-        link if link.reconnecting() => Some(small(opencode_i18n::t!("rune.session.reconnecting"))),
-        _ => None,
-    }
+        LinkStatusKind::Slow => small(opencode_i18n::t!("rune.session.slowCopy")),
+        LinkStatusKind::Reconnecting => small(opencode_i18n::t!("rune.session.reconnecting")),
+    })
 }
 
 /// When `id` on `srv` is a child session inside a parent session or parent tab (rather than a
