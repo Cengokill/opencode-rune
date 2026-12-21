@@ -607,7 +607,7 @@ fn build_pill(
         let motion = if preview_only { super::GLIDE } else { Spring::NONE };
         pill.motion(motion).box_shadow(Pal::ring_in(super::look::pill_ring(p, m.picked)))
     };
-    PillBuilt { pill: super::fork::glass_active(pill, m.active && !lifted, m.uid), selection_ring, row_h }
+    PillBuilt { pill, selection_ring, row_h }
 }
 
 /// Visual-only tab pill for the floating shell drag overlay (single tab, multi-tab stack, or
@@ -639,7 +639,7 @@ pub(super) fn preview_tab(
             .box_shadow(Pal::ring_in(built.selection_ring))
             .a11y_hidden()
     });
-    let mut wrap = el().w_full().h(row_h).children(stacked).child(built.pill.key("pill"));
+    let mut wrap = el().w_full().h(row_h).children(stacked).child(super::fork::glass_active(built.pill, active && !lifted, meta.uid).key("pill"));
     if meta.muted {
         wrap = super::super::pins::marked_slot(wrap, muted_bell(p, two, super::ROW_H), meta.raw_mark);
     }
@@ -719,6 +719,8 @@ fn build_tab_row(
             .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| sec::tab_drag(s, &drag_uid, index, d, tx))
             .on_secondary_press(move |s: &mut App, press: PointerPress, tx: &mut Tx| super::menu::tab(s, &menu_uid, press, tx));
     }
+    // After the row's handlers: an element has one pointer-move handler, and the glass light needs it.
+    r = super::fork::glass_active(r, m.active, m.uid);
     let mut slot = el()
         .key(slot_key.to_owned())
         .w_full()
