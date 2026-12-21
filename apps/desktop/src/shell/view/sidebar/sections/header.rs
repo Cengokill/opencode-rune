@@ -11,6 +11,8 @@ use std::rc::Rc;
 use super::*;
 use super::super::project_head::{self, Place};
 use super::super::section_head;
+use super::super::group_colors;
+use crate::popup::MenuButton as _;
 use opencode_kit::servers::ServerKey;
 use crate::tabs::sections::{self as sec, Drop, FIELD, LIVE, SECTIONS, Section, naming};
 use opencode_i18n::t;
@@ -145,12 +147,30 @@ pub(super) fn group_place(s: &App, section: &Section, tabs: &[usize], project: O
 pub(super) fn preview_header(s: &App, p: &Pal, section: &Section, tabs: &[usize], lifted: bool) -> El {
     let collapsed = section.collapsed;
     let group = sec::model::is_group(&section.id);
-    let label = section_head::label(section.name.clone(), if lifted { p.text } else { section_head::heading_ink(p) }, group);
+    let label = match group_hue(s, group_project(s, section, tabs).filter(|_| group)) {
+        Some(hue) => group_colors::pill(p, hue, section.name.clone(), true),
+        None => section_head::label(section.name.clone(), if lifted { p.text } else { section_head::heading_ink(p) }, group),
+    };
     let status = collapsed.then(|| mark(s, tabs)).flatten();
     let slot = end_slot(p, status, false);
     row().key("head").w_full().h(H).pl(section_head::PAD_START).pr(4.0).gap(section_head::GAP).center_y().radius(opencode_ui::style::r(section_head::RADIUS)).motion(super::GLIDE)
         .children(group.then(|| group_avatar(s, p, section, group_project(s, section, tabs)))).child(label).children(section_head::folded_count(s, p, collapsed, tabs.len())).child(el().grow(1.0))
         .child(section_head::tail(slot))
+}
+
+/// A project group's colour (Cengokill's fork).
+pub(super) fn group_hue(s: &App, project: Option<&model::Project>) -> Option<group_colors::Hue> {
+    project.map(|pr| group_colors::color(s, &pr.id, &pr.directory))
+}
+
+/// The ⋯ before a group's +, shown under the pointer and while its menu is open: the group's menu.
+fn more_button(s: &App, p: &Pal, id: &str) -> El {
+    let key = format!("sec-more-{id}");
+    let open = s.popup.open_at(&key);
+    let (anchor, id) = (key.clone(), id.to_owned());
+    let dots = crate::view::home::projects::icon_button(p, &key, t!("common.moreOptions"), &ic::OUTLINE_DOTS, open)
+        .menu_button(key, move |s: &mut App, tx: &mut Tx| super::menu::project_group(s, &id, anchor.clone().into(), tx));
+    if open || session_view::style::hover_none() { dots } else { dots.group_opacity(0.0, 1.0) }
 }
 
 /// Accent `(wash, ring_alpha)` when a dragged tab targets a section directly or via a member row.
@@ -238,6 +258,8 @@ pub(super) fn header(s: &App, p: &Pal, section: &Section, tabs: &[usize], hidden
     let project_key = project.map(|pr| {
         (pr.id.as_str(), pr.name.as_str(), pr.directory.as_str(), pr.icon.source(&pr.id), pr.icon.color.as_str())
     });
+    let hue = group_hue(s, project);
+    let menu_open = group && s.popup.open_at(&format!("sec-more-{}", section.id));
     let shift_bits = if hd.shift == 0.0 { 0u32 } else { hd.shift.to_bits() };
     let mut h = DefaultHasher::new();
     0u8.hash(&mut h);
@@ -248,6 +270,7 @@ pub(super) fn header(s: &App, p: &Pal, section: &Section, tabs: &[usize], hidden
         (status, hidden_sec, s.settings.new_navigation.show_count),
         (section.id == sec::model::GROUP).then(|| crate::start_location::no_project(s)),
         (hd.direct, hd.member, hd.dissolving, shift_bits),
+        (hue, menu_open),
     )
         .hash(&mut h);
     let ver = h.finish();
@@ -255,7 +278,10 @@ pub(super) fn header(s: &App, p: &Pal, section: &Section, tabs: &[usize], hidden
     with_prefixed_key("sec-head-", &section.id, |head_key| {
         rune::memo(head_key, ver, || {
             let head = header_shell(p, section, count, &hd, target || hidden_sec, head_key);
-            let label = section_head::heading(section.name.clone(), if target { p.text } else { section_head::heading_ink(p) }, (!target).then_some(p.muted), group);
+            let label = match hue {
+                Some(hue) => group_colors::pill(p, hue, section.name.clone(), true),
+                None => section_head::heading(section.name.clone(), if target { p.text } else { section_head::heading_ink(p) }, (!target).then_some(p.muted), group),
+            };
             let action = match group.then(|| group_place(s, section, tabs, project)).flatten() {
                 Some((server, place)) => Some(project_head::new_button(p, super::row::SLOT, server, place)),
                 None => (!group).then(|| remove_button(p, &section.id)),
@@ -269,6 +295,7 @@ pub(super) fn header(s: &App, p: &Pal, section: &Section, tabs: &[usize], hidden
             let (wash, ring) = target_tint(p, hd.direct, hd.member).unwrap_or((Color::TRANSPARENT, 0.0));
             let head = head.pl(section_head::PAD_START).pr(section_head::PAD_END).gap(section_head::GAP)
                 .children(avatar).child(label).children(section_head::folded_count(s, p, collapsed, count)).child(el().grow(1.0))
+                .children(has_badge.then(|| more_button(s, p, &section.id)))
                 .child(end);
             wire_header_actions(head.fill(wash).box_shadow(Pal::ring_in(p.accent.alpha(ring))), &section.id)
         })

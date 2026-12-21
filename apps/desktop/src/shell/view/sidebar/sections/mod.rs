@@ -289,7 +289,9 @@ pub(crate) fn list(s: &App, p: &Pal, lead: Option<El>) -> El {
                     }
                     rows = Some(rows_out);
                 }
-                let rail = grouped.then_some(p.border_muted);
+                // Cengokill's fork: a project group's rail takes its colour.
+                let hue = header::group_hue(s, header::group_project(s, section, tabs));
+                let rail = grouped.then(|| hue.map_or(p.border_muted, |h| super::group_colors::tint(h, p.dark).rail));
                 let mut block = fork::track_block(section_block(s, &section.id, above, Some(header), rows, created, REACH, rail), &section.id);
                 // Vertical spacing matches `model::measure` so overlay drag stays locked.
                 if after > 0.0 {

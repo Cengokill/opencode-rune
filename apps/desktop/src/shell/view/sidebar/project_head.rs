@@ -1,7 +1,7 @@
 //! A project's group header in either sort (Recent's `SectionHeading::Project`, Manual's Group by
 //! Project): the + at its end that starts a session in the project, and its right-click menu
 //! (New session, Mark all as read, Collapse or Expand, Hide all ▸ in Recent or Close all in
-//! Manual, Edit project, Reveal, Close).
+//! Manual, Edit project, Reveal, Close). Cengokill's fork adds the group's colours (`group_colors`).
 
 use std::rc::Rc;
 
@@ -15,6 +15,7 @@ use rune::{El, PopupAnchor, Tx, icon, row};
 use rune_theme_opencode::icons as ic;
 
 use crate::App;
+use super::group_colors;
 
 /// Where a group's new session starts.
 #[derive(Clone)]
@@ -108,6 +109,9 @@ pub(crate) fn open_menu(s: &mut App, g: Group, at: PopupAnchor, tx: &mut Tx) {
         }
         menu = menu.separator().item(Item::new("close", t!("common.close")));
     }
+    if let Some(Place::Project(pr)) = &g.place {
+        menu = group_colors::swatches(menu.separator(), group_colors::color(s, &pr.id, &pr.directory));
+    }
     tx.instant();
     popup::open(s, menu, at, tx, move |s: &mut App, picked, tx| {
         let Some(picked) = picked else { return };
@@ -145,9 +149,12 @@ pub(crate) fn open_menu(s: &mut App, g: Group, at: PopupAnchor, tx: &mut Tx) {
                     crate::tabs::sections::close_tabs(s, uids, tx);
                 }
             }
-            hide => {
+            other => {
+                if project.is_some_and(|pr| group_colors::pick(s, other, &pr.id)) {
+                    return;
+                }
                 if let Clear::Hide(keys) = &g.clear {
-                    hide_all(s, keys, hide, tx);
+                    hide_all(s, keys, other, tx);
                 }
             }
         }
