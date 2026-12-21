@@ -779,8 +779,8 @@ impl Feature<App> for PanelsFeature {
         });
         // Cengokill's fork (issue #13): the session's total response time.
         builder.register_slot(&crate::shell::view::total::TOTALS);
-        builder.schedule(crate::tick::stage::REACT_PANELS, "panels.session_total", |s, _, _| {
-            crate::shell::view::total::sync(s)
+        builder.schedule(crate::tick::stage::REACT_PANELS, "panels.session_total", |s, _, tx| {
+            crate::shell::view::total::sync(s, tx)
         });
     }
 }

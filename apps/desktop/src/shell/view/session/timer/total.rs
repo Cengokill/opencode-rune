@@ -39,15 +39,24 @@ impl Totals {
 type Stamp = (u64, bool);
 
 enum State {
-    Reading,
+    /// `failures` reads in a row failed before this one.
+    Reading { failures: u32 },
     Known { turns: Vec<TurnTime>, seen: Option<Stamp> },
-    Failed,
+    /// Read again at `retry_at` (the frame clock, seconds): at launch the server may not answer yet.
+    Failed { failures: u32, retry_at: f64 },
+}
+
+/// The wait after `failures` earlier failed reads: 1 s, doubling up to 30 s.
+fn retry_delay(failures: u32) -> f64 {
+    f64::from((1u32 << failures.min(5)).min(30))
 }
 
 enum Event {
     /// The session is shown again.
     Reshown,
-    Read(Option<Vec<TurnTime>>),
+    Read { turns: Option<Vec<TurnTime>>, now: f64 },
+    /// The time passed, for a failed read.
+    Tick { now: f64 },
     Changed { tail: Tail, stamp: Stamp },
 }
 
@@ -59,12 +68,18 @@ enum Effect {
 impl State {
     fn step(&mut self, event: Event) -> Effect {
         match (&mut *self, event) {
-            (Self::Failed, Event::Reshown) => {
-                *self = Self::Reading;
+            (Self::Failed { .. }, Event::Reshown) => {
+                *self = Self::Reading { failures: 0 };
                 return Effect::Read;
             }
-            (Self::Reading, Event::Read(Some(turns))) => *self = Self::Known { turns, seen: None },
-            (Self::Reading, Event::Read(None)) => *self = Self::Failed,
+            (&mut Self::Failed { failures, retry_at }, Event::Tick { now }) if now >= retry_at => {
+                *self = Self::Reading { failures };
+                return Effect::Read;
+            }
+            (Self::Reading { .. }, Event::Read { turns: Some(turns), .. }) => *self = Self::Known { turns, seen: None },
+            (&mut Self::Reading { failures }, Event::Read { turns: None, now }) => {
+                *self = Self::Failed { failures: failures.saturating_add(1), retry_at: now + retry_delay(failures) };
+            }
             (Self::Known { turns, seen }, Event::Changed { tail, stamp }) => {
                 tail.merge_into(turns);
                 *seen = Some(stamp);
@@ -78,7 +93,7 @@ impl State {
     fn heap_bytes(&self) -> usize {
         match self {
             Self::Known { turns, .. } => turns.capacity() * size_of::<TurnTime>(),
-            Self::Reading | Self::Failed => 0,
+            Self::Reading { .. } | Self::Failed { .. } => 0,
         }
     }
 }
@@ -137,8 +152,11 @@ fn covered(turns: &[TurnTime], cutoff: i64) -> (i64, i64) {
     })
 }
 
-/// Runs every tick: reads the shown session's history once, and keeps the read ones current.
-pub(crate) fn sync(s: &mut App) -> bool {
+const RETRY_WAKE_KEY: rune::WakeKey = rune::WakeKey::new(0x544f_5441_4c52_4554);
+
+/// Runs every tick: reads the shown session's history once, again after a failure, and keeps the
+/// read ones current.
+pub(crate) fn sync(s: &mut App, tx: &mut Tx) -> bool {
     let shown = match &*s.route {
         Route::Session { id, .. } if !s.narrow() => s.displayed_session(id).map(str::to_owned),
         _ => None,
@@ -159,9 +177,18 @@ pub(crate) fn sync(s: &mut App) -> bool {
             (*seen != Some(stamp)).then(|| (id.clone(), Tail::read(t), stamp))
         })
         .collect();
-    if !reshown && !unread && gone.is_empty() && changed.is_empty() {
+    let retry_at = shown.as_ref().and_then(|id| match totals.sessions.get(id) {
+        Some(&State::Failed { retry_at, .. }) => Some(retry_at),
+        _ => None,
+    });
+    let due = retry_at.is_some_and(|at| tx.clock() >= at);
+    if !reshown && !unread && !due && gone.is_empty() && changed.is_empty() {
+        if let Some(at) = retry_at {
+            tx.wake_at_key(RETRY_WAKE_KEY, at);
+        }
         return false;
     }
+    let now = tx.clock();
 
     let totals = s.kernel.slots.get_mut(&TOTALS);
     for id in &gone {
@@ -177,37 +204,44 @@ pub(crate) fn sync(s: &mut App) -> bool {
     }
     totals.shown.clone_from(&shown);
     let read = shown.filter(|id| match totals.sessions.get_mut(id) {
-        Some(state) => reshown && matches!(state.step(Event::Reshown), Effect::Read),
+        Some(state) => {
+            let event = if reshown { Event::Reshown } else { Event::Tick { now } };
+            matches!(state.step(event), Effect::Read)
+        }
         None => {
-            totals.sessions.insert(id.clone(), State::Reading);
+            totals.sessions.insert(id.clone(), State::Reading { failures: 0 });
             true
         }
     });
     if let Some(id) = read {
-        fetch(s, id);
+        fetch(s, id, now);
     }
     true
 }
 
-fn fetch(s: &mut App, id: String) {
+fn fetch(s: &mut App, id: String, now: f64) {
     let key = (*crate::servers::runtime::active(s)).clone();
     let Some(server) = crate::plugin_host::services::session_peer::live_server(s, &key) else {
-        return arrived(s, &id, None);
+        return arrived(s, &id, None, now);
     };
     let deliver = s.deliverer();
     let job = id.clone();
     let spawned = rune::task::spawn("session-total", move || {
         let turns = opencode_kit::async_task::block_on_fast(server.turn_times(&job)).ok();
-        deliver(Box::new(move |s: &mut App, _: &mut Tx| arrived(s, &job, turns)));
+        deliver(Box::new(move |s: &mut App, tx: &mut Tx| {
+            arrived(s, &job, turns, tx.clock());
+            // The next tick arms the retry of a failed read.
+            tx.wake_at_key(RETRY_WAKE_KEY, tx.clock());
+        }));
     });
     if spawned.is_err() {
-        arrived(s, &id, None);
+        arrived(s, &id, None, now);
     }
 }
 
-fn arrived(s: &mut App, id: &str, turns: Option<Vec<TurnTime>>) {
+fn arrived(s: &mut App, id: &str, turns: Option<Vec<TurnTime>>, now: f64) {
     if let Some(state) = s.kernel.slots.get_mut(&TOTALS).sessions.get_mut(id) {
-        state.step(Event::Read(turns));
+        state.step(Event::Read { turns, now });
     }
 }
 
@@ -248,3 +282,7 @@ pub(in crate::shell::view) fn pill(s: &App, p: &Pal, id: &str) -> Option<El> {
         )
     }))
 }
+
+#[cfg(test)]
+#[path = "total_tests.rs"]
+mod tests;
