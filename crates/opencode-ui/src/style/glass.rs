@@ -63,6 +63,22 @@ pub fn glass_halo(e: El, key: &str, radius: f32) -> El {
     if !compositor() {
         return e;
     }
+    let (live, glow) = halo(key);
+    lit(e.clip_rounded(radius), live).child(glow)
+}
+
+/// [`glass_halo`] on a button with an outer focus ring: clipping the button would cut the ring off,
+/// so the light is clipped by a layer of its own.
+pub fn glass_halo_ringed(e: El, key: &str, radius: f32) -> El {
+    if !compositor() {
+        return e;
+    }
+    let (live, glow) = halo(key);
+    lit(e, live).child(el().absolute(0.0, 0.0).w_full().h_full().clip_rounded(radius).a11y_hidden().child(glow))
+}
+
+/// `key`'s light and the value that moves it.
+fn halo(key: &str) -> (rune::Live<[f32; 2]>, El) {
     let live = HALO.with(|h| h.borrow_mut().entry(key.to_owned()).or_insert_with(|| rune::Live::new([-HALO_SIZE, -HALO_SIZE])).clone());
     let ink = if COMPOSITOR_DARK.get() { Color::WHITE } else { Color::BLACK };
     let k = if COMPOSITOR_DARK.get() { 1.0 } else { 0.5 };
@@ -75,13 +91,15 @@ pub fn glass_halo(e: El, key: &str, radius: f32) -> El {
         .radial_gradient([0.5, 0.5], HALO_SIZE / 2.0, [(0.0, ink.alpha(0.26 * k)), (0.5, ink.alpha(0.10 * k)), (1.0, ink.alpha(0.0))])
         .live_offset(&live)
         .group_opacity(0.0, 1.0);
-    e.hover_group()
-        .clip_rounded(radius)
-        .on_pointer_move_any(move |ev, tx| {
-            live.set([ev.x - HALO_SIZE / 2.0, ev.y - HALO_SIZE / 2.0]);
-            tx.live_only();
-        })
-        .child(glow)
+    (live, glow)
+}
+
+/// `e` moving `live` with the pointer over it.
+fn lit(e: El, live: rune::Live<[f32; 2]>) -> El {
+    e.hover_group().on_pointer_move_any(move |ev, tx| {
+        live.set([ev.x - HALO_SIZE / 2.0, ev.y - HALO_SIZE / 2.0]);
+        tx.live_only();
+    })
 }
 
 /// `glass.css`'s share of a floating surface's fill kept over the blur (`--glass-fill-strength`).

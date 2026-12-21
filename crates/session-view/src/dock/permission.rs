@@ -9,11 +9,11 @@
 
 use opencode_i18n::t;
 use opencode_kit::model::{Pending, PermissionAutomation};
-use opencode_ui::focus::split_half;
-use rune::{Direction, El, TextStyle, Tx, col, el, icon, row, text};
+use opencode_ui::focus::{INSET, WIDTH, split_half};
+use rune::{Color, Direction, El, TextStyle, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
-use super::{CAPSULE, DockHost, Variant, button, face_transition, ops, submit_face, submit_ink};
+use super::{CAPSULE, DockHost, Variant, button, face_transition, joined_washes, ops, submit_face, submit_ink};
 use crate::palette::{Elevate as _, Pal};
 
 const HINT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
@@ -233,10 +233,16 @@ fn permission_split_arrow(p: &Pal, live: bool) -> El {
         .label_static(t!("rune.permission.options"))
         .child(icon(&ic::CHEVRON_DOWN, 14.0).color(submit_ink(p)));
     if live {
-        arrow.hover(p.v2.contrast_hover).press(p.v2.contrast_pressed)
+        let (hover, pressed) = joined_washes(p);
+        arrow.hover(hover).press(pressed)
     } else {
         arrow.disabled(true).focusable(false)
     }
+}
+
+/// The theme's focus colour is the Compositor look's blue face, so its halves ring in white.
+fn split_ring(half: El, compositor: bool) -> El {
+    if compositor { half.focus_ring(WIDTH, INSET, Color::WHITE) } else { half }
 }
 
 #[inline(never)]
@@ -249,13 +255,14 @@ fn permission_split_row(p: &Pal, main: El, arrow: El, live: bool) -> El {
         .key("permission-split")
         .radius(radius)
         .fill(p.q.submit)
-        .child(split_half(main, p, radius, false))
+        .child(split_ring(split_half(main, p, radius, false), compositor))
         .child(el().size(1.0, 28.0).center().child(el().size(1.0, 14.0).fill(submit_ink(p).alpha(line))))
-        .child(split_half(arrow, p, radius, true));
+        .child(split_ring(split_half(arrow, p, radius, true), compositor));
     if compositor {
         // The composer's blue Send capsule, lit under the pointer across both halves.
-        let face = opencode_ui::widgets::submit_surface(face, p, live);
-        return if live { opencode_ui::style::glass_halo(face, "permission-split", radius) } else { face };
+        // The halves wash on their own; the face's washes would add to theirs.
+        let face = opencode_ui::widgets::submit_surface(face, p, live).hover(Color::TRANSPARENT).press(Color::TRANSPARENT);
+        return if live { opencode_ui::style::glass_halo_ringed(face, "permission-split", radius) } else { face };
     }
     let face = submit_face(p, face, if p.dark { 0.6 } else { 0.2 });
     if live { face } else { face.opacity(0.4) }

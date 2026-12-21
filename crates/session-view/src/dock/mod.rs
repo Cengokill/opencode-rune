@@ -206,6 +206,12 @@ pub(super) fn submit_ink(p: &Pal) -> Color {
     if opencode_ui::style::compositor() { Color::WHITE } else { p.q.submit_text }
 }
 
+/// The hover and press washes of a split Submit's halves: in the Compositor look, those of the
+/// blue Send capsule (`opencode_ui::widgets::submit_surface`).
+pub(super) fn joined_washes(p: &Pal) -> (Color, Color) {
+    if opencode_ui::style::compositor() { (Color::WHITE.alpha(0.10), Color::BLACK.alpha(0.18)) } else { (p.v2.contrast_hover, p.v2.contrast_pressed) }
+}
+
 /// The raised face of Submit and Contrast: `--v2-elevation-button-contrast` under the top-lit
 /// highlight (`--submit-highlight`, `lit`: brighter on dark's light Submit fill).
 pub(super) fn submit_face(p: &Pal, b: El, lit: f32) -> El {
@@ -248,7 +254,7 @@ pub fn button(p: &Pal, key: &str, label: &str, variant: Variant, hint: Option<&s
     // Cengokill's fork, Compositor: Submit is the composer's blue Send capsule.
     if opencode_ui::style::compositor() && variant == Variant::Submit {
         let b = opencode_ui::widgets::submit_surface(b, p, live);
-        return if live { opencode_ui::style::glass_halo(b, key, CAPSULE) } else { b };
+        return if live { opencode_ui::style::glass_halo_ringed(b, key, CAPSULE) } else { b };
     }
     // Disabled, as `button-v2` dims it: 0.4 for Submit and Contrast (`submit.css`), else 0.5.
     let dim = match variant {
@@ -260,6 +266,7 @@ pub fn button(p: &Pal, key: &str, label: &str, variant: Variant, hint: Option<&s
     // Submit and Contrast lay the contrast overlays over their dark fill (`submit.css`: dark's
     // Submit `--submit-hover` is `alpha-dark-8`; button.css's `contrast`); the rest the simple ones.
     let (hover, pressed) = match variant {
+        Variant::Joined if opencode_ui::style::compositor() => joined_washes(p),
         Variant::Submit | Variant::Joined if p.dark => (Color::BLACK.alpha(0x14 as f32 / 255.0), p.v2.contrast_pressed),
         Variant::Submit | Variant::Contrast | Variant::Joined => (p.v2.contrast_hover, p.v2.contrast_pressed),
         Variant::Ghost | Variant::Neutral => (p.hover, p.pressed),
@@ -267,6 +274,8 @@ pub fn button(p: &Pal, key: &str, label: &str, variant: Variant, hint: Option<&s
     b = if live { b.focus_default(p).hover(hover).press(pressed) } else { b.opacity(dim).disabled(true).focusable(false).hit().cursor(rune::Cursor::NotAllowed) };
     match variant {
         Variant::Ghost => {}
+        // Cengokill's fork: the Compositor capsule draws its own rim, without the lift's outer ring.
+        Variant::Neutral if opencode_ui::style::compositor() => {}
         Variant::Neutral => b = b.elevate(opencode_ui::toast::neutral_lift(p)),
         // `--v2-elevation-button-contrast` under the top-lit highlight (`--submit-highlight`,
         // brighter on dark's light Submit fill).
@@ -280,7 +289,7 @@ pub fn button(p: &Pal, key: &str, label: &str, variant: Variant, hint: Option<&s
         let rim = if p.dark { Color::WHITE } else { Color::BLACK };
         b = b.radius(CAPSULE).border_gradient(1.0, rim.alpha(0.16), rim.alpha(0.08));
         if live {
-            b = opencode_ui::style::glass_halo(b, key, CAPSULE);
+            b = opencode_ui::style::glass_halo_ringed(b, key, CAPSULE);
         }
     }
     b
