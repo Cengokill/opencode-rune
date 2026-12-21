@@ -9,7 +9,7 @@ use rune::{El, Icon, PointerPress, TextStyle, Tx, col, el, icon, row, text};
 static SESSIONS_STACK: Icon = Icon {
     name: "sessions-stack",
     view: 16.0,
-    body: r#"<path d="M3.5 3.5H12.5M1.5 5.5V12.5H14.5V5.5H12.5H3.5H1.5Z" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
+    body: r#"<path d="M2 7.25L8 2.25L14 7.25M3.5 6.25V13.5H12.5V6.25M6.5 13.5V9.5H9.5V13.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
 };
 
 /// Matches `apps/desktop/src/shell/view/tab_strip.rs::DRAFT_PENCIL` (`DraftTabItem`).
