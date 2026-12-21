@@ -26,7 +26,7 @@ use opencode_feature_tick_cadence::inputs::{QuietStamp, SlashPollStamp, str_hash
 use opencode_feature_tick_cadence::rpc::{
     LINE_REVEAL_EARLY_WAKE_GUARD, LINE_REVEAL_MAX_ARMED_SPAN, LineRevealStamp, hash_pair,
 };
-use opencode_feature_tick_cadence::second_clock::SecondClock;
+use opencode_feature_tick_cadence::second_clock::{SecondClock, next_tick_delay};
 #[cfg(not(target_arch = "wasm32"))]
 use opencode_feature_tick_cadence::skip_flags::SKIP_DIAG_VIEWER_QUIET;
 use opencode_feature_tick_cadence::skip_flags::{
@@ -65,19 +65,31 @@ impl App {
 }
 
 /// Advances `NOW_MINUTE` independently and bumps `NOW_SECOND` only when a visible region has
-/// subscribed to 1 Hz updates. Returns `true` when `NOW_SECOND` published a new second.
+/// subscribed to 1 Hz updates. Returns `true` when a new minute or second was published.
 fn advance_second_clocks(s: &mut App, now_ms: i64) -> bool {
     let sec = now_ms.div_euclid(1_000);
     let min = sec.div_euclid(60);
-    if *s.kernel.slots.untracked(&NOW_MINUTE) != Some(min) {
+    let minute_ticked = *s.kernel.slots.untracked(&NOW_MINUTE) != Some(min);
+    if minute_ticked {
         *s.kernel.slots.get_mut(&NOW_MINUTE) = Some(min);
     }
     let update = s.kernel.slots.untracked(&NOW_SECOND).plan_advance(sec);
     if let Some(update) = update {
         s.kernel.slots.get_mut(&NOW_SECOND).apply(update);
-        update.published()
+        update.published() || minute_ticked
     } else {
-        false
+        minute_ticked
+    }
+}
+
+/// Wakes the app for the next second or minute, so elapsed times and ages move without input
+/// (Cengokill's fork). A running session counts seconds even before its pill first reads them.
+pub(crate) fn arm_clock_wake(s: &App, tx: &mut Tx) {
+    const CLOCK_WAKE_KEY: rune::WakeKey = rune::WakeKey::new(0x434c_4f43_4b57_414b);
+    let seconds = !s.running.is_empty() || s.kernel.slots.try_untracked(&NOW_SECOND).is_some_and(SecondClock::is_wanted);
+    match next_tick_delay(tx.window_visible() && s.live(), seconds, *s.now_ms) {
+        Some(delay) => tx.wake_at_key(CLOCK_WAKE_KEY, tx.clock() + delay),
+        None => tx.cancel_wake(CLOCK_WAKE_KEY),
     }
 }
 

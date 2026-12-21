@@ -701,6 +701,7 @@ pub(crate) fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     let fast_exit_ok = skip_plan.as_ref().is_some_and(|sp| sp.fast_exit_ok);
     if let Some(sp) = skip_plan { ensure_tick_frame(s).skip_plan.set(Some(sp)); }
     drop(poll_mode_guard);
+    crate::shell::tick_cadence::arm_clock_wake(s, tx);
     let tail_span = crate::shell::perf::spans::POLL_PERSIST_TAIL;
     if let Some(b) = batch.as_mut() {
         b.run_regular(tail_span, "poll.cadence_finish", || {

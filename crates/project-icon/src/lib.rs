@@ -514,15 +514,18 @@ impl Icons {
             return Some(keycap::shortcut(pal, num, size_pt));
         }
         let img_el = |img: Image, fit: SurfaceFit| el().key("image").pixels_fit(img.pixels(), fit);
+        let plate = keycap::needs_white_plate(pal, shown.pixels());
+        // On the white plate the ink is adapted as in light mode.
+        let dark = pal.dark && !plate;
         let body = match shown {
-            Shown::Tile(img, src) => keycap::Body::Full(img_el(self.adapted_image(AdaptedKey::Raster(img.id()), &src, pal.dark).unwrap_or(img), SurfaceFit::Fill)),
-            Shown::Mark(img, src) => keycap::Body::Mark(img_el(self.adapted_image(AdaptedKey::Raster(img.id()), &src, pal.dark).unwrap_or(img), SurfaceFit::Fit)),
+            Shown::Tile(img, src) => keycap::Body::Full(img_el(self.adapted_image(AdaptedKey::Raster(img.id()), &src, dark).unwrap_or(img), SurfaceFit::Fill)),
+            Shown::Mark(img, src) => keycap::Body::Mark(img_el(self.adapted_image(AdaptedKey::Raster(img.id()), &src, dark).unwrap_or(img), SurfaceFit::Fit)),
             Shown::Vector(bytes, hash, src) => {
-                let use_img = self.adapted_image(AdaptedKey::Vector(hash), &src, pal.dark).unwrap_or_else(|| self.vector(&bytes, hash, size_pt));
+                let use_img = self.adapted_image(AdaptedKey::Vector(hash), &src, dark).unwrap_or_else(|| self.vector(&bytes, hash, size_pt));
                 keycap::Body::Full(img_el(use_img, SurfaceFit::Fill))
             }
         };
-        Some(keycap::tile(pal, body, size_pt))
+        Some(keycap::tile(pal, body, size_pt, plate))
     }
 
     /// Single-quad pre-baked `Style::Desktop` monogram tile cached in [`Self::marks`].
@@ -636,7 +639,7 @@ impl Icons {
             {
                 return baked;
             }
-            return keycap::tile(pal, keycap::Body::Letter(initial_letter(first).as_str(), chosen_idx), size_pt);
+            return keycap::tile(pal, keycap::Body::Letter(initial_letter(first).as_str(), chosen_idx), size_pt, false);
         }
         let variant = chosen.unwrap_or((styles::hash(seed) % 8) as usize);
         let tile = self.face(pal, seed, variant, look, size_pt);

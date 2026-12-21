@@ -130,13 +130,6 @@ view.notes = function (i18n, v, input) {
                 })
             );
         });
-    } else if (shown.status === "loading") {
-        body.push(
-            ui.row({ key: "release-loading", gap: 10, align: "center" }, [
-                ui.loader({ size: 16 }),
-                ui.text(i18n.T("whatsNew.loading"), { size: 14, color: "text-weak" }),
-            ])
-        );
     } else {
         body.push(
             ui.text(i18n.T("whatsNew.failed"), {

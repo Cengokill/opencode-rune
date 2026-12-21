@@ -46,6 +46,8 @@ impl MeterReading {
 #[derive(Clone, Copy)]
 struct ContextUsage {
     reading: MeterReading,
+    /// The last request's prompt (input and cache), the context panel's "used" (Cengokill's fork).
+    prompt: u64,
     /// The model's context window, when the catalog knows it (Cengokill's fork, for the status bar).
     limit: Option<u64>,
 
@@ -97,6 +99,10 @@ fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> Context
         (Some(prov), Some(model)) => with_colon_key(prov, model, |key| catalog.limits.get(key).copied()).filter(|&limit| limit > 0),
         _ => None,
     };
+    let prompt = match lookup {
+        UsageLookup::Measured(_, k) => prompt_tokens(k.input, k.cache_read, k.cache_write),
+        UsageLookup::Empty | UsageLookup::Compacted => 0,
+    };
     let reading = match lookup {
         UsageLookup::Empty => MeterReading::Zero,
         UsageLookup::Compacted => MeterReading::Unmeasured,
@@ -107,7 +113,7 @@ fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> Context
                 .saturating_add(k.reasoning)
                 .saturating_add(k.cache_read)
                 .saturating_add(k.cache_write);
-            let percent = limit.map(|limit| ((total as f64 / limit as f64) * 100.0).round().clamp(0.0, 100.0) as u32);
+            let percent = limit.map(|limit| percent_of(total, limit));
             MeterReading::Measured { total, percent }
         }
     };
@@ -132,7 +138,17 @@ fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> Context
         true
     };
 
-    ContextUsage { reading, limit, cost, show_cost }
+    ContextUsage { reading, prompt, limit, cost, show_cost }
+}
+
+/// `used` as a whole percentage of `limit`, 0 to 100.
+fn percent_of(used: u64, limit: u64) -> u32 {
+    ((used as f64 / limit as f64) * 100.0).round().clamp(0.0, 100.0) as u32
+}
+
+/// What a request sent to the model: its new input and the cached one, without the reply.
+fn prompt_tokens(input: u64, cache_read: u64, cache_write: u64) -> u64 {
+    input.saturating_add(cache_read).saturating_add(cache_write)
 }
 
 /// The context a session has used, for the status bar under the composer (issue #11).
@@ -148,10 +164,11 @@ pub(crate) struct Summary {
 pub(crate) fn summary(s: &App, sid: &str) -> Option<Summary> {
     let info = s.session_untracked(sid).filter(|info| !info.id.is_empty())?;
     let u = context_usage(s, info, None);
+    // The context panel's figures, not the header ring's: without the reply and its reasoning.
     let (total, percent) = match u.reading {
         MeterReading::Zero => (0, None),
         MeterReading::Unmeasured => return None,
-        MeterReading::Measured { total, percent } => (total, percent),
+        MeterReading::Measured { .. } => (u.prompt, u.limit.map(|limit| percent_of(u.prompt, limit))),
     };
     Some(Summary { total, limit: u.limit, percent, cost: u.cost })
 
@@ -330,16 +347,34 @@ pub(crate) fn toggle_context_popover(app: &mut App, anchor: &str, side: Side, tx
     crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Header);
 }
 
+/// The red of Claude Code's gauge, `#FD0002` in either theme.
+const GAUGE_RED: rune::Color = rune::Color { r: 253.0 / 255.0, g: 0.0, b: 2.0 / 255.0, a: 1.0 };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GaugeLevel {
+    Normal,
+    High,
+    Full,
+}
+
+fn gauge_level(percent: u32) -> GaugeLevel {
+    match percent {
+        0..79 => GaugeLevel::Normal,
+        79..90 => GaugeLevel::High,
+        _ => GaugeLevel::Full,
+    }
+}
+
 /// The status bar's context gauge, a small bar like the Claude Code app's (Cengokill's fork, a
 /// deliberate difference from official's ring): empty with no context used, filling left to right
-/// with the share used; blue while it is low or moderate, orange from 50%, red when nearly full.
+/// with the share used; blue below 79%, orange below 90%, then Claude Code's red.
 pub(crate) fn context_bar(p: &Pal, percent: u32) -> El {
     const W: f32 = 26.0;
     let percent = percent.min(100);
-    let ink = match percent {
-        0..50 => p.interactive,
-        50..90 => p.warning,
-        _ => p.danger,
+    let ink = match gauge_level(percent) {
+        GaugeLevel::Normal => p.interactive,
+        GaugeLevel::High => p.warning,
+        GaugeLevel::Full => GAUGE_RED,
     };
     let fill = el().key("context-bar-fill").h_full().w_frac(percent as f32 / 100.0).radius(4.0).fill(ink).a11y_hidden();
     row().key("context-bar").size(W, 8.0).radius(4.0).fill(p.q.layer4).clip_soft(0.0).a11y_hidden().child(fill)
@@ -359,3 +394,7 @@ pub(crate) fn compact_progress_circle(p: &Pal, percent: u32) -> El {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "context_tests.rs"]
+mod tests;

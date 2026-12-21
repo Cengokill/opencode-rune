@@ -278,7 +278,7 @@ pub struct Sounds {
 }
 
 /// The achievements' sound volume by default, in percent.
-pub const ACHIEVEMENT_VOLUME: u8 = 25;
+pub const ACHIEVEMENT_VOLUME: u8 = 5;
 /// The achievements' volume in the discreet display, whatever the slider says.
 pub const DISCREET_VOLUME: u8 = 10;
 
