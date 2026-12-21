@@ -13,7 +13,7 @@ use opencode_ui::focus::split_half;
 use rune::{Direction, El, TextStyle, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
-use super::{DockHost, Variant, button, face_transition, ops};
+use super::{DockHost, Variant, button, face_transition, ops, submit_face};
 use crate::palette::{Elevate as _, Pal};
 
 const HINT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
@@ -231,22 +231,27 @@ fn permission_split_arrow(p: &Pal, live: bool) -> El {
         .center()
         .role("button")
         .label_static(t!("rune.permission.options"))
-        .fill(p.q.submit)
         .child(icon(&ic::CHEVRON_DOWN, 14.0).color(p.q.submit_text));
     if live {
         arrow.hover(p.v2.contrast_hover).press(p.v2.contrast_pressed)
     } else {
-        arrow.disabled(true).focusable(false).opacity(0.4)
+        arrow.disabled(true).focusable(false)
     }
 }
 
 #[inline(never)]
-fn permission_split_row(p: &Pal, main: El, arrow: El) -> El {
-    row()
+fn permission_split_row(p: &Pal, main: El, arrow: El, live: bool) -> El {
+    // One face behind both halves (Cengokill's fork), so no edge or gap shows where they meet:
+    // only a short faint line.
+    let face = row()
         .key("permission-split")
+        .radius(6.0)
+        .fill(p.q.submit)
         .child(split_half(main, p, 6.0, false))
-        .child(el().size(1.0, 28.0).fill(p.q.submit_text.alpha(0.22)))
-        .child(split_half(arrow, p, 6.0, true))
+        .child(el().size(1.0, 28.0).center().child(el().size(1.0, 14.0).fill(p.q.submit_text.alpha(0.18))))
+        .child(split_half(arrow, p, 6.0, true));
+    let face = submit_face(p, face, if p.dark { 0.6 } else { 0.2 });
+    if live { face } else { face.opacity(0.4) }
 }
 
 #[inline(never)]
@@ -596,12 +601,12 @@ fn face_inner(s: &dyn face_ops::PermFaceOps, p: &Pal) -> Option<Vec<El>> {
         let label = if automation.is_some() { t!("rune.permission.allowAutomation") } else { t!("ui.permission.allowOnce") };
         answer("perm-once", label, Variant::Submit, "once")
     } else {
-        let main = answer("perm-always", t!("ui.permission.allowAlways"), Variant::Submit, "always");
+        let main = answer("perm-always", t!("ui.permission.allowAlways"), Variant::Joined, "always");
         let mut arrow = permission_split_arrow(p, live);
         if live {
             arrow = s.permission_menu(&id, arrow);
         }
-        permission_split_row(p, main, arrow)
+        permission_split_row(p, main, arrow, live)
     };
     let card = permission_card_frame(
         p,

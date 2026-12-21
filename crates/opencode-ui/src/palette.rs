@@ -569,7 +569,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
             neutral_shadow: pick("alpha-dark-40", "alpha-dark-10"),
             submit: c("background-bg-icon-button-contrast"),
             submit_ring: pick("alpha-light-40", "grey-800"),
-            submit_text: pick("text-text-inverse", "text-text-contrast"),
+            submit_text: fork::readable_on(c("background-bg-icon-button-contrast"), pick("text-text-inverse", "text-text-contrast"), pick("text-text-contrast", "text-text-inverse")),
             contrast_text: c("text-text-contrast"), focus: c("border-border-focus"), dot: c("grey-300"),
         },
     }
