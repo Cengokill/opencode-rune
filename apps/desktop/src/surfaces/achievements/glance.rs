@@ -8,7 +8,7 @@ use rune::{Tracked, Tx};
 
 use super::report::{self, Hint, did, signal};
 use super::store;
-use crate::mcp::McpHost as _;
+use opencode_feature_mcp::McpHost as _;
 use crate::panels::SessionPane;
 use crate::switcher::SwitcherMode;
 use crate::{App, Route};

@@ -4,7 +4,6 @@
 //   3. Compact temporal strip (`Added` | `Total` | `Cache`) (`tab_charts.js`)
 //   4. Full granular Ledger (`Session` vs `Setup & rules`) (`tab_ledger.js`)
 
-const { tr } = require("./i18n");
 const ui = require("@opencode/ui");
 const palette = require("./palette");
 const sprites = require("./sprites");
@@ -75,13 +74,12 @@ function newState() {
         rawOpenSeq: 0,
         rawOpening: 0,
         rawModal: null,
-        export: { kind: "idle" },
         db: Object.create(null),
         cache: sprites.newCache(),
         lastLoaded: Object.create(null),
         lastSid: "",
         _derived: null,
-        _mapCache: null,
+        _mapTreeCache: null,
         _binsCache: null,
     };
 }
@@ -106,10 +104,12 @@ function readyImageInfo(env, slot, info) {
 function getDerived(state, snap) {
     if (state._derived && state._derived.snap === snap) return state._derived;
     const smallSet = computeSmallSet(snap);
-    const denom = snap.measured > 0 ? snap.measured : Math.max(1, snap.estTotal);
+    const activeTok = snap.measured > 0 ? snap.measured : snap.estTotal;
+    const isEst = !(snap.measured > 0) && snap.estTotal > 0;
+    const denom = Math.max(1, activeTok);
     const suppressed = snap.reconcile.kind === "mismatch";
     const useDisp = snap.measured > 0 && !suppressed;
-    const railDenom = snap.limit && snap.limit > 0 ? Math.max(snap.limit, snap.measured) : Math.max(1, snap.measured);
+    const railDenom = snap.limit && snap.limit > 0 ? Math.max(snap.limit, activeTok) : Math.max(1, activeTok);
     const safeD = Math.max(1, railDenom);
 
     const railSegs = [];
@@ -146,13 +146,15 @@ function getDerived(state, snap) {
     const notchRatio = hasNotch ? snap.compactionTrigger / safeD : 0;
     const hasOtherRow = snap.reconcile.kind === "under" && snap.unattributedTok >= Math.max(400, denom * 0.015);
     const hasMediaRow = snap.media.count > 0 && !hasMediaBucket;
-    const hasUnattrTile = snap.unattributedTok > 0 && snap.unattributedTok / Math.max(1, snap.measured) >= 0.015;
+    const hasUnattrTile = snap.unattributedTok > 0 && snap.unattributedTok / denom >= 0.015;
     const showCache = snap.measured > 0 && (snap.cacheStepCount > 1 || snap.cacheRead > 0);
     const cacheLow = snap.cacheStepCount >= 3 && snap.sessCachePct < 50;
 
     const d = {
         snap,
         smallSet,
+        activeTok,
+        isEst,
         denom,
         suppressed,
         useDisp,
@@ -178,14 +180,23 @@ function getDerived(state, snap) {
 // MAIN UNIFIED PANEL
 // ============================================================================
 function buildCacheHelp(env, snap) {
-    const writeNote = snap.sessCacheWrite > 0 ? tr("writeNote", { tok: analyze.fmtTok(snap.sessCacheWrite) }) : "";
-    const scopeLbl = snap.compacted ? tr("sinceCompaction") : tr("fullSession");
-    const stepLbl = tr(snap.cacheStepCount === 1 ? "requestOne" : "requestMany", { n: snap.cacheStepCount });
-    const missBit = snap.cacheMissCount > 0 ? tr(snap.cacheMissCount === 1 ? "missOne" : "missMany", { n: snap.cacheMissCount }) : "";
-    return tr("cacheHelp", { scope: scopeLbl, steps: stepLbl, read: fmtNum(env, snap.sessCacheRead), fresh: fmtNum(env, snap.sessCacheIn), write: writeNote, last: snap.cachePct, miss: missBit });
+    const I18n = env.I18n;
+    const scope = I18n.T(snap.compacted ? "tab.cache.scope.compaction" : "tab.cache.scope.session");
+    const requests = I18n.T("tab.cache.request", { count: snap.cacheStepCount });
+    const header = I18n.T("tab.cache.helpHeader", { scope, requests });
+    const breakdown = compact([
+        I18n.T("tab.cache.read", { tokens: fmtNum(env, snap.sessCacheRead) }),
+        I18n.T("tab.cache.fresh", { tokens: fmtNum(env, snap.sessCacheIn) }),
+        snap.sessCacheWrite > 0 && I18n.T("tab.cache.write", { tokens: analyze.fmtTok(snap.sessCacheWrite) }),
+    ]).join(" \u00b7 ");
+    const lastLine = snap.cacheMissCount > 0
+        ? I18n.T("tab.cache.lastRequestMiss", { pct: snap.cachePct, misses: I18n.T("tab.cache.miss", { count: snap.cacheMissCount }) })
+        : I18n.T("tab.cache.lastRequest", { pct: snap.cachePct });
+    return `${header}\n${breakdown}\n${lastLine}`;
 }
 
 function buildCacheBtn(env, view, snap, cacheActive, cacheLow, compactRow) {
+    const label = env.I18n.T("tab.cacheHit", { pct: snap.sessCachePctText });
     return ui.row(
         {
             key: "u-cache-btn",
@@ -196,7 +207,7 @@ function buildCacheBtn(env, view, snap, cacheActive, cacheLow, compactRow) {
             align: "center",
             hover: "surface-hover",
             hoverTransition: 0.18,
-            label: tr("cacheHit", { pct: snap.sessCachePctText }),
+            label,
             help: buildCacheHelp(env, snap),
             onPress: view.Handler(() => {
                 env.state.timeMode = cacheActive ? "added" : "cache";
@@ -204,7 +215,7 @@ function buildCacheBtn(env, view, snap, cacheActive, cacheLow, compactRow) {
             }),
         },
         [
-            ui.text(tr("cacheHit", { pct: snap.sessCachePctText }), {
+            ui.text(label, {
                 ...(compactRow ? MICRO : LINE),
                 tabular: true,
                 color: cacheLow ? "status-warning" : cacheActive ? "text-chrome" : "text-faint",
@@ -233,6 +244,7 @@ function panel(env, view, props) {
     const snap = analyze.load(env, env.state.db, sid, session);
     const derived = getDerived(env.state, snap);
 
+    const isMobile = props.placement === "mobile";
     const width = props.width || 440;
     const padX = width < 380 ? 14 : 20;
     const innerW = Math.max(210, Math.floor(width - padX * 2));
@@ -241,11 +253,10 @@ function panel(env, view, props) {
     const timeMode = env.state.timeMode;
     const rawOpen = !!env.state.rawModal;
     const rawOpening = !!env.state.rawOpening;
-    const exporting = env.state.export.kind === "exporting" && env.state.export.sessionId === sid;
 
     // Resolve shared SVG sprites ONCE per render (2–3 bridge calls instead of 30+ per tile).
     const showContent = snap.source !== "loading" && snap.source !== "error" && !(snap.reconcile.kind === "no_request" && snap.baseEstTok <= 0);
-    const showMap = showContent && !derived.suppressed && snap.measured > 0;
+    const showMap = showContent && !derived.suppressed && derived.activeTok > 0;
     const showSteps = showContent && snap.steps.length > 0;
     const needHatch = showContent && ((showMap && derived.hasUnattrTile) || derived.hasOtherRow);
     const sheenImg = showMap ? readyImageInfo(env, "shared-sheen", sprites.sheenState(env.Images, env.state.cache, pal)) : null;
@@ -257,7 +268,7 @@ function panel(env, view, props) {
     const refreshErr = snap.source !== "error" ? analyze.refreshError(env.state.db, sid) : null;
 
     // Outer memo short-circuits the entire panel in 1 hit when an update only touched `rawDialog`.
-    const outerVer = `${snap.rev}:${refreshErr || ""}:${pal.key}:${localeId}:${padX}:${innerW}:${sel || ""}:${hov || ""}:${timeMode}:${env.state.showAllRev}:${rawOpen ? 1 : 0}:${rawOpening ? 1 : 0}:${exporting ? 1 : 0}:${sheenImg || 0}:${hatchImg || 0}:${dotImg || 0}:${totalImg || 0}:${compactMenu.stamp(env, sid)}`;
+    const outerVer = `${snap.rev}:${refreshErr || ""}:${pal.key}:${localeId}:${isMobile ? 1 : 0}:${padX}:${innerW}:${sel || ""}:${hov || ""}:${timeMode}:${env.state.showAllRev}:${rawOpen ? 1 : 0}:${rawOpening ? 1 : 0}:${sheenImg || 0}:${hatchImg || 0}:${dotImg || 0}:${totalImg || 0}:${compactMenu.stamp(env, sid)}`;
     const contentNode = view.Memo("ctx-panel-content", outerVer, () => {
         const { smallSet, showCache, cacheLow } = derived;
         const focusKey = hov || sel;
@@ -269,22 +280,29 @@ function panel(env, view, props) {
         // 1. HEADER (hover-independent top row & stacked cache row) + NEEDLE RAIL
         const headTop = view.Memo(
             "ctx-head-top",
-            `${snap.rev}:${sid ? 1 : 0}:${pal.key}:${localeId}:${narrowTok ? 1 : 0}:${inlineCache ? 1 : 0}:${cacheActive ? 1 : 0}:${rawOpen ? 1 : 0}:${rawOpening ? 1 : 0}:${exporting ? 1 : 0}`,
+            `${snap.rev}:${sid ? 1 : 0}:${pal.key}:${localeId}:${narrowTok ? 1 : 0}:${inlineCache ? 1 : 0}:${cacheActive ? 1 : 0}:${rawOpen ? 1 : 0}:${rawOpening ? 1 : 0}`,
             () => {
-                const pctNum = snap.usagePct != null ? snap.usagePct : 0;
-                const heroHelp = snap.limit
-                    ? tr("heroTokens", { used: fmtNum(env, snap.measured), limit: fmtNum(env, snap.limit) })
-                    : tr("heroTokensNoLimit", { used: fmtNum(env, snap.measured) });
-                const warnTag = snap.overflow ? ui.text(tr("overLimit"), { ...MICRO, color: "status-danger-strong", noWrap: true }) : null;
+                const { activeTok, isEst } = derived;
+                const prefix = isEst ? "~" : "";
+                const activePct = snap.usagePct != null ? snap.usagePct : snap.estPct;
+                const pctNum = activePct != null ? activePct : 0;
+                const tokCount = snap.limit
+                    ? `${prefix}${fmtNum(env, activeTok)} / ${fmtNum(env, snap.limit)}`
+                    : `${prefix}${fmtNum(env, activeTok)}`;
+                const tokensLine = `${env.I18n.T("usage.tokens")}: ${tokCount}`;
+                const heroHelp = activePct != null
+                    ? `${env.I18n.T("usage.contextUsed")}: ${prefix}${activePct}%\n${tokensLine}`
+                    : tokensLine;
+                const warnTag = snap.overflow ? ui.text(env.I18n.T("tab.overLimit"), { ...MICRO, color: "status-danger-strong", noWrap: true }) : null;
                 const hGap = (w) => ui.box({ w, h: 1, shrink: false });
                 const tokLabel = snap.limit
-                    ? (narrowTok ? analyze.fmtTok(snap.measured) : `${analyze.fmtTok(snap.measured)} / ${analyze.fmtTok(snap.limit)}`)
+                    ? (narrowTok ? `${prefix}${analyze.fmtTok(activeTok)}` : `${prefix}${analyze.fmtTok(activeTok)} / ${analyze.fmtTok(snap.limit)}`)
                     : "";
                 return ui.row({ w: "full", align: "center", justify: "between", gap: 8 }, [
-                    ui.row({ align: "center", gap: 0, help: heroHelp, shrink: true, minW: 0 }, compact([
+                    ui.row({ align: "center", gap: 0, help: heroHelp, shrink: true, minW: 0, clip: true }, compact([
                         ui.progressCircle({ appearance: "indicator", size: 16, strokeWidth: 2, percentage: pctNum, overlay: "surface-press" }),
                         hGap(7),
-                        ui.text(snap.usagePct != null ? `${snap.usagePct}%` : analyze.fmtTok(snap.measured), {
+                        ui.text(activePct != null ? `${prefix}${activePct}%` : `${prefix}${analyze.fmtTok(activeTok)}`, {
                             size: 16,
                             weight: "medium",
                             lineHeight: 20,
@@ -318,7 +336,7 @@ function panel(env, view, props) {
                                 hoverTransition: 0.18,
                                 onPress: sid === "" ? undefined : view.Handler(() => openRawModal(env, sid)),
                             },
-                            [ui.text(tr("raw"), { size: 11, color: rawOpen ? "text-chrome" : "text-faint", opacity: rawOpening ? 0.45 : 1, noWrap: true })]
+                            [ui.text(env.I18n.T("tab.raw"), { size: 11, color: rawOpen ? "text-chrome" : "text-faint", opacity: rawOpening ? 0.45 : 1, noWrap: true })]
                         ),
                         ui.row(
                             {
@@ -330,11 +348,11 @@ function panel(env, view, props) {
                                 radius: 4,
                                 hover: "surface-hover",
                                 hoverTransition: 0.18,
-                                label: tr("exportJson"),
-                                help: tr("exportJson"),
-                                onPress: exporting || sid === "" ? undefined : view.Handler(() => getExporter().startExport(env, sid, bump)),
+                                label: env.I18n.T("tab.exportJson"),
+                                help: env.I18n.T("tab.exportJson"),
+                                onPress: sid === "" ? undefined : view.Handler(() => getExporter().startExport(env, sid)),
                             },
-                            [ui.icon("download", { size: 13, color: "icon-weak", opacity: exporting || sid === "" ? 0.45 : 1 })]
+                            [ui.icon("download", { size: 13, color: "icon-weak", opacity: sid === "" ? 0.45 : 1 })]
                         ),
                     ]),
                 ]);
@@ -342,7 +360,7 @@ function panel(env, view, props) {
         );
 
         let railNode;
-        if (!derived.suppressed && snap.measured > 0) {
+        if (!derived.suppressed && derived.activeTok > 0) {
             const segs = derived.railSegs;
             let railHiMask = 0;
             if (focusKey != null) {
@@ -351,7 +369,7 @@ function panel(env, view, props) {
                 }
             }
             const railMode = focusKey == null ? 0 : (hov ? 2 : 1);
-            railNode = view.Memo("ctx-rail", `${snap.rev}:${pal.key}:${railMode}:${railHiMask}`, () => {
+            railNode = view.Memo("ctx-rail", `${snap.rev}:${pal.key}:${localeId}:${railMode}:${railHiMask}`, () => {
                 const segNodes = [];
                 for (let i = 0; i < segs.length; i++) {
                     const seg = segs[i];
@@ -375,7 +393,7 @@ function panel(env, view, props) {
                         w: "full",
                         h: 8,
                         shrink: false,
-                        help: snap.compactionTrigger ? tr("compactTick", { tok: analyze.fmtTok(snap.compactionTrigger) }) : undefined,
+                        help: snap.compactionTrigger ? env.I18n.T("tab.rail.compactionTrigger", { tokens: analyze.fmtTok(snap.compactionTrigger) }) : undefined,
                     },
                     compact([
                         ui.box({ pin: { left: 0, right: 0, top: 2 }, h: 4, radius: 1.5, fill: "surface-2" }),
@@ -396,12 +414,24 @@ function panel(env, view, props) {
 
         const headCache = stackCache
             ? view.Memo("ctx-head-cache", `${snap.rev}:${pal.key}:${localeId}:${cacheActive ? 1 : 0}`, () => {
-                const warnTag = snap.overflow ? ui.text(tr("overLimit"), { ...MICRO, color: "status-danger-strong", noWrap: true }) : null;
+                const warnTag = snap.overflow ? ui.text(env.I18n.T("tab.overLimit"), { ...MICRO, color: "status-danger-strong", noWrap: true }) : null;
                 return ui.row({ w: "full", align: "center", justify: "between", gap: 6 }, compact([buildCacheBtn(env, view, snap, cacheActive, cacheLow, true), warnTag]));
             })
             : null;
 
-        const header = ui.col({ key: "u-head", w: "full", gap: stackCache ? 6 : 8 }, compact([headTop, railNode, headCache]));
+        const hasPct = snap.usagePct != null || snap.estPct != null;
+        const mobileHdr = isMobile
+            ? view.Memo("ctx-mobile-hdr", `${pal.key}:${localeId}:${showMap ? 1 : 0}:${hasPct ? 1 : 0}`, () =>
+                ui.row({ w: "full", align: "center" }, [
+                    ui.text(
+                        !showMap && hasPct ? env.I18n.T("usage.contextUsed") : env.I18n.T("tab.title"),
+                        { ...SUB, color: "text-muted", noWrap: true }
+                    ),
+                ])
+            )
+            : null;
+
+        const header = ui.col({ key: "u-head", w: "full", gap: stackCache ? 6 : 8 }, compact([mobileHdr, headTop, railNode, headCache]));
 
         // 2. LOADING / ERROR / EMPTY / CONTENT
         const body = [];
@@ -411,49 +441,51 @@ function panel(env, view, props) {
         );
         if (snap.source === "loading") {
             body.push(statusCard("u-loading", 32, 6, [
-                ui.text(tr("reading"), { ...SUB, color: "text-muted" }),
+                ui.text(env.I18n.T("tab.loading"), { ...SUB, color: "text-muted" }),
             ]));
         } else if (snap.source === "error") {
+            const retryLabel = env.I18n.T("action.retry");
             body.push(statusCard("u-error", 28, 8, compact([
-                ui.text(tr("loadFailed"), { ...LINE_MED, color: "text-chrome" }),
-                snap.note && ui.text(snap.note, { ...MICRO, color: "text-faint", wrap: true, w: "full", minW: 0, shrink: true }),
+                ui.text(env.I18n.T("tab.error.title"), { ...LINE_MED, color: "text-chrome" }),
+                snap.note && ui.text(analyze.formatError(env, snap.note), { ...MICRO, color: "text-faint", wrap: true, w: "full", minW: 0, shrink: true }),
                 ui.row(
-                    { role: "button", h: 24, px: 10, center: true, radius: 4, fill: "surface-2", hover: "surface-hover", label: tr("retry"), onPress: view.Handler(() => { analyze.retry(env.state.db, sid); bump(env); }) },
-                    [ui.text(tr("retry"), { ...MICRO, color: "text-chrome" })]
+                    { role: "button", h: 24, px: 10, center: true, radius: 4, fill: "surface-2", hover: "surface-hover", label: retryLabel, onPress: view.Handler(() => { analyze.retry(env.state.db, sid); bump(env); }) },
+                    [ui.text(retryLabel, { ...MICRO, color: "text-chrome" })]
                 ),
             ])));
         } else if (snap.reconcile.kind === "no_request" && snap.baseEstTok <= 0) {
             body.push(statusCard(undefined, 32, 4, [
-                ui.text(tr("none"), { ...LINE_MED, color: "text-chrome" }),
-                ui.text(tr("noneHint"), { ...SUB, color: "text-muted" }),
+                ui.text(env.I18n.T("tab.empty.title"), { ...LINE_MED, color: "text-chrome" }),
+                ui.text(env.I18n.T("tab.empty.description"), { ...SUB, color: "text-muted" }),
             ]));
         } else {
             const menu = compactMenu.section(env, view, sid, snap);
             if (menu) body.push(menu);
             if (refreshErr) {
                 body.push(
-                    view.Memo("ctx-refresh-err", `${pal.key}:${refreshErr}`, () =>
-                        ui.row(
+                    view.Memo("ctx-refresh-err", `${pal.key}:${localeId}:${refreshErr}`, () => {
+                        const retryLabel = env.I18n.T("action.retry");
+                        return ui.row(
                             { w: "full", minW: 0, px: 10, py: 6, gap: 8, align: "center", justify: "between", radius: 6, fill: "surface-1", border: "border-base", borderWidth: 0.5 },
                             [
-                                ui.text(tr("refreshFailed", { error: refreshErr }), { ...MICRO, color: "status-warning", wrap: true, w: "full", minW: 0, shrink: true, grow: 1 }),
+                                ui.text(env.I18n.T("tab.refreshFailed", { error: analyze.formatError(env, refreshErr) }), { ...MICRO, color: "status-warning", wrap: true, w: "full", minW: 0, shrink: true, grow: 1 }),
                                 ui.row(
-                                    { role: "button", h: 22, px: 8, center: true, radius: 4, fill: "surface-2", hover: "surface-hover", shrink: false, label: tr("retry"), onPress: view.Handler(() => { analyze.retry(env.state.db, sid); bump(env); }) },
-                                    [ui.text(tr("retry"), { ...MICRO, color: "text-chrome", noWrap: true })]
+                                    { role: "button", h: 22, px: 8, center: true, radius: 4, fill: "surface-2", hover: "surface-hover", shrink: false, label: retryLabel, onPress: view.Handler(() => { analyze.retry(env.state.db, sid); bump(env); }) },
+                                    [ui.text(retryLabel, { ...MICRO, color: "text-chrome", noWrap: true })]
                                 ),
                             ]
-                        )
-                    )
+                        );
+                    })
                 );
             }
             if (showMap) {
-                body.push(charts.buildMap(env, view, pal, snap, innerW, smallSet, sel, hov, sheenImg, hatchImg));
+                body.push(charts.buildMap(env, view, pal, localeId, snap, innerW, smallSet, sel, hov, sheenImg, hatchImg));
             } else if (derived.suppressed) {
                 body.push(
-                    view.Memo("ctx-mismatch", `${snap.rev}:${pal.key}`, () =>
+                    view.Memo("ctx-mismatch", `${snap.rev}:${pal.key}:${localeId}`, () =>
                         ui.col(
                             { w: "full", minW: 0, px: 12, py: 8, radius: 6, fill: "surface-1", border: "border-base", borderWidth: 0.5 },
-                            [ui.text(tr("exceed", { pct: snap.reconcile.overPct }), { ...MICRO, color: "status-warning", wrap: true, w: "full", minW: 0, shrink: true })]
+                            [ui.text(env.I18n.T("warning.mismatch", { pct: snap.reconcile.overPct }), { ...MICRO, color: "status-warning", wrap: true, w: "full", minW: 0, shrink: true })]
                         )
                     )
                 );
@@ -461,31 +493,31 @@ function panel(env, view, props) {
 
             if (snap.reconcile.kind === "drift") {
                 body.push(
-                    view.Memo("ctx-drift", `${snap.rev}:${pal.key}`, () =>
-                        ui.text(tr("drift", { pct: snap.reconcile.overPct }), { ...MICRO, color: "text-faint", wrap: true, w: "full", minW: 0, shrink: true })
+                    view.Memo("ctx-drift", `${snap.rev}:${pal.key}:${localeId}`, () =>
+                        ui.text(env.I18n.T("warning.drift", { pct: snap.reconcile.overPct }), { ...MICRO, color: "text-faint", wrap: true, w: "full", minW: 0, shrink: true })
                     )
                 );
             }
             if (showSteps) {
-                body.push(charts.buildTemporal(env, view, pal, snap, innerW, smallSet, focusKey, dotImg, totalImg));
+                body.push(charts.buildTemporal(env, view, pal, localeId, snap, innerW, smallSet, focusKey, dotImg, totalImg));
             }
 
-            const ledgerSection = (key, title, list, sum, includeFooter) => {
-                const secHdr = view.Memo(`ctx-lhdr-${key}`, `${snap.rev}:${pal.key}`, () =>
+            const ledgerSection = (key, titleKey, list, sum, includeFooter) => {
+                const secHdr = view.Memo(`ctx-lhdr-${key}`, `${snap.rev}:${pal.key}:${localeId}`, () =>
                     ui.row({ w: "full", h: 20, align: "center", justify: "between" }, [
-                        ui.text(title, { ...SUB, color: "text-muted" }),
-                        ui.text(analyze.fmtTok(sum), { ...MICRO, tabular: true, color: "text-faint" }),
+                        ui.text(env.I18n.T(titleKey), { ...SUB, color: "text-muted" }),
+                        ui.text(`${derived.isEst ? "~" : ""}${analyze.fmtTok(sum)}`, { ...MICRO, tabular: true, color: "text-faint" }),
                     ])
                 );
                 body.push(
                     ui.col({ key, w: "full", gap: 4 }, [
                         secHdr,
-                        ledger.buildLedgerCard(env, view, pal, snap, derived, list, innerW, includeFooter, sel, hov, hatchImg, openRawModal),
+                        ledger.buildLedgerCard(env, view, pal, localeId, snap, derived, list, innerW, includeFooter, sel, hov, hatchImg, openRawModal),
                     ])
                 );
             };
-            if (derived.sessionBuckets.length > 0) ledgerSection("sec-sess", tr("sectionSession"), derived.sessionBuckets, derived.sessionSum, derived.setupBuckets.length === 0);
-            if (derived.setupBuckets.length > 0) ledgerSection("sec-setup", tr("sectionSetup"), derived.setupBuckets, derived.setupSum, true);
+            if (derived.sessionBuckets.length > 0) ledgerSection("sec-sess", "stats.session", derived.sessionBuckets, derived.sessionSum, derived.setupBuckets.length === 0);
+            if (derived.setupBuckets.length > 0) ledgerSection("sec-setup", "ledger.setupAndRules", derived.setupBuckets, derived.setupSum, true);
         }
 
         return ui.col(
@@ -494,7 +526,7 @@ function panel(env, view, props) {
         );
     });
 
-    return ui.col({ key: "context-tab", w: "full", h: "full", pt: props.placement === "mobile" ? 0 : 6 }, [
+    return ui.col({ key: "context-tab", w: "full", h: "full", pt: isMobile ? 0 : 6 }, [
         ui.col({ key: "context-scroll", w: "full", grow: 1, minH: 0, scrollY: true }, [contentNode]),
     ]);
 }

@@ -8,6 +8,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use opencode_kit::async_task::block_on_fast;
 use opencode_kit::client::Server;
 use serde_json::{Value, json};
 
@@ -60,9 +61,8 @@ fn answer(mut stream: TcpStream, route: fn(&str, &str, &str) -> (u16, Value), lo
         "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         reply.len()
     );
-    let _ = stream.write_all(head.as_bytes());
-    let _ = stream.write_all(reply.as_bytes());
-    let _ = stream.flush();
+    // The client may have hung up: its own assertions say what it got.
+    stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(reply.as_bytes())).and_then(|()| stream.flush()).ok();
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn session_ids_follow_every_page() {
         }
     }
     let (server, log) = serve(route);
-    let ids = server.session_ids().unwrap();
+    let ids = block_on_fast(server.session_ids()).unwrap();
     assert_eq!(ids.len(), 203);
     assert_eq!(ids[0], "ses_0");
     assert_eq!(ids[202], "ses_202");
@@ -98,7 +98,7 @@ fn a_session_is_exported_with_its_messages_in_order() {
         }
     }
     let (server, _) = serve(route);
-    let doc = server.session_transfer("ses_a").unwrap().expect("the session exists");
+    let doc = block_on_fast(server.session_transfer("ses_a")).unwrap().expect("the session exists");
     assert_eq!(doc["info"]["id"], "ses_a");
     let ids: Vec<_> = doc["messages"].as_array().unwrap().iter().map(|m| m["info"]["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["msg_1", "msg_2"]);
@@ -110,7 +110,7 @@ fn a_missing_session_exports_nothing() {
         (404, json!({ "error": "not found" }))
     }
     let (server, _) = serve(route);
-    assert_eq!(server.session_transfer("ses_gone").unwrap(), None);
+    assert_eq!(block_on_fast(server.session_transfer("ses_gone")).unwrap(), None);
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn an_import_posts_the_whole_document() {
     }
     let (server, log) = serve(route);
     let doc = json!({ "info": { "id": "ses_a" }, "messages": [{ "info": { "id": "msg_1" } }] });
-    server.import_session(&doc).unwrap();
+    block_on_fast(server.import_session(&doc)).unwrap();
     let log = log.lock().unwrap();
     assert_eq!(log.len(), 1);
     let sent: Value = serde_json::from_str(&log[0].2).unwrap();
@@ -136,6 +136,6 @@ fn an_existing_session_is_refused() {
         (409, json!({ "error": "exists" }))
     }
     let (server, _) = serve(route);
-    let err = server.import_session(&json!({ "info": { "id": "ses_a" }, "messages": [] })).unwrap_err();
+    let err = block_on_fast(server.import_session(&json!({ "info": { "id": "ses_a" }, "messages": [] }))).unwrap_err();
     assert_eq!(err.status(), Some(409));
 }

@@ -168,13 +168,16 @@ pub fn tool(s: &App, ev: &PreparedToolEvent) {
         return;
     }
     let session = ev.session_id.as_str();
-    match &ev.payload {
+    // A session nobody watches sends only the tool's header (`PreparedToolEvent::payload`): nothing to count.
+    let Some(payload) = &ev.payload else { return };
+    match payload {
+        PreparedToolPayload::InputStarted(_) => {}
         PreparedToolPayload::Called(called) => {
             // A script counts by the tools it calls, known once it ends.
-            if let Some(name) = ev.payload.name().filter(|name| *name != "execute") {
+            if let Some(name) = payload.name().filter(|name| *name != "execute") {
                 used(s, session, name);
             }
-            if ev.payload.name() == Some("skill")
+            if payload.name() == Some("skill")
                 && let Some(name) = called.skill()
             {
                 signal(s, Signal::Skill { name });
@@ -182,8 +185,8 @@ pub fn tool(s: &App, ev: &PreparedToolEvent) {
             if called.command().is_some_and(is_test_command) {
                 begin(&ev.id, Awaited::Tests);
             }
-            if ev.payload.name() == Some("todowrite") {
-                begin(&ev.id, Awaited::Plan(plan(&crate::todos::parse(&called.input()))));
+            if payload.name() == Some("todowrite") {
+                begin(&ev.id, Awaited::Plan(plan(&opencode_feature_timeline_extras::todos::parse(&called.input()))));
             }
         }
         PreparedToolPayload::Finished(finish) => {

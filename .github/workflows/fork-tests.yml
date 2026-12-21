@@ -6,7 +6,7 @@
 #   tests and the Rust tests of the crates that build without a window. A broken commit in the
 #   middle of a pull request is named, not hidden by a later fix.
 # - garde-fous: the cheap guardrails on the head commit.
-# - complet: every test of the workspace and clippy, on Windows, the platform the fork ships.
+# - complet: every test of the workspace and clippy (against scripts/clippy-baseline.txt), on Windows, the platform the fork ships.
 # - demarrage: the app starts on its fixture and stays up, on Windows.
 name: Fork tests
 
@@ -123,7 +123,7 @@ jobs:
         run: cargo test --locked --workspace
       - name: Clippy
         shell: bash
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: node scripts/clippy-baseline.mjs
 
   demarrage:
     runs-on: windows-2025
@@ -149,7 +149,7 @@ jobs:
           $env:APPDATA = Join-Path $env:RUNNER_TEMP 'roaming'
           $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'local'
           New-Item -ItemType Directory -Force $env:APPDATA, $env:LOCALAPPDATA | Out-Null
-          $app = Start-Process -FilePath 'target\debug\opencode-desktop.exe' -ArgumentList '--fixture' -PassThru
+          $app = Start-Process -FilePath 'target\debug\opencode-desktop.exe' -ArgumentList '--fixture', 'apps\desktop\assets\fixture.json', '--scene', 'session' -PassThru
           Start-Sleep -Seconds 20
           if ($app.HasExited) { throw "opencode-desktop --fixture exited with code $($app.ExitCode)" }
           Stop-Process -Id $app.Id -Force

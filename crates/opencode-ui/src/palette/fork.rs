@@ -4,9 +4,12 @@ use rune_kit::Kit;
 
 use super::Pal;
 
+/// A kit built once for one of the default theme's looks.
+pub(crate) type KitSlot = std::sync::OnceLock<std::sync::Arc<Kit>>;
+
 /// CompositorWindows' controls (`VisualStyle.cpp`): capsule buttons of translucent white (black in
 /// the light appearance) with a 1 px rim, a blue primary, 8 pt fields and a pill segmented control.
-pub(super) fn compositor(k: &mut Kit, p: &Pal) {
+fn compositor(k: &mut Kit, p: &Pal) {
     if !crate::themes::all().get(p.theme).is_some_and(|i| i.id == crate::themes::COMPOSITOR) {
         return;
     }
@@ -24,8 +27,14 @@ pub(super) fn compositor(k: &mut Kit, p: &Pal) {
 }
 
 /// `glass.css`: the kit's own popups (selects, hover cards) frost while liquid glass is on.
-pub(super) fn frost_popups(k: &mut Kit) {
+fn frost_popups(k: &mut Kit) {
     if crate::style::glass() {
         k.metrics.popup_backdrop = Some(rune_kit::PopupBackdrop::frosted(22.0, crate::style::GLASS_FILL));
     }
+}
+
+/// Everything the fork changes in a kit, after official's own settings.
+pub(super) fn dress(k: &mut Kit, p: &Pal) {
+    frost_popups(k);
+    compositor(k, p);
 }

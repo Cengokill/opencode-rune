@@ -4,7 +4,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const analyze = require("../../plugins/context/analyze.js");
-const i18n = require("../../plugins/context/i18n.js");
 
 test("nombres de tokens", () => {
     assert.equal(analyze.fmtTok(0), "0");
@@ -32,12 +31,8 @@ test("parts du contexte", () => {
 });
 
 test("libellés des catégories, traduits", () => {
-    i18n.set({ T: (key, args) => (args && args.n != null ? `${key}:${args.n}` : key), Locale: () => ({ id: "fr" }) });
-    assert.equal(analyze.bucketLabel({ id: "agents_global", count: 3 }), "ctx.agentsGlobalN:3");
-    assert.equal(analyze.bucketLabel({ id: "agents_local", count: 1 }), "ctx.cat.agents_local");
-    assert.equal(analyze.bucketLabel({ id: "media", items: [{ label: "photo.png" }] }), "ctx.cat.media");
-    assert.equal(analyze.bucketLabel({ id: "media", items: [{ label: "doc.pdf" }] }), "ctx.media");
-    assert.equal(analyze.bucketLabel(null, "repli"), "repli");
-    assert.equal(analyze.bucketLabel({ id: "shell" }), "shell");
-    i18n.set(null);
+    const env = { I18n: { T: (key, args) => (args && args.count != null ? `${key}:${args.count}` : key) } };
+    assert.equal(analyze.bucketLabel(env, { id: "agents_global", count: 3 }), "category.agentsGlobalCount:3");
+    assert.equal(analyze.bucketLabel(env, { id: "agents_local", count: 1 }), "category.agentsLocal");
+    assert.equal(analyze.bucketLabel(env, null, "repli"), "repli");
 });

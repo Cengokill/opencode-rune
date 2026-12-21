@@ -128,7 +128,7 @@ function categoryRows(env, view, pal, snap, open) {
     for (let i = 0; i < listed.length; i++) {
         const { b, tok } = listed[i];
         const st = palette.cat(pal, b.id);
-        const label = analyze.bucketLabel(b, st.label, snap.media);
+        const label = analyze.bucketLabel(env, b, palette.catLabel(env, st), snap.media);
         rows.push(
             ui.row({ key: `cat-${b.id}`, w: "full", h: 24, gap: 8, align: "center" }, [
                 dot(st.dotHex),
@@ -143,7 +143,7 @@ function categoryRows(env, view, pal, snap, open) {
         rows.push(
             ui.row({ key: "cat-unattributed", w: "full", h: 24, gap: 8, align: "center" }, [
                 dot(st.dotHex),
-                ui.text(st.label, { ...LINE, color: "text-chrome", truncate: true, shrink: true, grow: 1, minW: 0 }),
+                ui.text(palette.catLabel(env, st), { ...LINE, color: "text-chrome", truncate: true, shrink: true, grow: 1, minW: 0 }),
                 endText(fmtTok(env, snap.unattributedTok), 56, { ...LINE, tabular: true, color: "text-muted", noWrap: true }),
                 endText(pctOf(env, snap.unattributedTok, limit), 52, { ...SMALL, tabular: true, color: "text-faint", noWrap: true, help: categoryHelp(env, snap.unattributedTok, limit, snap.measured), helpSide: "top" }),
             ])
@@ -178,7 +178,7 @@ function categoryRows(env, view, pal, snap, open) {
         for (let i = 0; i < groups.length; i++) {
             const b = groups[i].b;
             const st = palette.cat(pal, b.id);
-            const label = analyze.bucketLabel(b, st.label, snap.media);
+            const label = analyze.bucketLabel(env, b, palette.catLabel(env, st), snap.media);
             const isOpen = open.kind === "open" && open.id === b.id;
             rows.push(
                 ui.row(

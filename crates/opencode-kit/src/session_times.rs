@@ -74,7 +74,7 @@ impl Turns {
 impl Server {
     /// Every turn of `session`, oldest first. Pages of 200, smaller when one is too large, as
     /// [`Server::export_session`] reads them; only the rows' kinds and times are decoded.
-    pub fn turn_times(&self, session: &str) -> Result<Vec<TurnTime>, WireError> {
+    pub async fn turn_times(&self, session: &str) -> Result<Vec<TurnTime>, WireError> {
         let session = encode_component(session);
         let headers = [("X-OpenCode-Capabilities", MEDIA_CAPABILITY)];
         let mut turns = Turns::default();
@@ -89,6 +89,7 @@ impl Server {
                 };
                 let read = self
                     .exchange_with_limit("GET", &path, None, Some(Duration::from_secs(60)), &headers, 32 << 20)
+                    .await
                     .and_then(|answer| {
                         answer.decode_json_with("GET", &path, |bytes| serde_json::from_slice::<Page>(bytes).map_err(|e| e.to_string()))
                     });
