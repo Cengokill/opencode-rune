@@ -88,6 +88,12 @@ impl SecondClock {
         }
     }
 
+    /// Whether a region reads the second clock, so the next second is worth waking for.
+    #[inline]
+    pub fn is_wanted(&self) -> bool {
+        matches!(self.state, SecondClockState::Active { .. }) || self.observed_sec.get().is_some()
+    }
+
     /// Applies a planned [`SecondClockUpdate`] and clears the recorded reader observation.
     #[inline]
     pub fn apply(&mut self, update: SecondClockUpdate) {
@@ -95,3 +101,18 @@ impl SecondClock {
         self.observed_sec.set(None);
     }
 }
+
+/// Seconds until the clock labels next change (Cengokill's fork): the next whole second while
+/// `seconds` are counted, else the next minute for relative ages. A hidden window waits for
+/// nothing; showing it draws a frame that catches up.
+pub fn next_tick_delay(visible: bool, seconds: bool, now_ms: i64) -> Option<f64> {
+    if !visible {
+        return None;
+    }
+    let step = if seconds { 1_000 } else { 60_000 };
+    Some((step - now_ms.rem_euclid(step)) as f64 / 1_000.0)
+}
+
+#[cfg(test)]
+#[path = "second_clock_tests.rs"]
+mod tests;

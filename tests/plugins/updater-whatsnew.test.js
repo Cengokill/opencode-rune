@@ -1,4 +1,4 @@
-// What's New after an update: the fork's GitHub releases, read and filtered (plugins/updater/whatsnew.js).
+// What's New after an update: the fork's built-in release notes, read and filtered (plugins/updater/whatsnew.js).
 "use strict";
 
 const test = require("node:test");
@@ -6,11 +6,6 @@ const assert = require("node:assert/strict");
 const whatsnew = require("../../plugins/updater/whatsnew.js");
 
 const release = (tag, body, extra = {}) => ({ tag_name: tag, name: `Release ${tag}`, body, ...extra });
-
-test("les notes viennent des releases du fork", () => {
-    assert.match(whatsnew.RELEASES_URL, /^https:\/\/api\.github\.com\/repos\/Cengokill\/opencode-rune\/releases/);
-    assert.doesNotMatch(whatsnew.RELEASES_URL, /opencode\.ai/);
-});
 
 test("lecture et comparaison des versions", () => {
     assert.deepEqual(whatsnew.parse("v2026.12.5-2"), [2026, 12, 5, 2]);
@@ -64,32 +59,43 @@ test("un build local montre la release la plus récente quand on la demande", ()
     assert.deepEqual(whatsnew.releases(null, "2026.12.5", null, "fr", true), []);
 });
 
-test("au démarrage : rien pour une version inchangée ou un build local", () => {
-    assert.deepEqual(whatsnew.init({ version: "1", previousVersion: "1", published: true, enabled: true }), [{ status: "done" }, []]);
-    assert.deepEqual(whatsnew.init({ version: "2", previousVersion: "1", published: false, enabled: true })[1], [{ type: "mark-seen", version: "2" }]);
-    const [state, effects] = whatsnew.init({ version: "2", previousVersion: "1", published: true, enabled: true });
-    assert.equal(state.status, "loading");
-    assert.equal(effects[0].type, "load");
+test("les notes sont dans l'application, en français et en anglais, la plus récente d'abord", () => {
+    const notes = require("../../plugins/updater/notes.js");
+    assert.ok(notes.length > 0);
+    for (const item of notes) {
+        assert.ok(whatsnew.parse(item.tag_name), item.tag_name);
+        assert.match(item.body, /<!--\s*lang:fr\s*-->/);
+        assert.match(item.body, /<!--\s*lang:en\s*-->/);
+    }
+    const versions = notes.map((item) => whatsnew.parse(item.tag_name));
+    for (let i = 1; i < versions.length; i++) {
+        assert.equal(whatsnew.compare(versions[i - 1], versions[i]), 1);
+    }
 });
 
-test("une release chargée s'ouvre une fois, un échec la laisse non vue", () => {
-    const loading = { status: "loading", version: "2" };
-    const content = { releases: [{ version: "2" }] };
-    const [, opened] = whatsnew.transition(loading, { type: "loaded", content });
-    assert.deepEqual(opened.map((e) => e.type), ["abort-load", "mark-seen", "open"]);
-    const [, failed] = whatsnew.transition(loading, { type: "load.failed" });
-    assert.deepEqual(failed, [{ type: "abort-load" }]);
-    assert.deepEqual(whatsnew.transition({ status: "done" }, { type: "loaded", content }), [{ status: "done" }, []]);
+test("au démarrage : rien pour une version inchangée, pas de notes pour un build local", () => {
+    const notes = () => [release("v2", "deux")];
+    const input = { version: "2", previousVersion: "1", published: true, enabled: true, locale: "fr" };
+    assert.deepEqual(whatsnew.startup({ ...input, previousVersion: "2" }, notes), []);
+    assert.deepEqual(whatsnew.startup({ ...input, published: false }, notes), [{ type: "mark-seen", version: "2" }]);
+    assert.deepEqual(whatsnew.startup({ ...input, enabled: false }, notes), [{ type: "mark-seen", version: "2" }]);
+    assert.deepEqual(whatsnew.startup(input, notes).map((e) => e.type), ["mark-seen", "open"]);
+    assert.deepEqual(whatsnew.startup({ ...input, version: "3", previousVersion: "2" }, notes), [{ type: "mark-seen", version: "3" }]);
 });
 
-test("la fenêtre ouverte depuis le menu : une seule requête à la fois", () => {
-    let [state, effects] = whatsnew.show(whatsnew.CLOSED, { type: "requested" });
-    assert.equal(state.status, "loading");
-    assert.ok(effects.some((e) => e.type === "fetch-notes"));
-    [state, effects] = whatsnew.show(state, { type: "requested" });
-    assert.deepEqual(effects, [{ type: "open-dialog" }]);
-    [state] = whatsnew.show(state, { type: "notes.loaded", content: { releases: [{}] } });
+test("la fenêtre montre les notes, ou dit qu'il n'y en a pas", () => {
+    let [state, effects] = whatsnew.show(whatsnew.CLOSED, { type: "requested", content: { releases: [{}] } });
     assert.equal(state.status, "ready");
-    [state] = whatsnew.show({ status: "loading" }, { type: "notes.loaded", content: { releases: [] } });
+    assert.ok(effects.some((e) => e.type === "open-dialog"));
+    [state] = whatsnew.show(state, { type: "closed" });
+    assert.equal(state.status, "closed");
+    [state] = whatsnew.show(state, { type: "requested", content: { releases: [] } });
     assert.equal(state.status, "failed");
+});
+
+test("le générateur remplace la release de même tag et la met en tête", async () => {
+    const { withRelease, render } = await import("../../scripts/release-notes.mjs");
+    const out = withRelease([{ tag_name: "v2" }, { tag_name: "v1" }], { tag_name: "v1", n: 1 });
+    assert.deepEqual(out.map((r) => r.tag_name), ["v1", "v2"]);
+    assert.match(render([{ tag_name: "v1", name: "Un", body: "a\r\n<img src=x>b" }]), /"a",\s+"b"/);
 });

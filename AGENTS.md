@@ -57,6 +57,10 @@ The official app has no automated tests. This fork has them, and they run on eve
 - **Historical parity citations:** existing source comments and `scripts/cursor-allow.txt` entries cite `packages/ui/...` and pre-`#70567` `packages/app/...` / `packages/gui-plugins/...` paths for behaviour and cursor justification; keep those citations intact when maintaining `scripts/cursor-allow.txt`.
 - **Don't copy bugs:** keep a difference from historical web/Electron behaviour where the old behaviour was plainly a bug, and document why at the site.
 
+## Release notes (Cengokill's fork)
+
+What's New reads the notes built into the app (`plugins/updater/notes.js`), never the network. Before a release's tag, add its notes with `node scripts/release-notes.mjs <tag> <title> <notes.md>` (`<!-- lang:fr -->` and `<!-- lang:en -->` blocks) and commit the result.
+
 ## Achievements
 
 Every feature added to the app comes with an achievement tied to it, in the same change, almost always. Leave it out only when it would be of no use (a fix, a refactor, a setting nobody would go looking for) and say so in the pull request.

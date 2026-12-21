@@ -65,7 +65,7 @@ fn dome_layer(size: f32, radius: f32, peak: Color) -> El {
 }
 
 /// A resting project tile (`Body::Letter`, `Body::Full`, or `Body::Mark`).
-pub(crate) fn tile(pal: &Palette, body: Body<'_>, size: f32) -> El {
+pub(crate) fn tile(pal: &Palette, body: Body<'_>, size: f32, plate: bool) -> El {
     let radius = size * RADIUS;
     if pal.forced {
         let (fill, border, content) = match body {
@@ -97,6 +97,7 @@ pub(crate) fn tile(pal: &Palette, body: Body<'_>, size: f32) -> El {
     };
     let fill = match chosen {
         Some(v) => pal.avatars[v].0,
+        None if plate => Color::WHITE,
         None => face_fill(dark),
     };
     let content = match body {
@@ -223,12 +224,19 @@ pub(crate) fn adapt_monochrome(src: &crate::pixels::RgbaImage, dark: bool) -> Op
     Some(out)
 }
 
+/// Whether an image needs a white plate behind it (Cengokill's fork): in dark mode, an image with
+/// see-through pixels sits on white, as its ink is drawn for a light page.
+pub(crate) fn needs_white_plate(pal: &Palette, src: &crate::pixels::RgbaImage) -> bool {
+    pal.dark && !pal.forced && src.pixels().any(|p| p.0[3] < 250)
+}
+
 /// CPU-rasterized straight-alpha sRGB bytes for `Icons::unread_face` under `Finish::Dome`.
 pub(crate) fn unread_rgba(
     pal: &Palette,
     chosen: Option<usize>,
     logo: Option<(&[u8], u32, u32)>,
     mark: bool,
+    plate: bool,
     pt: f32,
     size: u32,
 ) -> Vec<u8> {
@@ -246,6 +254,8 @@ pub(crate) fn unread_rgba(
         }
     } else if let (false, Some(v)) = (logo.is_some(), chosen) {
         (srgb(pal.avatars[v].0), pal.avatars[v].0.a)
+    } else if plate {
+        ([1.0; 3], 1.0)
     } else if pal.dark {
         ([1.0; 3], 0.07)
     } else {
@@ -591,3 +601,7 @@ pub(crate) fn desktop_rgba(
     }
     Some(out)
 }
+
+#[cfg(test)]
+#[path = "keycap_tests.rs"]
+mod tests;
