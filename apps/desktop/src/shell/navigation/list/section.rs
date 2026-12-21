@@ -15,6 +15,7 @@ use super::super::view_model::{DateSection, HiddenMark, Section, SectionHeading,
 use super::super::state_mut;
 use crate::App;
 use crate::view::sidebar::project_head::{self, Place};
+use crate::view::sidebar::group_colors;
 use crate::view::sidebar::section_head;
 
 fn section_title(heading: &SectionHeading) -> String {
@@ -99,6 +100,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
         } else {
             hash_proj(&mut h, active_proj);
         }
+        s.kernel.slots.version(&group_colors::GROUP_COLORS).hash(&mut h);
         match heading {
             SectionHeading::Status(b) => (1u8, *b as u8).hash(&mut h),
             SectionHeading::Project { server, project_id, name, shelf } => (
@@ -151,7 +153,11 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
         let label = title;
         let has_leading = leading.is_some();
         let running_group = tray || matches!(heading, SectionHeading::Status(StatusBucket::Running));
-        let title_el = section_head::heading(label.clone(), section_head::heading_ink(p), (sec.collapsible && !tray).then_some(p.muted), has_leading);
+        // Cengokill's fork: a project's group wears its colour.
+        let title_el = match proj.filter(|_| matches!(heading, SectionHeading::Project { project_id: Some(_), .. })) {
+            Some(pr) => group_colors::pill(p, group_colors::color(s, &pr.id, &pr.directory), label.clone(), has_leading),
+            None => section_head::heading(label.clone(), section_head::heading_ink(p), (sec.collapsible && !tray).then_some(p.muted), has_leading),
+        };
         // Collapsed sections show their count badge after their name, and their rolled-up status
         // in the end slot, matching Manual's headers (`sections::header`).
         // Collapsed, Group by Status's Running keeps its name with only a spinner on the right.

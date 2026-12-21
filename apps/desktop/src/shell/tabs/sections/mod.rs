@@ -128,6 +128,7 @@ impl Feature<App> for SidebarSectionsFeature {
         builder.register_slot(&SECTIONS);
         builder.register_slot(&LIVE);
         builder.register_slot(&BAND_FOCUS);
+        builder.register_slot(&crate::view::sidebar::group_colors::GROUP_COLORS);
         builder.schedule(crate::tick::stage::REACT_SHELL, "sidebar-sections.poll", poll);
         // ⌘G gathers the selection before Find reads it as Find next (Find closed); the floating
         // drag preview draws in `SURFACE_POPOVER` (default key band `LOW`) above the sidebar's
@@ -502,6 +503,7 @@ pub(crate) fn listed_uids(s: &App) -> Vec<String> {
 pub fn restore(s: &mut App) {
     let ns = opencode_storage::window_namespace(&s.window.id);
     let own = crate::storage::json(&ns, ROW);
+    crate::view::sidebar::group_colors::restore(s, &ns);
     let shared = crate::storage::json(GLOBAL, ROW);
     let adopted = shared.is_none() && own.as_ref().is_some_and(|v| v["sections"].is_array());
     let saved = if adopted { own.as_ref() } else { shared.as_ref() };
