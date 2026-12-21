@@ -18,12 +18,12 @@ use crate::tabs::pins::{self, HiddenMark, PinColor, PinGroup, PinItem, PinRef};
 use opencode_i18n::t;
 use session_view::style::{DOT, DOT_BADGE, Dot, dot_color, status_dot};
 
-/// `sessions-stack` (`packages/ui/src/icons/catalog.ts:393`): Home's glyph in every layout
-/// (`packages/app/src/shell/titlebar/titlebar.tsx:427,438`, `opencode#66594`).
+/// Home's glyph in every layout: a house (Cengokill's fork). Official draws `sessions-stack`
+/// (`packages/ui/src/icons/catalog.ts:393`), which doesn't read as Home.
 pub(crate) static SESSIONS_STACK: Icon = Icon {
     name: "sessions-stack",
     view: 16.0,
-    body: r#"<path d="M3.5 3.5H12.5M1.5 5.5V12.5H14.5V5.5H12.5H3.5H1.5Z" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
+    body: r#"<path d="M2 7.25L8 2.25L14 7.25M3.5 6.25V13.5H12.5V6.25M6.5 13.5V9.5H9.5V13.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
 };
 
 /// Group marker colors matching `pinned-area.css` (`--pinned-group-bg` / `--pinned-group-border`)
