@@ -193,6 +193,38 @@ pub enum Variant {
     /// `contrast`: a contrast-filled Submit, on `bg-contrast` rather than Submit's
     /// `bg-icon-button-contrast` (the two differ in dark).
     Contrast,
+    /// Half of a split Submit button (Cengokill's fork): Submit's ink and washes, with the
+    /// split row drawing one face ([`submit_face`]) behind both halves.
+    Joined,
+}
+
+/// Half the dock button's height: the Compositor look's capsule.
+pub(super) const CAPSULE: f32 = 14.0;
+
+/// The ink on a Submit face: white on the Compositor look's blue.
+pub(super) fn submit_ink(p: &Pal) -> Color {
+    if opencode_ui::style::compositor() { Color::WHITE } else { p.q.submit_text }
+}
+
+/// The hover and press washes of a split Submit's halves: in the Compositor look, those of the
+/// blue Send capsule (`opencode_ui::widgets::submit_surface`).
+pub(super) fn joined_washes(p: &Pal) -> (Color, Color) {
+    if opencode_ui::style::compositor() { (Color::WHITE.alpha(0.10), Color::BLACK.alpha(0.18)) } else { (p.v2.contrast_hover, p.v2.contrast_pressed) }
+}
+
+/// The raised face of Submit and Contrast: `--v2-elevation-button-contrast` under the top-lit
+/// highlight (`--submit-highlight`, `lit`: brighter on dark's light Submit fill).
+pub(super) fn submit_face(p: &Pal, b: El, lit: f32) -> El {
+    let (y, blur, drop) = if p.dark { (1.0, 2.0, 0.4) } else { (1.0, 1.5, 0.2) };
+    let b = b.gradient(Color::WHITE.alpha(lit), Color::WHITE.alpha(0.0)).shadow(y, blur, Color::BLACK.alpha(drop)).box_shadow(Pal::ring_out(p.q.submit_ring));
+    // The rest of the elevation (`theme.css`): light's inner lit top and shaded bottom
+    // (`alpha-light-14`, `alpha-dark-6`), dark's lit top edge 0.5 pt up (`alpha-light-30`).
+    let inset = |y: f32, color: Color| Shadow { y, blur: 2.0, color, inset: true, ..Shadow::default() };
+    if p.dark {
+        b.box_shadow(Shadow { y: -0.5, color: Color::WHITE.alpha(0x4d as f32 / 255.0), ..Shadow::default() })
+    } else {
+        b.box_shadow(inset(1.0, Color::WHITE.alpha(0x24 as f32 / 255.0))).box_shadow(inset(-1.0, Color::BLACK.alpha(0x0f as f32 / 255.0)))
+    }
 }
 
 /// `button-v2` at normal dock scale (`28 pt` height, matching the composer toolbar).
@@ -203,8 +235,9 @@ pub fn button(p: &Pal, key: &str, label: &str, variant: Variant, hint: Option<&s
         // `bg-base`; the docks it sits on are `layer-01`, so it's laid over that instead.
         Variant::Neutral if p.dark && p.theme == 0 => (flat(Color::WHITE.alpha(0.06), p.layer1), p.text),
         Variant::Neutral => (p.q.neutral, p.text),
-        Variant::Submit => (p.q.submit, p.q.submit_text),
+        Variant::Submit => (p.q.submit, submit_ink(p)),
         Variant::Contrast => (p.contrast, p.q.contrast_text),
+        Variant::Joined => (Color::TRANSPARENT, submit_ink(p)),
     };
     let mut b = row()
         .key(key)
@@ -218,33 +251,45 @@ pub fn button(p: &Pal, key: &str, label: &str, variant: Variant, hint: Option<&s
         .fill(fill)
         .child(text(label.to_owned()).font(BUTTON).color(fg))
         .children(hint.map(|h| text(h.to_owned()).key("hint").font(BUTTON).color(fg).opacity(0.6)));
+    // Cengokill's fork, Compositor: Submit is the composer's blue Send capsule.
+    if opencode_ui::style::compositor() && variant == Variant::Submit {
+        let b = opencode_ui::widgets::submit_surface(b, p, live);
+        return if live { opencode_ui::style::glass_halo_ringed(b, key, CAPSULE) } else { b };
+    }
     // Disabled, as `button-v2` dims it: 0.4 for Submit and Contrast (`submit.css`), else 0.5.
-    let dim = if matches!(variant, Variant::Submit | Variant::Contrast) { 0.4 } else { 0.5 };
+    let dim = match variant {
+        Variant::Submit | Variant::Contrast => 0.4,
+        // The split row dims the whole button.
+        Variant::Joined => 1.0,
+        Variant::Ghost | Variant::Neutral => 0.5,
+    };
     // Submit and Contrast lay the contrast overlays over their dark fill (`submit.css`: dark's
     // Submit `--submit-hover` is `alpha-dark-8`; button.css's `contrast`); the rest the simple ones.
     let (hover, pressed) = match variant {
-        Variant::Submit if p.dark => (Color::BLACK.alpha(0x14 as f32 / 255.0), p.v2.contrast_pressed),
-        Variant::Submit | Variant::Contrast => (p.v2.contrast_hover, p.v2.contrast_pressed),
+        Variant::Joined if opencode_ui::style::compositor() => joined_washes(p),
+        Variant::Submit | Variant::Joined if p.dark => (Color::BLACK.alpha(0x14 as f32 / 255.0), p.v2.contrast_pressed),
+        Variant::Submit | Variant::Contrast | Variant::Joined => (p.v2.contrast_hover, p.v2.contrast_pressed),
         Variant::Ghost | Variant::Neutral => (p.hover, p.pressed),
     };
     b = if live { b.focus_default(p).hover(hover).press(pressed) } else { b.opacity(dim).disabled(true).focusable(false).hit().cursor(rune::Cursor::NotAllowed) };
     match variant {
         Variant::Ghost => {}
+        // Cengokill's fork: the Compositor capsule draws its own rim, without the lift's outer ring.
+        Variant::Neutral if opencode_ui::style::compositor() => {}
         Variant::Neutral => b = b.elevate(opencode_ui::toast::neutral_lift(p)),
         // `--v2-elevation-button-contrast` under the top-lit highlight (`--submit-highlight`,
         // brighter on dark's light Submit fill).
-        Variant::Submit | Variant::Contrast => {
-            let lit = if variant == Variant::Submit && p.dark { 0.6 } else { 0.2 };
-            let (y, blur, drop) = if p.dark { (1.0, 2.0, 0.4) } else { (1.0, 1.5, 0.2) };
-            b = b.gradient(Color::WHITE.alpha(lit), Color::WHITE.alpha(0.0)).shadow(y, blur, Color::BLACK.alpha(drop)).box_shadow(Pal::ring_out(p.q.submit_ring));
-            // The rest of the elevation (`theme.css`): light's inner lit top and shaded bottom
-            // (`alpha-light-14`, `alpha-dark-6`), dark's lit top edge 0.5 pt up (`alpha-light-30`).
-            let inset = |y: f32, color: Color| Shadow { y, blur: 2.0, color, inset: true, ..Shadow::default() };
-            b = if p.dark {
-                b.box_shadow(Shadow { y: -0.5, color: Color::WHITE.alpha(0x4d as f32 / 255.0), ..Shadow::default() })
-            } else {
-                b.box_shadow(inset(1.0, Color::WHITE.alpha(0x24 as f32 / 255.0))).box_shadow(inset(-1.0, Color::BLACK.alpha(0x0f as f32 / 255.0)))
-            };
+        Variant::Submit => b = submit_face(p, b, if p.dark { 0.6 } else { 0.2 }),
+        Variant::Contrast => b = submit_face(p, b, 0.2),
+        Variant::Joined => {}
+    }
+    // Cengokill's fork, Compositor: the neutral button keeps its colour in the same capsule,
+    // with the light under the pointer.
+    if opencode_ui::style::compositor() && variant == Variant::Neutral {
+        let rim = if p.dark { Color::WHITE } else { Color::BLACK };
+        b = b.radius(CAPSULE).border_gradient(1.0, rim.alpha(0.16), rim.alpha(0.08));
+        if live {
+            b = opencode_ui::style::glass_halo_ringed(b, key, CAPSULE);
         }
     }
     b
