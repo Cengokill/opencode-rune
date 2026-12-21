@@ -13,7 +13,7 @@ use opencode_ui::focus::split_half;
 use rune::{Direction, El, TextStyle, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
-use super::{DockHost, Variant, button, face_transition, ops, submit_face};
+use super::{CAPSULE, DockHost, Variant, button, face_transition, ops, submit_face, submit_ink};
 use crate::palette::{Elevate as _, Pal};
 
 const HINT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
@@ -231,7 +231,7 @@ fn permission_split_arrow(p: &Pal, live: bool) -> El {
         .center()
         .role("button")
         .label_static(t!("rune.permission.options"))
-        .child(icon(&ic::CHEVRON_DOWN, 14.0).color(p.q.submit_text));
+        .child(icon(&ic::CHEVRON_DOWN, 14.0).color(submit_ink(p)));
     if live {
         arrow.hover(p.v2.contrast_hover).press(p.v2.contrast_pressed)
     } else {
@@ -243,13 +243,20 @@ fn permission_split_arrow(p: &Pal, live: bool) -> El {
 fn permission_split_row(p: &Pal, main: El, arrow: El, live: bool) -> El {
     // One face behind both halves (Cengokill's fork), so no edge or gap shows where they meet:
     // only a short faint line.
+    let compositor = opencode_ui::style::compositor();
+    let (radius, line) = if compositor { (CAPSULE, 0.35) } else { (6.0, 0.18) };
     let face = row()
         .key("permission-split")
-        .radius(6.0)
+        .radius(radius)
         .fill(p.q.submit)
-        .child(split_half(main, p, 6.0, false))
-        .child(el().size(1.0, 28.0).center().child(el().size(1.0, 14.0).fill(p.q.submit_text.alpha(0.18))))
-        .child(split_half(arrow, p, 6.0, true));
+        .child(split_half(main, p, radius, false))
+        .child(el().size(1.0, 28.0).center().child(el().size(1.0, 14.0).fill(submit_ink(p).alpha(line))))
+        .child(split_half(arrow, p, radius, true));
+    if compositor {
+        // The composer's blue Send capsule, lit under the pointer across both halves.
+        let face = opencode_ui::widgets::submit_surface(face, p, live);
+        return if live { opencode_ui::style::glass_halo(face, "permission-split", radius) } else { face };
+    }
     let face = submit_face(p, face, if p.dark { 0.6 } else { 0.2 });
     if live { face } else { face.opacity(0.4) }
 }

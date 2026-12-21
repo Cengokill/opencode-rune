@@ -198,6 +198,14 @@ pub enum Variant {
     Joined,
 }
 
+/// Half the dock button's height: the Compositor look's capsule.
+pub(super) const CAPSULE: f32 = 14.0;
+
+/// The ink on a Submit face: white on the Compositor look's blue.
+pub(super) fn submit_ink(p: &Pal) -> Color {
+    if opencode_ui::style::compositor() { Color::WHITE } else { p.q.submit_text }
+}
+
 /// The raised face of Submit and Contrast: `--v2-elevation-button-contrast` under the top-lit
 /// highlight (`--submit-highlight`, `lit`: brighter on dark's light Submit fill).
 pub(super) fn submit_face(p: &Pal, b: El, lit: f32) -> El {
@@ -221,9 +229,9 @@ pub fn button(p: &Pal, key: &str, label: &str, variant: Variant, hint: Option<&s
         // `bg-base`; the docks it sits on are `layer-01`, so it's laid over that instead.
         Variant::Neutral if p.dark && p.theme == 0 => (flat(Color::WHITE.alpha(0.06), p.layer1), p.text),
         Variant::Neutral => (p.q.neutral, p.text),
-        Variant::Submit => (p.q.submit, p.q.submit_text),
+        Variant::Submit => (p.q.submit, submit_ink(p)),
         Variant::Contrast => (p.contrast, p.q.contrast_text),
-        Variant::Joined => (Color::TRANSPARENT, p.q.submit_text),
+        Variant::Joined => (Color::TRANSPARENT, submit_ink(p)),
     };
     let mut b = row()
         .key(key)
@@ -237,6 +245,11 @@ pub fn button(p: &Pal, key: &str, label: &str, variant: Variant, hint: Option<&s
         .fill(fill)
         .child(text(label.to_owned()).font(BUTTON).color(fg))
         .children(hint.map(|h| text(h.to_owned()).key("hint").font(BUTTON).color(fg).opacity(0.6)));
+    // Cengokill's fork, Compositor: Submit is the composer's blue Send capsule.
+    if opencode_ui::style::compositor() && variant == Variant::Submit {
+        let b = opencode_ui::widgets::submit_surface(b, p, live);
+        return if live { opencode_ui::style::glass_halo(b, key, CAPSULE) } else { b };
+    }
     // Disabled, as `button-v2` dims it: 0.4 for Submit and Contrast (`submit.css`), else 0.5.
     let dim = match variant {
         Variant::Submit | Variant::Contrast => 0.4,
@@ -260,6 +273,15 @@ pub fn button(p: &Pal, key: &str, label: &str, variant: Variant, hint: Option<&s
         Variant::Submit => b = submit_face(p, b, if p.dark { 0.6 } else { 0.2 }),
         Variant::Contrast => b = submit_face(p, b, 0.2),
         Variant::Joined => {}
+    }
+    // Cengokill's fork, Compositor: the neutral button keeps its colour in the same capsule,
+    // with the light under the pointer.
+    if opencode_ui::style::compositor() && variant == Variant::Neutral {
+        let rim = if p.dark { Color::WHITE } else { Color::BLACK };
+        b = b.radius(CAPSULE).border_gradient(1.0, rim.alpha(0.16), rim.alpha(0.08));
+        if live {
+            b = opencode_ui::style::glass_halo(b, key, CAPSULE);
+        }
     }
     b
 }
