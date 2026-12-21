@@ -347,8 +347,8 @@ pub(crate) fn toggle_context_popover(app: &mut App, anchor: &str, side: Side, tx
     crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Header);
 }
 
-/// The red of Claude Code's gauge, `#FD0002` in either theme.
-const GAUGE_RED: rune::Color = rune::Color { r: 253.0 / 255.0, g: 0.0, b: 2.0 / 255.0, a: 1.0 };
+/// The red of Claude Code's gauge, `#C83839` in either theme (measured on a capture of it).
+const GAUGE_RED: rune::Color = rune::Color { r: 200.0 / 255.0, g: 56.0 / 255.0, b: 57.0 / 255.0, a: 1.0 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum GaugeLevel {
@@ -365,19 +365,24 @@ fn gauge_level(percent: u32) -> GaugeLevel {
     }
 }
 
-/// The status bar's context gauge, a small bar like the Claude Code app's (Cengokill's fork, a
-/// deliberate difference from official's ring): empty with no context used, filling left to right
-/// with the share used; blue below 79%, orange below 90%, then Claude Code's red.
+/// The status bar's context gauge, a small pill like the Claude Code app's (Cengokill's fork, a
+/// deliberate difference from official's ring): a light grey track with the bar inset in it, empty
+/// with no context used and filling left to right; blue below 79%, orange below 90%, then red.
 pub(crate) fn context_bar(p: &Pal, percent: u32) -> El {
-    const W: f32 = 26.0;
+    const W: f32 = 24.0;
+    const H: f32 = 10.0;
+    const INSET: f32 = 2.0;
     let percent = percent.min(100);
     let ink = match gauge_level(percent) {
         GaugeLevel::Normal => p.interactive,
         GaugeLevel::High => p.warning,
         GaugeLevel::Full => GAUGE_RED,
     };
-    let fill = el().key("context-bar-fill").h_full().w_frac(percent as f32 / 100.0).radius(4.0).fill(ink).a11y_hidden();
-    row().key("context-bar").size(W, 8.0).radius(4.0).fill(p.q.layer4).clip_soft(0.0).a11y_hidden().child(fill)
+    let bar_h = H - 2.0 * INSET;
+    let bar_w = (W - 2.0 * INSET) * percent as f32 / 100.0;
+    let fill = el().key("context-bar-fill").size(bar_w, bar_h).radius(bar_h / 2.0).fill(ink).a11y_hidden();
+    // A wash of the text colour: light grey on a light theme, and still visible on a dark one.
+    row().key("context-bar").size(W, H).px(INSET).center_y().radius(H / 2.0).fill(p.text.alpha(0.11)).a11y_hidden().child(fill)
 }
 
 /// Compact 16 px `ProgressCircle` (`view: 14`, `stroke: 1.5`, `pal.q.layer4` track + `pal.icon`
