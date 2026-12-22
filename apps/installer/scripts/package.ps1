@@ -247,8 +247,7 @@ if ($Payload) {
             if ($cliReported -notmatch "(^|\sv?)$([regex]::Escape($cliVersion))$") { throw "bundled opencode-cli --version reported '$cliReported', expected '$cliVersion'" }
         }
     }
-    $toastIcon = if ($channel -eq 'stable') { 'apps/desktop/assets/icon-prod/art-512.png' } else { 'apps/desktop/assets/icon-dev/art-512.png' }
-    Copy-Item (Join-Path $root $toastIcon) (Join-Path $stage 'notification-icon.png')
+    Copy-Item (Join-Path $root 'apps/desktop/assets/icon-prod/art-512.png') (Join-Path $stage 'notification-icon.png')
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE')
     Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.md') (Join-Path $stage 'THIRD_PARTY_NOTICES.md')
 

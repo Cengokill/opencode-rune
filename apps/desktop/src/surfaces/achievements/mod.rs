@@ -11,7 +11,7 @@ pub mod events;
 mod glance;
 pub mod report;
 pub mod store;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "stories"))]
 mod story;
 pub mod view;
 
