@@ -412,6 +412,7 @@ impl App {
             crate::surfaces::browser::rpc::person_came(self, &id);
         }
         crate::achievements::report::sent(self, self.active_session_id().unwrap_or(""), &prompt);
+        crate::pickers::usage::record(self, &prompt);
         if prompt.command.is_some() {
             // `send_command` moves `composer_ext.attach.files` into `PendingExec` on send so
             // they never leak into the next prompt and restore cleanly if the command fails.

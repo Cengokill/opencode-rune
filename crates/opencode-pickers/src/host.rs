@@ -12,6 +12,7 @@ use rune::{El, Ime, KeyEvent, Side, TextEdit, Tx};
 use rune_knobs::Knobs;
 
 use super::hover::ModelHover;
+use super::agent_menu::{self, AgentMenu};
 use super::{ADD_PROJECT_KEY, Effort, Item, Kind, ModelAction, PickerItems, Pickers, Selection, hover, menu};
 
 pub(super) use models::cmp_provider_rank;
@@ -155,6 +156,7 @@ fn apply_menu_effect_ops(s: &mut dyn ops::HostOps, effect: menu::Effect, tx: &mu
             if let Some(opt) = scroll_option { tx.scroll_into_view_in("picker-scroll", format!("option-{opt}")); }
             tx.focus(key, ring);
         }
+        menu::Effect::Scroll(opt) => tx.scroll_into_view_in("picker-scroll", format!("option-{opt}")),
         menu::Effect::ReturnTrigger { key, ring } => {
             if key == Kind::Agent.key() && !s.picker_show_agent() {
                 s.composer_edit_mut().focused = true;
@@ -240,6 +242,14 @@ pub trait PickerHost: Sized + 'static {
     fn picker_model_opening(&mut self, _tx: &mut Tx) {}
     /// Lets a live host sync or retry the active workspace's agent catalog before listing agents.
     fn picker_agent_opening(&mut self, _tx: &mut Tx) {}
+    /// The agent menu is opening, not merely being cycled by its shortcut: loads what only the
+    /// menu shows.
+    fn picker_agent_menu_opening(&mut self, _tx: &mut Tx) {}
+    /// Subagents and skills to list with the agents, in a menu that is then searchable. A host
+    /// with none keeps Desktop's menu.
+    fn picker_agent_menu(&self) -> Option<AgentMenu> { None }
+    /// The person picked `key`, a subagent's or a skill's row, to mention in the message.
+    fn picker_agent_mention(&mut self, _key: &str, _tx: &mut Tx) {}
 
     /// The buttons beside the model search, in order: Manage models opens here; a host that can
     /// connect a provider puts Connect first.
@@ -365,6 +375,7 @@ pub trait PickerHost: Sized + 'static {
                 &selection.model.id,
                 || models::model_items(pk, &selection.model.key()),
             ),
+            // The primary agents alone, which the agent shortcut cycles.
             Kind::Agent => PickerItems::from_vec(
                 pk.catalog.agents.iter().map(|a| Item::new(a.clone(), capitalize(a))).collect(),
             ),
@@ -394,7 +405,25 @@ pub trait PickerHost: Sized + 'static {
     }
 
     fn picker_items(&self) -> PickerItems {
-        self.pickers().open().map_or_else(PickerItems::empty, |kind| self.picker_items_for(kind))
+        self.pickers().open().map_or_else(PickerItems::empty, |kind| self.picker_menu_items(kind))
+    }
+
+    /// What `kind`'s open list shows: the agent menu takes the host's subagents and skills, but in
+    /// a drawer, which has no field to search them with.
+    fn picker_menu_items(&self, kind: Kind) -> PickerItems {
+        if kind == Kind::Agent
+            && !self.picker_uses_drawer(kind)
+            && let Some(extra) = self.picker_agent_menu()
+        {
+            let pk = self.pickers();
+            let query = match &pk.menu {
+                menu::State::Menu { query: Some(q), .. } => q.as_str(),
+                _ => "",
+            };
+            let primaries = pk.catalog.agents.iter().map(|a| (a.clone(), capitalize(a)));
+            return PickerItems::from_vec(agent_menu::items(primaries, extra, query));
+        }
+        self.picker_items_for(kind)
     }
 
     /// The effort the model `key` would run with if picked now: "" for its default, or none
@@ -480,21 +509,23 @@ pub trait PickerHost: Sized + 'static {
         }
         if opening_agent {
             self.picker_agent_opening(tx);
+            self.picker_agent_menu_opening(tx);
         }
+        let searchable = kind == Kind::Agent && !self.picker_uses_drawer(kind) && self.picker_agent_menu().is_some();
         let item_keys: Vec<String> = if menu::MenuKind::from_kind(kind).is_some() {
-            self.picker_items_for(kind).iter().map(|i| i.key.clone()).collect()
+            self.picker_menu_items(kind).iter().map(|i| i.key.clone()).collect()
         } else {
             Vec::new()
         };
         let use_presets = self.picker_model_presets();
         let pk = self.pickers_mut();
         let was_filtered = pk.provider_filter.take().is_some();
-        let eff = menu::step(&mut pk.menu, menu::Event::Open { kind, gesture, items: &item_keys });
+        let eff = menu::step(&mut pk.menu, menu::Event::Open { kind, gesture, items: &item_keys, searchable });
         if was_filtered || pk.open() != Some(Kind::Model) || use_presets {
             pk.clear_items_cache();
         }
         *pk.search = TextEdit::new("");
-        pk.search.focused = false;
+        pk.search.focused = searchable;
         pk.staged.clear();
         pk.collapsed_providers.clear();
         pk.hover = hover::Hover::fresh();
@@ -530,7 +561,7 @@ pub trait PickerHost: Sized + 'static {
         pk.clear_items_cache();
         let eff = menu::step(
             &mut pk.menu,
-            menu::Event::Open { kind: Kind::Model, gesture: menu::Gesture::Keyboard(menu::EntryFocus::First), items: &[] },
+            menu::Event::Open { kind: Kind::Model, gesture: menu::Gesture::Keyboard(menu::EntryFocus::First), items: &[], searchable: false },
         );
         *pk.search = TextEdit::new("");
         pk.search.focused = false;
@@ -599,6 +630,11 @@ pub trait PickerHost: Sized + 'static {
         if kind == Kind::Project {
             if key != ADD_PROJECT_KEY { self.close_picker_with(menu::CloseReason::Picked, tx); }
             self.picker_choose_project(key, tx);
+            return;
+        }
+        if kind == Kind::Agent && (key.starts_with(agent_menu::SUBAGENT) || key.starts_with(agent_menu::SKILL)) {
+            self.close_picker_with(menu::CloseReason::Inserted, tx);
+            self.picker_agent_mention(key, tx);
             return;
         }
         if !self.apply_selection_for(kind, key) { return; }

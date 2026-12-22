@@ -24,8 +24,7 @@ fn card(p: &Pal, record: &Record, at: usize, tall: bool) -> El {
     let (name, how) = if known {
         (I18N.text(a.name), I18N.text(a.how).to_owned())
     } else {
-        let before = parent(at).map_or(a.name, |up| all()[up].name);
-        (t!("rune.achievements.unknown"), t!("rune.achievements.after", name = I18N.text(before)))
+        (t!("rune.achievements.unknown"), after(at))
     };
     let state = match (seen, record.earned(at)) {
         // The exact moment, seconds included (Cengokill's fork).
@@ -81,6 +80,12 @@ fn card(p: &Pal, record: &Record, at: usize, tall: bool) -> El {
         );
     }
     out.child(text(t!("rune.achievements.private")).font(SMALL).color(p.faint).wrap())
+}
+
+/// What a locked achievement says instead of its condition.
+pub(super) fn after(at: usize) -> String {
+    let before = all()[parent(at).unwrap_or(at)].name;
+    t!("rune.achievements.after", name = I18N.text(before))
 }
 
 fn progress(p: &Pal, have: u64, want: u64, tone: rune::Color) -> El {

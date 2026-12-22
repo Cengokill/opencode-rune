@@ -1114,6 +1114,8 @@ name = "opencode-feature-achievements"
 version = "0.0.1"
 dependencies = [
  "opencode-i18n",
+ "opencode-kit",
+ "opencode-search",
  "rune",
  "rustc-hash",
  "serde",

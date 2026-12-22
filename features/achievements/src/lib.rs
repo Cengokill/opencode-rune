@@ -7,10 +7,12 @@
 
 #![forbid(unsafe_code)]
 
+mod attached;
 mod catalog;
 pub mod icons;
 mod meter;
 mod record;
+mod search;
 mod signal;
 mod table;
 mod talk;
@@ -18,9 +20,11 @@ mod track;
 mod tree;
 mod words;
 
+pub use attached::{Attached, attached};
 pub use catalog::{Achievement, Branch, Goal, Grade, RANKS, Rank, Rule, all, find, parent, rank, total_points};
 pub use meter::Meter;
 pub use record::Record;
+pub use search::{Search, SearchEffect, SearchEvent, search};
 pub use signal::{Edit, End, Now, Plan, Sent, Signal};
 pub use track::Live;
 pub use tree::{Layout, Node, Seen, hidden, layout, seen, tally};

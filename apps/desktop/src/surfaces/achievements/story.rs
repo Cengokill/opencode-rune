@@ -23,7 +23,7 @@ fn show(s: &mut App, branch: Branch, earned: &[&str], chosen: &str) {
     let counts = [(Meter::Shortcuts, 7), (Meter::Projects, 3), (Meter::Compactions, 2), (Meter::Themes, 6), (Meter::Tabs, 8), (Meter::BrickScore, 640)];
     let record = Record::sample(earned, if earned.is_empty() { &[] } else { &counts }, *s.now_ms);
     let st = s.kernel.slots.get_mut(&super::ACHIEVEMENTS);
-    *st = super::State { branch, selected: find(chosen), sample: Some(record), ..super::State::default() };
+    *st = super::State { branch, chosen: find(chosen).map_or_else(Default::default, super::Chosen::Node), sample: Some(record), ..super::State::default() };
 }
 
 fn setup_default(s: &mut App) {

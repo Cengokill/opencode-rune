@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod agent_menu;
 mod cache;
 pub mod choices;
 mod chrome;
@@ -49,6 +50,7 @@ use rune::{TextEdit, Tracked};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
 
+pub use agent_menu::AgentMenu;
 pub use choices::{Choice, CommitTarget, DRAFT, SelectedEvent, SelectedKind, Selection, Selections};
 pub use effort::Effort;
 pub use flyout::EffortFlyout;
