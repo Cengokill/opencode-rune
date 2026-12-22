@@ -2,7 +2,8 @@
 //! each achievement opening the next ones. `opencode-feature-achievements` holds the catalogue
 //! and counts; here are the page, what the app reports to it, and the toast an achievement earns.
 
-#![forbid(unsafe_code)]
+// `deny`, not `forbid`: the story registration (`story.rs`) emits a linker section under `allow(unsafe_code)`.
+#![deny(unsafe_code)]
 
 pub mod announce;
 pub mod beacon;
@@ -10,13 +11,13 @@ pub mod events;
 mod glance;
 pub mod report;
 pub mod store;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "stories"))]
 mod story;
 pub mod view;
 
-use opencode_feature_achievements::{Branch, Record, Signal, icons};
+use opencode_feature_achievements::{Branch, Record, Search, Signal, icons};
 use opencode_kernel::{CommandEntry, Feature, KernelBuilder, Slot};
-use rune::{Icon, Tx};
+use rune::{Icon, TextEdit, Tx};
 use rune_kit::ZoomPan;
 
 use crate::{App, Route};
@@ -24,12 +25,24 @@ use crate::{App, Route};
 /// The page's glyph in the sidebar, the titlebar and on Home.
 pub static TROPHY: &Icon = &icons::TROPHY;
 
+/// The achievement the panel details.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Chosen {
+    /// Follows the latest one earned.
+    #[default]
+    Latest,
+    /// Picked in the tree, or gone to from elsewhere.
+    Node(usize),
+}
+
 /// One window's page.
 #[derive(Default)]
 pub struct State {
     pub branch: Branch,
-    /// The achievement the panel details; `None` follows the latest one earned.
-    pub selected: Option<usize>,
+    pub chosen: Chosen,
+    pub search: Search,
+    /// What the search field holds.
+    pub field: TextEdit,
     pub canvas: ZoomPan,
     /// A story's record, shown in place of the saved one.
     pub sample: Option<Record>,
@@ -37,12 +50,12 @@ pub struct State {
 
 impl State {
     /// Turns to `branch`, whose tree starts where it was made to, on achievement `selected`.
-    fn show(&mut self, branch: Branch, selected: Option<usize>) {
+    fn show(&mut self, branch: Branch, chosen: Chosen) {
         if self.branch != branch {
             self.canvas = ZoomPan::default();
         }
         self.branch = branch;
-        self.selected = selected;
+        self.chosen = chosen;
     }
 }
 
@@ -85,7 +98,7 @@ pub fn reveal(s: &mut App, at: usize, tx: &mut Tx) {
     }
     if let Some(a) = opencode_feature_achievements::all().get(at) {
         let st = s.kernel.slots.get_mut(&ACHIEVEMENTS);
-        st.show(a.branch, Some(at));
+        st.show(a.branch, Chosen::Node(at));
     }
 }
 

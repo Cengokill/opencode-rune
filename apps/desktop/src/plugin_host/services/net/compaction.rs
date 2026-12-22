@@ -26,6 +26,7 @@ fn valid_buffer(buffer: &str) -> bool {
 }
 
 pub(in super::super) fn set_compaction_spec(
+    origin_server: Option<&str>,
     change: spec::CompactionChange,
     options: Option<spec::ServerRequestOptions>,
     done: TypedCompleter<spec::WriteFileResult>,
@@ -51,11 +52,13 @@ pub(in super::super) fn set_compaction_spec(
     };
     dispatch_server(
         app_half,
+        origin_server,
         explicit_server,
         "/api/config".to_owned(),
-        move |srv, path| {
+        move |srv, path| Box::pin(async move {
             let res = if srv.is_local() {
                 srv.plugin_request("GET", &path, None, params.directory.as_deref(), &params.headers, params.timeout)
+                    .await
                     .and_then(|(status, json, _)| match json {
                         Some(json) if (200..300).contains(&status) => Ok(json),
                         _ => Err(format!("HTTP {status}")),
@@ -65,7 +68,7 @@ pub(in super::super) fn set_compaction_spec(
                 Err("The server runs on another machine".to_owned())
             };
             settle(&done, res);
-        },
+        }),
         move |error| settle(&refused, Err(error)),
     )
 }

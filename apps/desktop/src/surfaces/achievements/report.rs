@@ -1,6 +1,6 @@
 //! What the person does in the app, reported where it happens.
 
-use opencode_feature_achievements::{End, Now, Sent, Signal};
+use opencode_feature_achievements::{Attached, End, Now, Sent, Signal, attached};
 use opencode_kit::model::ModelRef;
 use opencode_kit::prompt::Prompt;
 use opencode_kit::quote::PromptComment;
@@ -94,13 +94,7 @@ pub fn sent(s: &App, session: &str, prompt: &Prompt) {
     }
     let directory = s.composer_directory();
     let (project, worktree) = place(s, &directory);
-    let image = |mime: &str| mime.starts_with("image/");
-    let attached = prompt.files.iter().filter(|f| f.mention.is_none()).filter_map(|f| f.inline.as_ref());
-    let (images, files) = attached.map(|f| f.mime.as_str()).chain(prompt.attachments.iter().filter(|a| a.mentions.is_empty()).map(|a| a.mime.as_str())).fold(
-        (0, 0),
-        |(images, files), mime| if image(mime) { (images + 1, files) } else { (images, files + 1) },
-    );
-    let mentions = prompt.files.iter().filter(|f| f.mention.is_some()).count() + prompt.attachments.iter().filter(|a| !a.mentions.is_empty()).count();
+    let Attached { images, files, mentions } = attached(prompt);
     signal(
         s,
         Signal::Sent(Sent {

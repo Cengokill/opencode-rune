@@ -19,6 +19,12 @@ struct Key {
     border: [u32; 4],
 }
 
+impl Shown {
+    pub(super) fn pixels(&self) -> &RgbaImage {
+        match self { Self::Tile(_, src) | Self::Mark(_, src) | Self::Vector(_, _, src) => src }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Tiles(HashMap<Key, Pixels>);
 
@@ -59,6 +65,7 @@ impl Icons {
             _ => (Art::Letter, None),
         };
         let mark = matches!(art, Art::Mark(_));
+        let plate = src.is_some_and(|s| keycap::needs_white_plate(pal, s));
         let (bg, border) = if mark { (pal.tile, pal.ring) } else { pal.avatars[variant] };
         let key = Key { art, px: size, dark: pal.dark, forced: pal.forced, bg: color(bg), border: color(border) };
         let mut cache = self.unread.borrow_mut();
@@ -67,13 +74,13 @@ impl Icons {
             let pixels = Pixels::new();
             let logo_buf = src.map(|s| {
                 let side = if mark { (size as f32 * 0.75).round().max(1.0) as u32 } else { size };
-                let adapted = keycap::adapt_monochrome(s, pal.dark)
+                let adapted = keycap::adapt_monochrome(s, pal.dark && !plate)
                     .and_then(|px| RgbaImage::from_raw(s.width(), s.height(), px));
                 let buf = Buf::from_rgba8(adapted.as_ref().unwrap_or(s)).resize(side, side).to_rgba8();
                 (buf, side, (size - side) / 2)
             });
             let logo_ref = logo_buf.as_ref().map(|(b, side, off)| (b.as_slice(), *side, *off));
-            let mut rgba = keycap::unread_rgba(pal, chosen, logo_ref, mark, PT, size);
+            let mut rgba = keycap::unread_rgba(pal, chosen, logo_ref, mark, plate, PT, size);
             for (i, p) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let dx = PT - (i as u32 % size) as f32 * PT / size as f32 - 0.5 * PT / size as f32;
                 let dy = (i as u32 / size) as f32 * PT / size as f32 + 0.5 * PT / size as f32;
@@ -84,15 +91,15 @@ impl Icons {
         });
         // Keep the face's usual outer-edge coverage (`Icons::mark` and `Icons::found_view`).
         // The unread mask changes the top-right corner, not the other three corners.
-        let mut tile = el().size(PT, PT).radius(PT * styles::RADIUS).pixels_fit(face, SurfaceFit::Fill);
+        let mut tile = el().size(PT, PT).radius(PT * styles::RADIUS).pixels_fit(face, SurfaceFit::Stretch);
         if src.is_none() {
             let name = if p.name.is_empty() { opencode_kit::path::basename(p.directory) } else { p.name };
             let first = name.chars().next().or_else(|| p.id.chars().next());
-            let letter = first.map_or_else(|| "?".into(), |c| c.to_uppercase().to_string());
+            let letter = initial_letter(first);
             let ink = keycap::letter_ink(pal, chosen);
-            tile = tile.center().child(text(letter).font(TextStyle::new(11.0, 560.0).lh(PT)).color(ink));
+            tile = tile.center().child(text(letter.as_str()).font(TextStyle::new(11.0, 560.0).lh(PT)).color(ink));
         }
-        keycap::lift(pal, tile, PT)
+        keycap::lift(pal, tile, PT).a11y_hidden()
     }
 }
 

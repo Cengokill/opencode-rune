@@ -8,12 +8,13 @@ use opencode_plugin_runtime::i18n::number as format_number;
 use opencode_plugin_runtime::ui_nodes::ring_icons;
 use opencode_plugin_spec::{NumberFormat, NumberNotation, NumberStyle};
 use opencode_ui::odometer::odometer_end;
+use opencode_ui::virtual_key::with_prefixed_key;
 use rune::{Align, El, Side, TextStyle, Tx, el, icon, row, text};
 
 use crate::App;
 use crate::palette::Pal;
+use crate::plugin_host::services::session::{UsageLookup, usage_lookup_for};
 use crate::plugin_host::{Overlay, dormant, requests};
-use crate::view::INSTANT;
 
 use super::{native_enabled, plugin_message, scoped, with_colon_key};
 
@@ -22,13 +23,34 @@ const RING_VIEW: f32 = 14.0;
 const RING_STROKE: f32 = 1.5;
 const RING_SIZE: f32 = 16.0;
 
+/// Header context meter reading: an empty session (`Zero`), a compacted session awaiting the
+/// next provider reply (`Unmeasured`), or a provider-reported step (`Measured`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum MeterReading {
+    Zero,
+    Unmeasured,
+    Measured { total: u64, percent: Option<u32> },
+}
+
+impl MeterReading {
+    fn total(self) -> Option<u64> {
+        match self {
+            Self::Zero => Some(0),
+            Self::Unmeasured => None,
+            Self::Measured { total, .. } => Some(total),
+        }
+    }
+}
+
 /// Usage metrics displayed in the header context ring (`indicator.tsx`).
 #[derive(Clone, Copy)]
 struct ContextUsage {
-    total: u64,
-    /// The model's context window, when the catalog knows it.
+    reading: MeterReading,
+    /// The last request's prompt (input and cache), the context panel's "used" (Cengokill's fork).
+    prompt: u64,
+    /// The model's context window, when the catalog knows it (Cengokill's fork, for the status bar).
     limit: Option<u64>,
-    percent: Option<u32>,
+
     cost: f64,
     show_cost: bool,
 }
@@ -56,40 +78,45 @@ pub(crate) fn context_snapshot(s: &App, sid: &str, t: Option<&Transcript>) -> Co
     let usage = context_usage(s, info, t);
     let open = rune::Tracked::untracked(&s.plugins).overlay.popover_open("context", "usage");
     let mut h = std::hash::DefaultHasher::new();
-    (
-        3u8,
-        info.id.as_str(),
-        usage.total,
-        usage.percent,
-        usage.cost.to_bits(),
-        usage.show_cost,
-        open,
-    )
-        .hash(&mut h);
+    (3u8, info.id.as_str(), usage.reading, usage.cost.to_bits(), usage.show_cost, open).hash(&mut h);
     ContextSnapshot { stamp: h.finish(), usage: Some(usage), open }
 }
 
 fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> ContextUsage {
     let transcript = t.or_else(|| rune::Tracked::untracked(&s.transcripts).get(info.id.as_str()));
-    let last = crate::plugin_host::services::session::last_usage_for(s, info, transcript);
-    let total = last.map_or(0u64, |(_, k)| {
-        k.input
-            .saturating_add(k.output)
-            .saturating_add(k.reasoning)
-            .saturating_add(k.cache_read)
-            .saturating_add(k.cache_write)
-    });
-    let usage_model = last.and_then(|(a, _)| a.model.as_ref());
+    let lookup = usage_lookup_for(s, info, transcript);
+    let usage_model = match lookup {
+        UsageLookup::Measured(a, _) => a.model.as_ref(),
+        UsageLookup::Compacted | UsageLookup::Empty => None,
+    };
     let usage_provider_id = usage_model.map(|m| m.provider.as_str()).filter(|v| !v.is_empty());
     let usage_model_id = usage_model.map(|m| m.id.as_str()).filter(|v| !v.is_empty());
 
     // Read catalog untracked; `plugins::version(s)` and `context_snapshot` carry `cat_stamp` / derived metrics.
     let catalog = s.composer_ext.pickers.catalog_untracked();
-    let limit = match (last, usage_provider_id, usage_model_id) {
-        (Some(_), Some(prov), Some(model)) => with_colon_key(prov, model, |key| catalog.limits.get(key).copied()).filter(|&limit| limit > 0),
+    // Cengokill's fork: the window itself too, for the status bar's figures.
+    let limit = match (usage_provider_id, usage_model_id) {
+        (Some(prov), Some(model)) => with_colon_key(prov, model, |key| catalog.limits.get(key).copied()).filter(|&limit| limit > 0),
         _ => None,
     };
-    let percent = limit.map(|limit| ((total as f64 / limit as f64) * 100.0).round().clamp(0.0, 100.0) as u32);
+    let prompt = match lookup {
+        UsageLookup::Measured(_, k) => prompt_tokens(k.input, k.cache_read, k.cache_write),
+        UsageLookup::Empty | UsageLookup::Compacted => 0,
+    };
+    let reading = match lookup {
+        UsageLookup::Empty => MeterReading::Zero,
+        UsageLookup::Compacted => MeterReading::Unmeasured,
+        UsageLookup::Measured(_, k) => {
+            let total = k
+                .input
+                .saturating_add(k.output)
+                .saturating_add(k.reasoning)
+                .saturating_add(k.cache_read)
+                .saturating_add(k.cache_write);
+            let percent = limit.map(|limit| percent_of(total, limit));
+            MeterReading::Measured { total, percent }
+        }
+    };
 
     // Spend anywhere in the family shows the cost, even on a free model; an unknown model too,
     // except OpenCode Go at zero spend (`indicator.tsx`).
@@ -105,15 +132,23 @@ fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> Context
         false
     } else if let Some(model_id) = model.filter(|m| !m.is_empty()) {
         let prov = provider.unwrap_or("");
-        with_colon_key(prov, model_id, |key| {
-            let listed = catalog.models.find_key(key).is_some_and(|m| m.provider() == prov && m.id() == model_id);
-            !listed || catalog.paid.contains(key)
-        })
+        catalog.models.find_first_ref(prov, model_id).is_none()
+            || with_colon_key(prov, model_id, |key| catalog.paid.contains(key))
     } else {
         true
     };
 
-    ContextUsage { total, limit, percent, cost, show_cost }
+    ContextUsage { reading, prompt, limit, cost, show_cost }
+}
+
+/// `used` as a whole percentage of `limit`, 0 to 100.
+fn percent_of(used: u64, limit: u64) -> u32 {
+    ((used as f64 / limit as f64) * 100.0).round().clamp(0.0, 100.0) as u32
+}
+
+/// What a request sent to the model: its new input and the cached one, without the reply.
+fn prompt_tokens(input: u64, cache_read: u64, cache_write: u64) -> u64 {
+    input.saturating_add(cache_read).saturating_add(cache_write)
 }
 
 /// The context a session has used, for the status bar under the composer (issue #11).
@@ -123,13 +158,20 @@ pub(crate) struct Summary {
     pub(crate) limit: Option<u64>,
     pub(crate) percent: Option<u32>,
     pub(crate) cost: f64,
-    pub(crate) show_cost: bool,
 }
 
+/// `None` while the usage is unknown, just after a compaction (official's `MeterReading::Unmeasured`).
 pub(crate) fn summary(s: &App, sid: &str) -> Option<Summary> {
     let info = s.session_untracked(sid).filter(|info| !info.id.is_empty())?;
     let u = context_usage(s, info, None);
-    Some(Summary { total: u.total, limit: u.limit, percent: u.percent, cost: u.cost, show_cost: u.show_cost })
+    // The context panel's figures, not the header ring's: without the reply and its reasoning.
+    let (total, percent) = match u.reading {
+        MeterReading::Zero => (0, None),
+        MeterReading::Unmeasured => return None,
+        MeterReading::Measured { .. } => (u.prompt, u.limit.map(|limit| percent_of(u.prompt, limit))),
+    };
+    Some(Summary { total, limit: u.limit, percent, cost: u.cost })
+
 }
 
 pub(super) fn context_button(
@@ -152,27 +194,63 @@ pub(super) fn context_button(
     let (usage, popover_open) = (snap.usage?, snap.open);
     let lang = opencode_i18n::locale().id();
     let open = compact && popover_open;
-    let region_key = scoped(scope, "session-header-context");
     let inputs = (
         (p.theme, p.generation, p.dark, p.forced),
         lang,
         sid,
         compact,
         open,
-        usage.total,
-        usage.percent,
+        usage.reading,
         usage.cost.to_bits(),
         usage.show_cost,
         crate::plugin_host::scope_epoch(crate::plugin_host::SurfaceScope::Header),
         rune::Tracked::untracked(&s.plugins).half("context").map(|h| h.epoch.get()),
     );
-    Some(rune::region_with(region_key.clone(), inputs, || {
-        let circle = compact_progress_circle(p, usage.percent.unwrap_or(0));
-        let btn_key = scoped(scope, "context-usage");
+    let build = |region_key: &str| -> El {
+        rune::region_with(region_key, inputs, || {
+            let percent = match usage.reading {
+                MeterReading::Measured { percent, .. } => percent.unwrap_or(0),
+                MeterReading::Zero | MeterReading::Unmeasured => 0,
+            };
+            let circle = compact_progress_circle(p, percent);
+            let btn_key = scoped(scope, "context-usage");
 
-        if compact {
-            let label = plugin_message(s, "context", lang, "usage.view", "View context usage");
+            if compact {
+                let label = plugin_message(s, "context", lang, "usage.view", "View context usage");
+                let anchor_key = btn_key.clone();
+                let mut btn = row()
+                    .key(btn_key)
+                    .role("button")
+                    .expanded(open)
+                    .h(28.0)
+                    .px(6.0)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(6.0)
+                    .hover(p.hover)
+                    .press(p.pressed)
+                    .label(label.as_ref())
+                    .help(label.as_ref())
+                    .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, Side::Bottom, tx))
+                    .child(circle);
+                if open {
+                    btn = btn.fill(p.pressed);
+                }
+                let inner = row().key(scoped(scope, "session-header-context")).center_y().child(btn);
+                return if scope.is_empty() { row().center_y().child(inner) } else { inner };
+            }
+
+            let label = plugin_message(s, "context", lang, "usage.toggle", "Toggle session context");
+            let cost_text = format_number(
+                usage.cost,
+                &NumberFormat { style: Some(NumberStyle::Currency), ..Default::default() },
+            );
+            // Count sits in a `button-v2`, which sets figures at one width (`button.css:21`).
+            let metric_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04).features("\"tnum\"");
+            // Light-mode `faint` drops to ~3.1:1 on white; lift metric digits to `muted` (`ui_nodes.rs:311`).
+            let faint_digit = if !p.dark { p.muted } else { p.faint };
             let anchor_key = btn_key.clone();
+
             let mut btn = row()
                 .key(btn_key)
                 .role("button")
@@ -183,98 +261,51 @@ pub(super) fn context_button(
                 .radius(6.0)
                 .hover(p.hover)
                 .press(p.pressed)
-                .hover_motion(INSTANT, INSTANT)
                 .label(label.as_ref())
                 .help(label.as_ref())
                 .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, Side::Bottom, tx))
                 .child(circle);
-            if open {
-                btn = btn.fill(p.pressed);
+
+            let tokens_el = match usage.reading.total() {
+                Some(total) => {
+                    let tokens_text = format_number(
+                        total as f64,
+                        &NumberFormat { notation: Some(NumberNotation::Compact), ..Default::default() },
+                    );
+                    odometer_end(
+                        scoped(scope, &format!("header-ctx-{sid}")),
+                        tokens_text,
+                        total as f64,
+                        metric_font,
+                        faint_digit,
+                    )
+                }
+                None => text("\u{2014}")
+                    .key(scoped(scope, &format!("header-ctx-unmeasured-{sid}")))
+                    .font(metric_font)
+                    .color(faint_digit),
+            };
+            btn = btn.child(tokens_el);
+
+            if usage.show_cost {
+                let cost_val = (usage.cost * 100.0).round();
+                let cost_key = scoped(scope, &format!("header-cost-{sid}"));
+                let cost = odometer_end(cost_key, cost_text, cost_val, metric_font, faint_digit);
+                // A faint dot between the count and the cost.
+                let dot_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
+                let dot = text("\u{00b7}").font(dot_font).color(p.faint);
+                btn = btn.child(el().w(6.0).center().child(dot)).child(cost);
             }
-            return row().key(region_key).center_y().child(btn);
-        }
 
-        let label = plugin_message(s, "context", lang, "usage.toggle", "Toggle session context");
-        let tokens_text = format_number(
-            usage.total as f64,
-            &NumberFormat { notation: Some(NumberNotation::Compact), ..Default::default() },
-        );
-        let cost_text = format_number(
-            usage.cost,
-            &NumberFormat { style: Some(NumberStyle::Currency), ..Default::default() },
-        );
-        // Count sits in a `button-v2`, which sets figures at one width (`button.css:21`).
-        let metric_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04).features("\"tnum\"");
-        // Light-mode `faint` drops to ~3.1:1 on white; lift metric digits to `muted` (`ui_nodes.rs:311`).
-        let faint_digit = if !p.dark { p.muted } else { p.faint };
-
-        let mut btn = row()
-            .key(btn_key)
-            .role("button")
-            .h(28.0)
-            .px(6.0)
-            .gap(8.0)
-            .center_y()
-            .radius(6.0)
-            .hover(p.hover)
-            .press(p.pressed)
-            .hover_motion(INSTANT, INSTANT)
-            .label(label.as_ref())
-            .help(label.as_ref())
-            .on_press(toggle_context_panel)
-            .child(circle);
-
-        let tokens_el = odometer_end(
-            scoped(scope, &format!("header-ctx-{sid}")),
-            tokens_text,
-            usage.total as f64,
-            metric_font,
-            faint_digit,
-        );
-        btn = btn.child(tokens_el);
-
-        if usage.show_cost {
-            let cost_val = (usage.cost * 100.0).round();
-            let cost_key = scoped(scope, &format!("header-cost-{sid}"));
-            let cost = odometer_end(cost_key, cost_text, cost_val, metric_font, faint_digit);
-            // A faint dot between the count and the cost.
-            let dot_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
-            let dot = text("\u{00b7}").font(dot_font).color(p.faint);
-            btn = btn.child(el().w(6.0).center().child(dot)).child(cost);
-        }
-
-        row().key(region_key).center_y().child(btn)
-    }))
-}
-
-/// Toggles the `context:main` side panel (waking and validating `context` before opening so a
-/// failed or deferred wake never opens an empty tab, and resolving `panel_root` for subagents).
-pub(crate) fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
-    let Some(session) = app.active_session_id().map(str::to_owned) else { return };
-    let root = app.panel_root(&session).to_owned();
-    let key = "context:main";
-    let covered_by_new_tab = app
-        .kernel
-        .slots
-        .get(&crate::panels::SIDE)
-        .sessions
-        .get(&root)
-        .is_some_and(|st| {
-            let pane = crate::panels::tabs::session_tab_pane(&st.tab_state.tabs, key);
-            crate::panels::state::shown_new_tab(app, &root, pane, Some(key)).is_some()
-        });
-    if app.tab_state(&session, key) == 3 && !covered_by_new_tab {
-        app.close_side_tab(key, tx);
+            let inner = row().key(scoped(scope, "session-header-context")).center_y().child(btn);
+            if scope.is_empty() { row().center_y().child(inner) } else { inner }
+        })
+    };
+    Some(if scope.is_empty() {
+        with_prefixed_key("session-header-ctx-", sid, build)
     } else {
-        if !crate::plugin_host::ensure_plugin_running(app, "context")
-            || crate::panels::find_panel(app, "context").is_none()
-        {
-            return;
-        }
-        app.show_pane_tab(tx, |app| {
-            crate::panels::open_side_tab_for_session(app, &session, key, None, false, false);
-        });
-    }
+        build(&scoped(scope, "session-header-context"))
+    })
 }
 
 /// Toggles the compact `context` `"usage"` popover, waking the `context` VM synchronously on open.
@@ -284,6 +315,15 @@ pub(crate) fn toggle_context_popover(app: &mut App, anchor: &str, side: Side, tx
         return;
     }
     if !crate::plugin_host::ensure_plugin_running(app, "context") {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let anchor_owned = anchor.to_owned();
+            let _ = crate::plugin_host::runtime::psbc_web::queue_callback_if_loading(
+                app,
+                "context",
+                move |app, tx| toggle_context_popover(app, &anchor_owned, side, tx),
+            );
+        }
         return;
     }
     dormant::note_in_use(app, "context");
@@ -294,6 +334,8 @@ pub(crate) fn toggle_context_popover(app: &mut App, anchor: &str, side: Side, tx
         plugin: Rc::from("context"),
         id: "usage".to_owned(),
         anchor: anchor.to_owned(),
+        point: None,
+        offset: 0.0,
         side,
         align: Align::End,
         gap: 4.0,
@@ -305,19 +347,42 @@ pub(crate) fn toggle_context_popover(app: &mut App, anchor: &str, side: Side, tx
     crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Header);
 }
 
-/// The status bar's context gauge, a small bar like the Claude Code app's (Cengokill's fork, a
-/// deliberate difference from official's ring): empty with no context used, filling left to right
-/// with the share used; blue while it is low or moderate, orange from 50%, red when nearly full.
+/// The red of Claude Code's gauge, `#C83839` in either theme (measured on a capture of it).
+const GAUGE_RED: rune::Color = rune::Color { r: 200.0 / 255.0, g: 56.0 / 255.0, b: 57.0 / 255.0, a: 1.0 };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GaugeLevel {
+    Normal,
+    High,
+    Full,
+}
+
+fn gauge_level(percent: u32) -> GaugeLevel {
+    match percent {
+        0..79 => GaugeLevel::Normal,
+        79..90 => GaugeLevel::High,
+        _ => GaugeLevel::Full,
+    }
+}
+
+/// The status bar's context gauge, a small pill like the Claude Code app's (Cengokill's fork, a
+/// deliberate difference from official's ring): a light grey track with the bar inset in it, empty
+/// with no context used and filling left to right; blue below 79%, orange below 90%, then red.
 pub(crate) fn context_bar(p: &Pal, percent: u32) -> El {
-    const W: f32 = 26.0;
+    const W: f32 = 24.0;
+    const H: f32 = 10.0;
+    const INSET: f32 = 2.0;
     let percent = percent.min(100);
-    let ink = match percent {
-        0..50 => p.interactive,
-        50..90 => p.warning,
-        _ => p.danger,
+    let ink = match gauge_level(percent) {
+        GaugeLevel::Normal => p.interactive,
+        GaugeLevel::High => p.warning,
+        GaugeLevel::Full => GAUGE_RED,
     };
-    let fill = el().key("context-bar-fill").h_full().w_frac(percent as f32 / 100.0).radius(4.0).fill(ink).a11y_hidden();
-    row().key("context-bar").size(W, 8.0).radius(4.0).fill(p.q.layer4).clip_soft(0.0).a11y_hidden().child(fill)
+    let bar_h = H - 2.0 * INSET;
+    let bar_w = (W - 2.0 * INSET) * percent as f32 / 100.0;
+    let fill = el().key("context-bar-fill").size(bar_w, bar_h).radius(bar_h / 2.0).fill(ink).a11y_hidden();
+    // A wash of the text colour: light grey on a light theme, and still visible on a dark one.
+    row().key("context-bar").size(W, H).px(INSET).center_y().radius(H / 2.0).fill(p.text.alpha(0.11)).a11y_hidden().child(fill)
 }
 
 /// Compact 16 px `ProgressCircle` (`view: 14`, `stroke: 1.5`, `pal.q.layer4` track + `pal.icon`
@@ -334,3 +399,7 @@ pub(crate) fn compact_progress_circle(p: &Pal, percent: u32) -> El {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "context_tests.rs"]
+mod tests;

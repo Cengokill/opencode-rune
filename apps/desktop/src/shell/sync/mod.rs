@@ -102,11 +102,11 @@ pub(crate) fn export_all(s: &mut App) {
 }
 
 fn export(server: &Server, dir: &PathBuf) -> Result<(usize, Vec<String>), String> {
-    let ids = server.session_ids().map_err(|e| e.to_string())?;
+    let ids = opencode_kit::async_task::block_on_fast(server.session_ids()).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let (mut written, mut failed) = (0, Vec::new());
     for id in ids {
-        let saved = server.export_session(&id).map_err(|e| e.to_string()).and_then(|(name, json)| {
+        let saved = opencode_kit::async_task::block_on_fast(server.export_session(&id)).map_err(|e| e.to_string()).and_then(|(name, json)| {
             let stem = name.strip_suffix(".json").unwrap_or(&name);
             let tail: String = id.chars().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect();
             std::fs::write(dir.join(format!("{stem}-{tail}.json")), json).map_err(|e| e.to_string())

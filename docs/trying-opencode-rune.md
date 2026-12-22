@@ -4,14 +4,14 @@
 
 ## 1. Install the `dev` build
 
-1. Download the `dev` package for your platform (full target table in [docs/releasing.md](releasing.md)):
-   - **macOS (Apple Silicon):** [`OpenCode (Rune).dmg`](https://anoma.ly/release/opencode/desktop-rune/dev/macos-arm64-dmg) (drag **OpenCode (Rune).app** into `/Applications`).
-   - **macOS (Intel):** [`OpenCode (Rune).dmg`](https://anoma.ly/release/opencode/desktop-rune/dev/macos-x64-dmg).
-   - **Windows (x64 / arm64):** [x64 setup](https://anoma.ly/release/opencode/desktop-rune/dev/windows-x64-setup) · [arm64 setup](https://anoma.ly/release/opencode/desktop-rune/dev/windows-arm64-setup).
-   - **Linux (x64 / arm64):** [x64 AppImage](https://anoma.ly/release/opencode/desktop-rune/dev/linux-x64-appimage) · [x64 DEB](https://anoma.ly/release/opencode/desktop-rune/dev/linux-x64-deb) · [x64 RPM](https://anoma.ly/release/opencode/desktop-rune/dev/linux-x64-rpm) · [arm64 AppImage](https://anoma.ly/release/opencode/desktop-rune/dev/linux-arm64-appimage) · [arm64 DEB](https://anoma.ly/release/opencode/desktop-rune/dev/linux-arm64-deb) · [arm64 RPM](https://anoma.ly/release/opencode/desktop-rune/dev/linux-arm64-rpm) (set `chmod +x` on AppImage files before launching).
-2. Open **OpenCode (Rune)**. On launch it discovers an existing local OpenCode service in `service.json` or starts `opencode serve --service` automatically (from its bundled `opencode-cli` or your installed `opencode` CLI), matching official OpenCode Desktop.
+1. Download the blue **OpenCode Dev** package for your platform (full target table in [docs/releasing.md](releasing.md)):
+   - **macOS (Apple Silicon):** [`opencode-desktop-mac-arm64.dmg`](https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-mac-arm64.dmg) (drag **OpenCode Dev.app** into `/Applications`).
+   - **macOS (Intel):** [`opencode-desktop-mac-x64.dmg`](https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-mac-x64.dmg).
+   - **Windows (x64 / arm64):** [x64 setup](https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-win-x64.exe) · [arm64 setup](https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-win-arm64.exe).
+   - **Linux (x64 / arm64):** [x64 AppImage](https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-linux-x86_64.AppImage) · [x64 DEB](https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-linux-amd64.deb) · [x64 RPM](https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-linux-x86_64.rpm) · [arm64 AppImage](https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-linux-arm64.AppImage) · [arm64 DEB](https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-linux-arm64.deb) · [arm64 RPM](https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-linux-aarch64.rpm) (set `chmod +x` on AppImage files before launching).
+2. Open **OpenCode Dev**. On launch it discovers an existing local OpenCode service in `service.json` or starts `opencode serve --service` automatically (from its bundled `opencode-cli` or your installed `opencode` CLI), matching the `opencode` CLI.
 
-   **Sharing the background service with the CLI:** Desktop and the terminal `opencode` CLI share one background daemon registered at `<XDG_STATE_HOME or ~/.local/state>/opencode/service.json`. Packaged builds copy their bundled `opencode-cli` to `<app data>/cli/<version>-<arch>/` so a running daemon never locks the app install folder during updates, and (outside the `beta` channel) require an exact version match with that bundled CLI. When the desktop app and your `PATH` CLI are on the same version, both reuse one server; when their versions differ (such as a `dev` desktop build alongside a `latest` CLI), whichever starts next replaces the registered daemon (handing off persistent terminals) rather than talking to a mismatched server.
+   **Sharing the background service with the CLI:** Desktop and the terminal `opencode` CLI share one background daemon registered at `<XDG_STATE_HOME or ~/.local/state>/opencode/service.json`. Packaged builds copy their bundled `opencode-cli` to `<app data>/cli/<version>-<arch>/` so a running daemon never locks the app install folder during updates, and require an exact version match with that bundled CLI. When the desktop app and your `PATH` CLI are on the same version, both reuse one server; when their versions differ (such as a `dev` desktop build alongside a `latest` CLI), whichever starts next replaces the registered daemon (handing off persistent terminals) rather than talking to a mismatched server.
 
    **No second repository to run:** the app carries the official OpenCode server it was tried with, at the version in [`scripts/opencode-cli.version`](../scripts/opencode-cli.version). Packages include it, and `scripts/dev-fast.sh` / `pwsh scripts/dev-fast.ps1` download it once from npm beside the app. To move to a newer server, change that file and try the app again (`OPENCODE_CLI_VERSION` overrides it for one run). On a machine without access to `registry.npmjs.org`, copy `opencode-cli.exe` (`opencode-cli` elsewhere) and `opencode-cli.version` from another machine's `target/dev-fast/` into the same folder.
 
@@ -35,7 +35,7 @@ To renew the files after a change, with network: build the app with `apps/instal
 
 ## 2. Try a pull request side by side
 
-Every open pull request in `anomalyco/opencode-rune` that touches the desktop app posts a comment with links to a macOS Apple Silicon `.dmg` (`OpenCode-Rune-PR-<N>-macos-arm64.dmg`) and unsigned Windows setups (`OpenCode-Rune-PR-<N>-windows-x64-setup.exe`, `OpenCode-Rune-PR-<N>-windows-arm64-setup.exe`).
+When desktop PR build packaging is enabled in `anomalyco/opencode` for pull requests touching `packages/desktop`, each PR posts links to a macOS Apple Silicon `.dmg` (`OpenCode-Rune-PR-<N>-macos-arm64.dmg`) and unsigned Windows setups (`OpenCode-Rune-PR-<N>-windows-x64-setup.exe`, `OpenCode-Rune-PR-<N>-windows-arm64-setup.exe`).
 
 ### macOS
 

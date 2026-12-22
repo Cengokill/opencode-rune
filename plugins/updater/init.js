@@ -29,7 +29,6 @@ module.exports = plugin.defineWindow((ctx) => {
     const Dialog = ctx.GetService("Dialog");
     const Contracts = ctx.GetService("Contracts");
     const App = ctx.GetService("App");
-    const Http = ctx.GetService("Http");
     const Theme = ctx.GetService("Theme");
     const Commands = ctx.GetService("Commands");
     const releaseNotes = Store.Value("releaseNotes", { enabled: true });
@@ -201,67 +200,58 @@ module.exports = plugin.defineWindow((ctx) => {
     function canInstallOnQuit(state) {
         return state != null ? Boolean(state.supportsInstallOnQuit) : isMacOrWindows;
     }
-    const settingsEntries = [{ id: "settings-release-notes", title: I18n.T("releaseNotes.title") }];
+    const settingsEntries = [
+        {
+            id: "settings-release-notes",
+            title: I18n.T("releaseNotes.title"),
+            description: I18n.T("releaseNotes.description"),
+        },
+    ];
     if (isDesktop) {
-        settingsEntries.push({ id: "settings-auto-check", title: I18n.T("autoCheck.title") });
+        settingsEntries.push({
+            id: "settings-auto-check",
+            title: I18n.T("autoCheck.title"),
+            description: I18n.T("autoCheck.description"),
+        });
         // Host `contrib::settings_search` dynamically gates this entry on `supports_install_on_quit`,
         // so writable Linux AppImages waking during `View::Starting` still become searchable once
         // probing finishes, while unsupported installs hide it in both dormant and live search.
-        settingsEntries.push({ id: "settings-install-on-quit", title: I18n.T("installOnQuit.title") });
+        settingsEntries.push({
+            id: "settings-install-on-quit",
+            title: I18n.T("installOnQuit.title"),
+            description: I18n.T("installOnQuit.description"),
+        });
     }
-    settingsEntries.push({ id: "settings-check-updates", title: I18n.T("check.title") });
+    settingsEntries.push({
+        id: "settings-check-updates",
+        title: I18n.T("check.title"),
+        description: I18n.T("check.description"),
+    });
     settingsEntries.push({ id: "settings-whats-new", title: I18n.T("whatsNew.title") });
 
     // Cengokill's fork's releases from `version` back to after `previous`, in the interface's
-    // language; null when the request fails.
-    async function fetchReleases(version, previous, latest) {
-        const res = await Http.FetchAsync({
-            url: getWhatsNew().RELEASES_URL,
-            headers: { Accept: "application/vnd.github+json", "User-Agent": `opencode-rune/${version}` },
-            timeout: getWhatsNew().TIMEOUT,
-        });
-        if (!res || !res.ok) {
-            return null;
-        }
-        return getWhatsNew().releases(res.json, version, previous, I18n.Locale().id, latest);
-    }
+    // language, from the notes built into the app.
+    const builtInNotes = () => require("./notes.js");
 
     // What's New's dialog (`whatsnew.show`): opened from Last update (the palette, Settings >
     // Updates) with this version's notes, or the newest release's for a build no release names,
-    // or by the startup machine after an update.
+    // or at startup after an update.
     let shown = { status: "closed" };
-    function runShown(effect) {
-        if (effect.type === "redraw") {
-            changed.Fire();
-        } else if (effect.type === "open-dialog") {
-            if (!Dialog.IsOpen("release")) {
-                Dialog.Open("release");
-            }
-        } else if (effect.type === "fetch-notes") {
-            task.spawn(async () => {
-                let releases = null;
-                try {
-                    releases = await fetchReleases(App.Version, null, true);
-                } catch (_err) {
-                    releases = null;
-                }
-                if (releases && releases.length > 0) {
-                    dispatchShown({ type: "notes.loaded", content: { version: releases[0].version, releases } });
-                } else {
-                    dispatchShown({ type: "notes.failed" });
-                }
-            });
-        }
-    }
     function dispatchShown(event) {
         const [next, effects] = getWhatsNew().show(shown, event);
         shown = next;
         for (const effect of effects) {
-            runShown(effect);
+            if (effect.type === "redraw") {
+                changed.Fire();
+            } else if (effect.type === "open-dialog" && !Dialog.IsOpen("release")) {
+                Dialog.Open("release");
+            }
         }
     }
     function openNotes() {
-        dispatchShown({ type: "requested" });
+        const releases = getWhatsNew().releases(builtInNotes(), App.Version, null, I18n.Locale().id, true);
+        const version = releases.length > 0 ? releases[0].version : App.Version;
+        dispatchShown({ type: "requested", content: { version, releases } });
     }
 
     // A download or staging step under way, in concise words for the Check for updates row:
@@ -424,92 +414,29 @@ module.exports = plugin.defineWindow((ctx) => {
         changed.Fire();
     });
 
-    // What's New after an update (`whats-new-machine.ts`). Skip loading `whatsnew.js` on
-    // unchanged versions, first runs, disabled release notes, and dev builds (same transition as
-    // `whatsnew.init`).
+    // What's New after an update (`whats-new-machine.ts`). Skip loading `whatsnew.js` on an
+    // unchanged version.
     const currentVersion = typeof App.Version === "string" && App.Version.trim() !== "" ? App.Version.trim() : null;
     const previous = asObject(seen.Get());
     const previousVersion = typeof previous.version === "string" && previous.version.trim() !== "" ? previous.version.trim() : null;
-    const notesEnabled = boolPref(releaseNotes.Get(), true);
-    let whatsState;
-    let startEffects;
-    if (!currentVersion || previousVersion === currentVersion) {
-        whatsState = { status: "done" };
-        startEffects = [];
-    } else if (App.Channel === "local" || !notesEnabled) {
-        // A local build or disabled release notes only remember the version (`whatsnew.init`).
-        whatsState = { status: "done" };
-        startEffects = [{ type: "mark-seen", version: currentVersion }];
-    } else {
-        [whatsState, startEffects] = getWhatsNew().init({
+    if (currentVersion && previousVersion !== currentVersion) {
+        const input = {
             version: currentVersion,
             previousVersion,
-            enabled: notesEnabled,
-            published: true,
-        });
-    }
-    let timer = null;
-
-    function runWhatsNew(effect) {
-        if (effect.type === "mark-seen") {
-            const next = { version: effect.version };
-            if (typeof effect.tag === "string" && effect.tag !== "") {
-                next.tag = effect.tag;
+            published: App.Channel !== "local",
+            enabled: boolPref(releaseNotes.Get(), true),
+            locale: I18n.Locale().id,
+        };
+        for (const effect of getWhatsNew().startup(input, builtInNotes)) {
+            if (effect.type === "mark-seen") {
+                seen.Set({ version: effect.version });
+            } else {
+                dispatchShown({ type: "after-update", content: effect.content });
             }
-            seen.Set(next);
-        } else if (effect.type === "abort-load") {
-            if (timer) {
-                task.cancel(timer);
-                timer = null;
-            }
-        } else if (effect.type === "open") {
-            dispatchShown({ type: "after-update", content: effect.content });
-        } else if (effect.type === "load") {
-            timer = task.delay(effect.timeout, () => {
-                timer = null;
-                dispatchWhatsNew({ type: "load.timed-out" });
-            });
-            task.spawn(async () => {
-                try {
-                    const releases = await fetchReleases(effect.version, effect.previousVersion, false);
-                    if (!releases) {
-                        dispatchWhatsNew({ type: "load.failed" });
-                        return;
-                    }
-                    dispatchWhatsNew({
-                        type: "loaded",
-                        content: { version: releases.length > 0 ? releases[0].version : effect.version, releases },
-                    });
-                } catch (_err) {
-                    dispatchWhatsNew({ type: "load.failed" });
-                }
-            });
         }
     }
-
-    function dispatchWhatsNew(event) {
-        if (whatsState.status === "done") {
-            return;
-        }
-        const [next, effects] = getWhatsNew().transition(whatsState, event);
-        whatsState = next;
-        for (const effect of effects) {
-            runWhatsNew(effect);
-        }
-    }
-
-    for (const effect of startEffects) {
-        runWhatsNew(effect);
-    }
-    // Turning release notes off while the notes load means they never open.
-    releaseNotes.Changed.Connect(() => {
-        if (whatsState.status === "loading" && !boolPref(releaseNotes.Get(), true)) {
-            dispatchWhatsNew({ type: "disabled" });
-        }
-    });
 
     ctx.Disposing.Connect(() => {
         dispatchWindow({ type: "disposed" });
-        dispatchWhatsNew({ type: "disposed" });
     });
 });

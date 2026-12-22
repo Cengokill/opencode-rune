@@ -10,7 +10,7 @@ use std::mem::size_of;
 
 use opencode_kernel::Slot;
 use opencode_kit::model::{self, Message, Transcript};
-use opencode_kit::session_times::TurnTime;
+use opencode_kit::session_times::{Compacted, History, TurnTime};
 use opencode_ui::palette::Pal;
 use rune::{El, Tracked, Tx};
 use rustc_hash::FxHashMap;
@@ -39,15 +39,24 @@ impl Totals {
 type Stamp = (u64, bool);
 
 enum State {
-    Reading,
-    Known { turns: Vec<TurnTime>, seen: Option<Stamp> },
-    Failed,
+    /// `failures` reads in a row failed before this one.
+    Reading { failures: u32 },
+    Known { history: History, seen: Option<Stamp> },
+    /// Read again at `retry_at` (the frame clock, seconds): at launch the server may not answer yet.
+    Failed { failures: u32, retry_at: f64 },
+}
+
+/// The wait after `failures` earlier failed reads: 1 s, doubling up to 30 s.
+fn retry_delay(failures: u32) -> f64 {
+    f64::from((1u32 << failures.min(5)).min(30))
 }
 
 enum Event {
     /// The session is shown again.
     Reshown,
-    Read(Option<Vec<TurnTime>>),
+    Read { history: Option<History>, now: f64 },
+    /// The time passed, for a failed read.
+    Tick { now: f64 },
     Changed { tail: Tail, stamp: Stamp },
 }
 
@@ -59,14 +68,20 @@ enum Effect {
 impl State {
     fn step(&mut self, event: Event) -> Effect {
         match (&mut *self, event) {
-            (Self::Failed, Event::Reshown) => {
-                *self = Self::Reading;
+            (Self::Failed { .. }, Event::Reshown) => {
+                *self = Self::Reading { failures: 0 };
                 return Effect::Read;
             }
-            (Self::Reading, Event::Read(Some(turns))) => *self = Self::Known { turns, seen: None },
-            (Self::Reading, Event::Read(None)) => *self = Self::Failed,
-            (Self::Known { turns, seen }, Event::Changed { tail, stamp }) => {
-                tail.merge_into(turns);
+            (&mut Self::Failed { failures, retry_at }, Event::Tick { now }) if now >= retry_at => {
+                *self = Self::Reading { failures };
+                return Effect::Read;
+            }
+            (Self::Reading { .. }, Event::Read { history: Some(history), .. }) => *self = Self::Known { history, seen: None },
+            (&mut Self::Reading { failures }, Event::Read { history: None, now }) => {
+                *self = Self::Failed { failures: failures.saturating_add(1), retry_at: now + retry_delay(failures) };
+            }
+            (Self::Known { history, seen }, Event::Changed { tail, stamp }) => {
+                tail.merge_into(history);
                 *seen = Some(stamp);
             }
             _ => {}
@@ -77,8 +92,12 @@ impl State {
     #[cfg(feature = "perf-monitor")]
     fn heap_bytes(&self) -> usize {
         match self {
-            Self::Known { turns, .. } => turns.capacity() * size_of::<TurnTime>(),
-            Self::Reading | Self::Failed => 0,
+            Self::Known { history, .. } => {
+                history.turns.capacity() * size_of::<TurnTime>()
+                    + history.compactions.capacity() * size_of::<Compacted>()
+                    + history.compactions.iter().map(|c| c.id.capacity()).sum::<usize>()
+            }
+            Self::Reading { .. } | Self::Failed { .. } => 0,
         }
     }
 }
@@ -89,6 +108,7 @@ impl State {
 struct Tail {
     lead: i64,
     turns: Vec<TurnTime>,
+    compactions: Vec<Compacted>,
 }
 
 impl Tail {
@@ -111,6 +131,9 @@ impl Tail {
                         None => tail.lead = done,
                     }
                 }
+                Message::Compaction(c) if c.status == model::CompactionStatus::Completed => {
+                    tail.compactions.push(Compacted { id: c.id.clone(), at: c.created });
+                }
                 _ => {}
             }
         }
@@ -118,9 +141,17 @@ impl Tail {
     }
 
     /// The transcript speaks for everything from its first prompt on, a committed revert included.
-    fn merge_into(self, turns: &mut Vec<TurnTime>) {
+    fn merge_into(self, history: &mut History) {
+        let turns = &mut history.turns;
         if let Some(first) = self.turns.first() {
             turns.truncate(turns.partition_point(|t| t.sent < first.sent));
+            history.compactions.retain(|c| c.at < first.sent);
+        }
+        // Before the first loaded prompt the history may hold the same ones.
+        for c in self.compactions {
+            if !history.compactions.iter().any(|known| known.id == c.id) {
+                history.compactions.push(c);
+            }
         }
         if let Some(last) = turns.last_mut() {
             last.done = last.done.max(self.lead);
@@ -137,8 +168,11 @@ fn covered(turns: &[TurnTime], cutoff: i64) -> (i64, i64) {
     })
 }
 
-/// Runs every tick: reads the shown session's history once, and keeps the read ones current.
-pub(crate) fn sync(s: &mut App) -> bool {
+const RETRY_WAKE_KEY: rune::WakeKey = rune::WakeKey::new(0x544f_5441_4c52_4554);
+
+/// Runs every tick: reads the shown session's history once, again after a failure, and keeps the
+/// read ones current.
+pub(crate) fn sync(s: &mut App, tx: &mut Tx) -> bool {
     let shown = match &*s.route {
         Route::Session { id, .. } if !s.narrow() => s.displayed_session(id).map(str::to_owned),
         _ => None,
@@ -159,9 +193,18 @@ pub(crate) fn sync(s: &mut App) -> bool {
             (*seen != Some(stamp)).then(|| (id.clone(), Tail::read(t), stamp))
         })
         .collect();
-    if !reshown && !unread && gone.is_empty() && changed.is_empty() {
+    let retry_at = shown.as_ref().and_then(|id| match totals.sessions.get(id) {
+        Some(&State::Failed { retry_at, .. }) => Some(retry_at),
+        _ => None,
+    });
+    let due = retry_at.is_some_and(|at| tx.clock() >= at);
+    if !reshown && !unread && !due && gone.is_empty() && changed.is_empty() {
+        if let Some(at) = retry_at {
+            tx.wake_at_key(RETRY_WAKE_KEY, at);
+        }
         return false;
     }
+    let now = tx.clock();
 
     let totals = s.kernel.slots.get_mut(&TOTALS);
     for id in &gone {
@@ -177,46 +220,51 @@ pub(crate) fn sync(s: &mut App) -> bool {
     }
     totals.shown.clone_from(&shown);
     let read = shown.filter(|id| match totals.sessions.get_mut(id) {
-        Some(state) => reshown && matches!(state.step(Event::Reshown), Effect::Read),
+        Some(state) => {
+            let event = if reshown { Event::Reshown } else { Event::Tick { now } };
+            matches!(state.step(event), Effect::Read)
+        }
         None => {
-            totals.sessions.insert(id.clone(), State::Reading);
+            totals.sessions.insert(id.clone(), State::Reading { failures: 0 });
             true
         }
     });
     if let Some(id) = read {
-        fetch(s, id);
+        fetch(s, id, now);
     }
     true
 }
 
-fn fetch(s: &mut App, id: String) {
+fn fetch(s: &mut App, id: String, now: f64) {
     let key = (*crate::servers::runtime::active(s)).clone();
     let Some(server) = crate::plugin_host::services::session_peer::live_server(s, &key) else {
-        return arrived(s, &id, None);
+        return arrived(s, &id, None, now);
     };
     let deliver = s.deliverer();
     let job = id.clone();
     let spawned = rune::task::spawn("session-total", move || {
-        let turns = server.turn_times(&job).ok();
-        deliver(Box::new(move |s: &mut App, _: &mut Tx| arrived(s, &job, turns)));
+        let history = opencode_kit::async_task::block_on_fast(server.history_times(&job)).ok();
+        deliver(Box::new(move |s: &mut App, tx: &mut Tx| {
+            arrived(s, &job, history, tx.clock());
+            // The next tick arms the retry of a failed read.
+            tx.wake_at_key(RETRY_WAKE_KEY, tx.clock());
+        }));
     });
     if spawned.is_err() {
-        arrived(s, &id, None);
+        arrived(s, &id, None, now);
     }
 }
 
-fn arrived(s: &mut App, id: &str, turns: Option<Vec<TurnTime>>) {
+fn arrived(s: &mut App, id: &str, history: Option<History>, now: f64) {
     if let Some(state) = s.kernel.slots.get_mut(&TOTALS).sessions.get_mut(id) {
-        state.step(Event::Read(turns));
+        state.step(Event::Read { history, now });
     }
 }
 
-/// The pill, once the history is read and some reply took time.
-pub(in crate::shell::view) fn pill(s: &App, p: &Pal, id: &str) -> Option<El> {
-    let shown = s.displayed_session(id)?;
-    let State::Known { turns, .. } = s.kernel.slots.get(&TOTALS).sessions.get(shown)? else { return None };
+/// The read history of session `shown`, and the moment from which a staged revert hides it.
+fn known<'a>(s: &'a App, shown: &str) -> Option<(&'a History, i64)> {
+    let State::Known { history, .. } = s.kernel.slots.get(&TOTALS).sessions.get(shown)? else { return None };
     let t = Tracked::untracked(&s.transcripts).get(shown)?;
-    // Under a staged revert, the turns from its boundary on do not count.
     let revert = s.session_untracked(shown).and_then(|i| i.revert());
     let cutoff = t.messages[t.visible_len(revert)..]
         .iter()
@@ -225,7 +273,40 @@ pub(in crate::shell::view) fn pill(s: &App, p: &Pal, id: &str) -> Option<El> {
             _ => None,
         })
         .unwrap_or(i64::MAX);
-    let (ms, end) = covered(turns, cutoff);
+    Some((history, cutoff))
+}
+
+/// How many compactions succeeded before `cutoff`.
+fn compacted(history: &History, cutoff: i64) -> usize {
+    history.compactions.iter().filter(|c| c.at < cutoff).count()
+}
+
+/// How many times the session was compacted, left of the total; none before the first.
+pub(in crate::shell::view) fn compactions_pill(s: &App, p: &Pal, id: &str) -> Option<El> {
+    let shown = s.displayed_session(id)?;
+    let (history, cutoff) = known(s, shown)?;
+    let count = compacted(history, cutoff);
+    if count == 0 {
+        return None;
+    }
+    let inputs = (super::look(p), count);
+    Some(rune::region_with(format!("session-compactions-{id}"), inputs, move || {
+        super::capsule(
+            p,
+            "session-compactions",
+            opencode_i18n::t!("rune.session.compactions"),
+            opencode_i18n::t!("rune.session.compactions.help"),
+            Some(&opencode_feature_achievements::icons::PACKAGE),
+            opencode_i18n::integer(count as i64).to_string(),
+        )
+    }))
+}
+
+/// The pill, once the history is read and some reply took time.
+pub(in crate::shell::view) fn pill(s: &App, p: &Pal, id: &str) -> Option<El> {
+    let shown = s.displayed_session(id)?;
+    let (history, cutoff) = known(s, shown)?;
+    let (ms, end) = covered(&history.turns, cutoff);
     let since = match super::clock(s, id) {
         Clock::Running { since } => Some(since.max(end)),
         Clock::Settled { .. } | Clock::Hidden => None,
@@ -244,7 +325,12 @@ pub(in crate::shell::view) fn pill(s: &App, p: &Pal, id: &str) -> Option<El> {
             "session-total",
             opencode_i18n::t!("rune.session.timer.total"),
             opencode_i18n::t!("rune.session.timer.total.help"),
+            None,
             format!("Σ {}", super::label(secs)),
         )
     }))
 }
+
+#[cfg(test)]
+#[path = "total_tests.rs"]
+mod tests;

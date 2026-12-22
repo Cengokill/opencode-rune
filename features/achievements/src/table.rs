@@ -86,9 +86,10 @@ table! {
         "but" "outil" Task open FLAG (Goal::Once) "rune.achievements.but.name" "rune.achievements.but.how"
         "but1" "but" Objective open TARGET (Goal::Once) "rune.achievements.but1.name" "rune.achievements.but1.how"
         "reveil" "but" Objective open ALARM_CLOCK (Goal::Once) "rune.achievements.reveil.name" "rune.achievements.reveil.how"
-        "architecte" "outil" Task open DRAFTING_COMPASS (Goal::Once) "rune.achievements.architecte.name" "rune.achievements.architecte.how"
-        "plan" "architecte" Objective extra LIST_TODO (Goal::Once) "rune.achievements.plan.name" "rune.achievements.plan.how"
+        "plan" "outil" Objective extra LIST_TODO (Goal::Once) "rune.achievements.plan.name" "rune.achievements.plan.how"
+        "architecte" "plan" Task extra DRAFTING_COMPASS (Goal::Once) "rune.achievements.architecte.name" "rune.achievements.architecte.how"
         "etapes" "plan" Challenge extra CLIPBOARD_CHECK (Goal::Once) "rune.achievements.etapes.name" "rune.achievements.etapes.how"
+        "boite" "outil" Task extra POCKET_KNIFE (Goal::Once) "rune.achievements.boite.name" "rune.achievements.boite.how"
         "virage" "outil" Task open SIGNPOST (Goal::Once) "rune.achievements.virage.name" "rune.achievements.virage.how"
         "file" "virage" Objective open TICKET (reach(Meter::Queued, 3)) "rune.achievements.file.name" "rune.achievements.file.how"
     }
@@ -187,3 +188,7 @@ table! {
         "an" "fondateur" Feat open CAKE (Goal::Once) "rune.achievements.an.name" "rune.achievements.an.how"
     }
 }
+
+#[cfg(test)]
+#[path = "table_tests.rs"]
+mod tests;

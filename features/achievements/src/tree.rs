@@ -120,3 +120,7 @@ fn place(record: &Record, at: usize, up: Option<usize>, column: f32, out: &mut L
     out.nodes[here].row = row;
     Some(row)
 }
+
+#[cfg(test)]
+#[path = "tree_tests.rs"]
+mod tests;

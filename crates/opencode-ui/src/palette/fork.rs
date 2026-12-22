@@ -2,11 +2,16 @@
 
 use rune_kit::Kit;
 
+use rune::Color;
+
 use super::Pal;
+
+/// A kit built once for one of the default theme's looks.
+pub(crate) type KitSlot = std::sync::OnceLock<std::sync::Arc<Kit>>;
 
 /// CompositorWindows' controls (`VisualStyle.cpp`): capsule buttons of translucent white (black in
 /// the light appearance) with a 1 px rim, a blue primary, 8 pt fields and a pill segmented control.
-pub(super) fn compositor(k: &mut Kit, p: &Pal) {
+fn compositor(k: &mut Kit, p: &Pal) {
     if !crate::themes::all().get(p.theme).is_some_and(|i| i.id == crate::themes::COMPOSITOR) {
         return;
     }
@@ -24,8 +29,33 @@ pub(super) fn compositor(k: &mut Kit, p: &Pal) {
 }
 
 /// `glass.css`: the kit's own popups (selects, hover cards) frost while liquid glass is on.
-pub(super) fn frost_popups(k: &mut Kit) {
+fn frost_popups(k: &mut Kit) {
     if crate::style::glass() {
         k.metrics.popup_backdrop = Some(rune_kit::PopupBackdrop::frosted(22.0, crate::style::GLASS_FILL));
     }
 }
+
+/// Everything the fork changes in a kit, after official's own settings.
+pub(super) fn dress(k: &mut Kit, p: &Pal) {
+    frost_popups(k);
+    compositor(k, p);
+}
+
+/// `ink` on `fill` when it reads there (WCAG's 3:1 for controls), else `other`. A theme can name a
+/// black ink for a near-black button: the Compositor theme's light Submit does.
+pub(super) fn readable_on(fill: Color, ink: Color, other: Color) -> Color {
+    // WCAG's relative luminance, on linear light: `Color::luminance` weighs the encoded values.
+    let light = |c: Color| {
+        let linear = |v: f32| if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    };
+    let ratio = |c: Color| {
+        let (a, b) = (light(c) + 0.05, light(fill) + 0.05);
+        a.max(b) / a.min(b)
+    };
+    if ratio(ink) >= 3.0 || ratio(ink) >= ratio(other) { ink } else { other }
+}
+
+#[cfg(test)]
+#[path = "fork_tests.rs"]
+mod tests;

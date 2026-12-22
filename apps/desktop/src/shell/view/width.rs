@@ -192,6 +192,7 @@ pub fn control(s: &App, p: &Pal, id: &str) -> El {
         .h(30.0)
         .gap(8.0)
         .center_y()
+        .children(super::session::timer::total::compactions_pill(s, p, id))
         .children(super::session::timer::total::pill(s, p, id))
         .children(super::session::timer::pill(s, p, id))
         .child(pill)

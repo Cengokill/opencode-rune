@@ -299,3 +299,7 @@ fn without_trailing_commas(text: &str) -> String {
     }
     String::from_utf8(out).unwrap_or_default()
 }
+
+#[cfg(test)]
+#[path = "jsonc_tests.rs"]
+mod tests;

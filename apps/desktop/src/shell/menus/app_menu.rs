@@ -67,7 +67,6 @@ enum Keys {
     Command(Bind),
     /// A built-in plugin's command.
     Plugin(crate::keymap::PluginBind),
-    Fixed(&'static str),
 }
 
 /// One item, or a separator (`None`).
@@ -88,9 +87,9 @@ const MENUS: [(&str, opencode_i18n::Key, &[Row]); 4] = [
         it(opencode_i18n::key!("desktop.menu.reload"), Act::Reload, Keys::None),
         it(opencode_i18n::key!("desktop.menu.toggleDeveloperTools"), Act::DevTools, Keys::Command(Bind::Knobs)),
         None,
-        it(opencode_i18n::key!("desktop.menu.actualSize"), Act::ActualSize, Keys::Fixed("Ctrl+0")),
-        it(opencode_i18n::key!("desktop.menu.zoomIn"), Act::ZoomIn, Keys::Fixed("Ctrl++")),
-        it(opencode_i18n::key!("desktop.menu.zoomOut"), Act::ZoomOut, Keys::Fixed("Ctrl+-")),
+        it(opencode_i18n::key!("desktop.menu.actualSize"), Act::ActualSize, Keys::Command(Bind::ZoomReset)),
+        it(opencode_i18n::key!("desktop.menu.zoomIn"), Act::ZoomIn, Keys::Command(Bind::ZoomIn)),
+        it(opencode_i18n::key!("desktop.menu.zoomOut"), Act::ZoomOut, Keys::Command(Bind::ZoomOut)),
         None,
         it(opencode_i18n::key!("desktop.menu.toggleFullScreen"), Act::FullScreen, Keys::None),
     ]),
@@ -195,11 +194,20 @@ fn menu(s: &App) -> Menu {
         let mut placed = vec![false; theirs.len()];
         let make_plugin_item = |e: &crate::plugin_host::contrib::MenubarEntry| {
             let mut item = Item::new([PLUGIN, e.key].concat(), e.title.clone()).enabled(e.enabled);
-            if let Some(bind) = e.bind.as_deref()
-                && let Ok(kb) = bind.parse::<rune::Keybind>()
-                && let Some(chord) = kb.chords().first().copied()
-            {
-                item = item.keycaps(crate::keymap::caps(chord)).shortcut(crate::keymap::label(chord));
+            let strokes = match crate::keymap::overrides::bindings(e.key) {
+                Some(kb) => kb.first().map_or_else(Vec::new, |seq| seq.chords().to_vec()),
+                None => e
+                    .bind
+                    .as_deref()
+                    .and_then(|bind| bind.parse::<rune::Keybind>().ok())
+                    .and_then(|kb| kb.chords().first().copied())
+                    .into_iter()
+                    .collect(),
+            };
+            if !strokes.is_empty() {
+                item = item
+                    .keycaps(crate::keymap::sequence::caps(&strokes))
+                    .shortcut(crate::keymap::sequence::label(&strokes));
             }
             item
         };
@@ -304,7 +312,6 @@ fn label(keys: Keys) -> String {
         Keys::None => String::new(),
         Keys::Command(bind) => bind.label(),
         Keys::Plugin(bind) => bind.label(),
-        Keys::Fixed(keys) => keys.to_owned(),
     }
 }
 
@@ -313,7 +320,6 @@ fn caps(keys: Keys) -> Vec<String> {
         Keys::None => Vec::new(),
         Keys::Command(bind) => bind.keycaps(),
         Keys::Plugin(bind) => bind.keycaps(),
-        Keys::Fixed(keys) => opencode_ui::keycap::split_label(keys),
     }
 }
 
@@ -379,6 +385,10 @@ pub(crate) fn run(s: &mut App, act: Act, tx: &mut Tx) {
         Act::Reload => {
             s.resync_shared();
             s.resync_view();
+            #[cfg(not(target_arch = "wasm32"))]
+            if s.reload_visible_browser_tab() {
+                tx.instant();
+            }
         }
         Act::DevTools => {
             crate::knobs::toggle(s, tx);

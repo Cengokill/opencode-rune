@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Single entry point for all cheap guardrails to run before pushing:
-#   - scripts/arch-check.sh    (resolved crate layers, cycles, forbid unsafe, App fields, no tests, 800-line cap, wildcards, structure)
+#   - scripts/arch-check.sh    (resolved crate layers, cycles, forbid unsafe, App fields, tests kept apart, 800-line cap, wildcards, structure)
 #   - scripts/file-size.sh     (repo-wide 800-warn / 1500-error Rust file-size ratchet)
 #   - scripts/folder-shape.sh  (prefix families and folder breadth)
 #   - scripts/dialog-size.sh   (DialogSize preset enforcement)

@@ -1,80 +1,41 @@
 // What's New after an update, adapted from Desktop's (`whats-new-machine.ts`) to Cengokill's fork:
-// the notes come from the fork's published GitHub releases, not opencode.ai's changelog, which
-// only knows the official builds. At startup an unchanged version, a local build or disabled
-// release notes show nothing (the last two only remember the version). Otherwise the notes of the
-// releases since the version seen last load, or this version's alone on a first run, so
-// installing a release shows its notes once. It only moves forward, so results match on the phase.
+// the notes are those of the fork's releases, built into the app (`notes.js`) so they read without
+// a network. At startup an unchanged version, a local build or disabled release notes show nothing
+// (the last two only remember the version). Otherwise the notes of the releases since the version
+// seen last show, or this version's alone on a first run, so installing a release shows its notes
+// once.
 
 const whatsnew = {};
-
-// Bounds the releases request, so a stalled connection never opens a dialog mid-session.
-whatsnew.TIMEOUT = 15;
-
-// Newest first; drafts are never listed without a token.
-whatsnew.RELEASES_URL = "https://api.github.com/repos/Cengokill/opencode-rune/releases?per_page=20";
 
 // At most this many releases in one dialog, after skipping several versions.
 whatsnew.MAX_RELEASES = 5;
 
-const DONE = Object.freeze({ status: "done" });
-
-// The dialog (Last update and after an update): closed, the notes loading (opened from a menu),
-// the notes, or why there are none. One request at a time: opening it again while the notes load
-// waits for that request, and an answer that arrives once it is no longer loading is dropped.
+// The dialog (Last update and after an update): closed, the notes, or that there are none.
 whatsnew.CLOSED = Object.freeze({ status: "closed" });
 
 whatsnew.show = function (state, event) {
     if (event.type === "closed") {
         return [whatsnew.CLOSED, [{ type: "redraw" }]];
     }
-    if (event.type === "after-update") {
-        return [{ status: "ready", content: event.content }, [{ type: "open-dialog" }, { type: "redraw" }]];
-    }
-    if (event.type === "requested") {
-        if (state.status === "loading") {
-            return [state, [{ type: "open-dialog" }]];
-        }
-        return [{ status: "loading" }, [{ type: "fetch-notes" }, { type: "open-dialog" }, { type: "redraw" }]];
-    }
-    if (state.status !== "loading") {
-        return [state, []];
-    }
-    if (event.type === "notes.loaded" && event.content.releases.length > 0) {
-        return [{ status: "ready", content: event.content }, [{ type: "redraw" }]];
-    }
-    return [{ status: "failed" }, [{ type: "redraw" }]];
+    const next = event.content.releases.length > 0 ? { status: "ready", content: event.content } : { status: "failed" };
+    return [next, [{ type: "open-dialog" }, { type: "redraw" }]];
 };
 
-// `published`: a build that names a release (`App.Channel` other than `local`).
-whatsnew.init = function (input) {
+// What a start does. `published`: a build that names a release (`App.Channel` other than
+// `local`). `notes()` gives the built-in releases, read only when they may show.
+whatsnew.startup = function (input, notes) {
     const version = input.version;
     if (!version || input.previousVersion === version) {
-        return [DONE, []];
+        return [];
     }
-    if (!input.published || !input.enabled) {
-        return [DONE, [{ type: "mark-seen", version }]];
+    const effects = [{ type: "mark-seen", version }];
+    if (input.published && input.enabled) {
+        const releases = whatsnew.releases(notes(), version, input.previousVersion, input.locale, false);
+        if (releases.length > 0) {
+            effects.push({ type: "open", content: { version: releases[0].version, releases } });
+        }
     }
-    return [
-        { status: "loading", version },
-        [{ type: "load", previousVersion: input.previousVersion, version, timeout: whatsnew.TIMEOUT }],
-    ];
-};
-
-whatsnew.transition = function (state, event) {
-    if (state.status === "done") {
-        return [state, []];
-    }
-    // A failed or abandoned load leaves the release unseen, so the next start tries again.
-    if (event.type === "load.failed" || event.type === "load.timed-out" || event.type === "disposed") {
-        return [DONE, [{ type: "abort-load" }]];
-    }
-    const seen = [{ type: "abort-load" }, { type: "mark-seen", version: state.version }];
-    const content = event.type === "loaded" ? event.content : null;
-    if (!content || !Array.isArray(content.releases) || content.releases.length === 0) {
-        return [DONE, seen];
-    }
-    seen.push({ type: "open", content });
-    return [DONE, seen];
+    return effects;
 };
 
 // A trimmed, non-empty string.

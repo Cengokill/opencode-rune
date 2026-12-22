@@ -31,7 +31,7 @@ fn open(s: &mut App) {
 
 /// A soft-tinted pill: the accent at low strength behind accent words, an arrow out at the end.
 pub(super) fn button(p: &Pal) -> El {
-    row()
+    let pill = row()
         .key("my-skills")
         .role("button")
         .label(t!("rune.skills.title"))
@@ -48,5 +48,7 @@ pub(super) fn button(p: &Pal) -> El {
         .on_press(|s: &mut App| open(s))
         .child(icon(&ic::FOLDER, 16.0).color(p.accent))
         .child(text(t!("rune.skills.title")).font(TextStyle::new(13.0, 540.0).lh(16.0)).color(p.accent).grow(1.0).truncate())
-        .child(icon(&ic::SQUARE_ARROW_TOP_RIGHT, 14.0).color(p.accent))
+        .child(icon(&ic::SQUARE_ARROW_TOP_RIGHT, 14.0).color(p.accent));
+    // The light under the pointer, as on the selected conversation (Compositor look).
+    opencode_ui::style::glass_halo(pill, "my-skills", 999.0)
 }

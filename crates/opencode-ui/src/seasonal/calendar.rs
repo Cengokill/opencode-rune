@@ -44,3 +44,7 @@ fn easter(year: i32) -> (u32, u32) {
     let n = h + l - 7 * m + 114;
     ((n / 31) as u32, (n % 31 + 1) as u32)
 }
+
+#[cfg(test)]
+#[path = "calendar_tests.rs"]
+mod tests;

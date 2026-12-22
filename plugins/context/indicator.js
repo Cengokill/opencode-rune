@@ -6,16 +6,23 @@ const ui = require("@opencode/ui");
 
 const indicator = {};
 
-indicator.usage = function (env, s) {
+function usageStats(env, s, unmeasured) {
     const u = s.usage;
-    const total = u ? u.input + u.output + u.reasoning + u.cacheRead + u.cacheWrite : 0;
+    const total = u ? u.input + u.output + u.reasoning + u.cacheRead + u.cacheWrite : unmeasured ? null : 0;
     let percent = null;
+    let modelInfo = null;
     if (u && s.usageProviderId && s.usageModelId) {
-        const limit = env.Models.Get(s.usageProviderId, s.usageModelId).contextLimit;
+        modelInfo = env.Models.Get(s.usageProviderId, s.usageModelId);
+        const limit = modelInfo.contextLimit;
         if (limit != null && limit > 0) {
             percent = Math.round((total / limit) * 100);
         }
     }
+    return { total, percent, modelInfo };
+}
+
+indicator.usage = function (env, s, unmeasured) {
+    const stats = usageStats(env, s, unmeasured);
     // Spend anywhere in the family shows the cost, even on a free model; an unknown model too,
     // except OpenCode Go at zero spend (`indicator.tsx`).
     let provider = s.providerId;
@@ -31,11 +38,15 @@ indicator.usage = function (env, s) {
         } else if (model == null || model === "") {
             showCost = true;
         } else {
-            const info = env.Models.Get(provider || "", model);
+            const resolvedProvider = provider || "";
+            const info =
+                stats.modelInfo !== null && resolvedProvider === s.usageProviderId && model === s.usageModelId
+                    ? stats.modelInfo
+                    : env.Models.Get(resolvedProvider, model);
             showCost = info.modelName == null || info.paid === true;
         }
     }
-    return { total, percent, cost: s.cost, showCost };
+    return { total: stats.total, percent: stats.percent, cost: s.cost, showCost };
 };
 
 // The Context tab label's ring at `percent`: Desktop's ProgressCircle in its indicator look.
@@ -50,9 +61,12 @@ function ring(percent) {
 }
 
 function themeKey(env) {
-    return `${env.Theme.Current().id}:${env.Theme.IsDark()}`;
+    const theme = env.Theme.Current();
+    return `${theme.id}:${theme.scheme}`;
 }
 
+// Cengokill's fork: the narrow header's usage menu is the context window's detail (`usage_menu.js`),
+// with the compaction threshold, rather than official's four lines.
 let _usageMenu = null;
 indicator.menu = function (env, view, props) {
     return (_usageMenu || (_usageMenu = require("./usage_menu"))).menu(env, view, props);
@@ -63,9 +77,10 @@ indicator.menu = function (env, view, props) {
 // `minW = 0` so the title shortens with an ellipsis in a narrow tab rather than overlapping
 // the close button).
 indicator.label = function (env, view, props) {
-    const session = env.Sessions.Get(props.sessionId);
-    const percent = session ? (indicator.usage(env, session).percent ?? 0) : 0;
-    return view.Memo("tab-label", `${percent}:${themeKey(env)}`, () => {
+    const session = props.sessionId ? env.Sessions.Get(props.sessionId) : null;
+    const percent = session ? (usageStats(env, session, false).percent ?? 0) : 0;
+    const localeId = env.I18n.Locale().id;
+    return view.Memo("tab-label", `${percent}:${themeKey(env)}:${localeId}`, () => {
         return ui.row({ shrink: true, minW: 0, gap: 8, align: "center" }, [
             ring(percent),
             ui.text(env.I18n.T("tab.title"), {
