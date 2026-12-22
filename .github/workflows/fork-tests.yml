@@ -121,6 +121,10 @@ jobs:
       - name: Workspace tests
         shell: bash
         run: cargo test --locked --workspace
+      # The app library has `test = false`, so the workspace run skips its tests.
+      - name: App library tests
+        shell: bash
+        run: cargo test --locked -p opencode-desktop --lib
       - name: Clippy
         shell: bash
         run: node scripts/clippy-baseline.mjs
