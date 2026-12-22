@@ -1057,7 +1057,7 @@
   "rune.achievements.reveil.name": "Night pilot",
   "rune.achievements.reveil.how": "Watch an automation run.",
   "rune.achievements.architecte.name": "The architect",
-  "rune.achievements.architecte.how": "Pick the “Plan” agent beside the message, then send it: the agent draws up a plan without changing anything.",
+  "rune.achievements.architecte.how": "Pick the “Plan” agent beside the message, then send it: the agent draws up a plan without changing anything. If the agent picker is hidden: Settings → General → Show agent.",
   "rune.achievements.plan.name": "Follow the plan",
   "rune.achievements.plan.how": "Watch the agent work with a list of steps shown above the message box. Optional: some servers have it off.",
   "rune.achievements.etapes.name": "Without a hitch",
