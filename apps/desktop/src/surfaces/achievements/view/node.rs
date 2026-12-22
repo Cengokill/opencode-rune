@@ -8,7 +8,7 @@ use rune::{Align, Color, El, Icon, col, el, icon, text};
 
 use super::{SMALL, STRONG, tint};
 use crate::App;
-use crate::achievements::ACHIEVEMENTS;
+use crate::achievements::{ACHIEVEMENTS, Chosen};
 
 /// The frames are 14 pixels wide, each drawn as 4 points.
 pub(super) const SIZE: f32 = 56.0;
@@ -98,5 +98,5 @@ pub(super) fn node(p: &Pal, record: &Record, node: &Node, on: bool) -> El {
         .focus_inset(p)
         .child(face)
         .child(text(name).font(SMALL).color(color).align(Align::Center).wrap().max_lines(2))
-        .on_press(move |s: &mut App| s.kernel.slots.get_mut(&ACHIEVEMENTS).selected = Some(at))
+        .on_press(move |s: &mut App| s.kernel.slots.get_mut(&ACHIEVEMENTS).chosen = Chosen::Node(at))
 }

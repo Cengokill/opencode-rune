@@ -4,11 +4,11 @@ use opencode_feature_achievements::{Branch, Record, all, icons, rank, tally};
 use opencode_i18n::{I18N, t};
 use opencode_ui::focus::FocusExt as _;
 use opencode_ui::palette::Pal;
-use rune::{El, Shape, canvas, col, icon, row, spacer, text};
+use rune::{El, Shape, Tx, canvas, col, icon, row, spacer, text};
 
-use super::{SMALL, STRONG, TITLE, tint};
+use super::{SMALL, STRONG, TITLE, search, tint};
 use crate::App;
-use crate::achievements::{ACHIEVEMENTS, State, TROPHY};
+use crate::achievements::{ACHIEVEMENTS, Chosen, State, TROPHY};
 
 pub(super) const HEIGHT: f32 = 76.0;
 pub(super) const TABS_H: f32 = 44.0;
@@ -22,7 +22,7 @@ const SEGMENTS: u32 = 24;
 const SEGMENT: [f32; 2] = [8.0, 8.0];
 const GAP: f32 = 2.0;
 
-pub(super) fn header(s: &App, p: &Pal, record: &Record, w: f32) -> El {
+pub(super) fn header(s: &App, p: &Pal, st: &State, record: &Record, w: f32) -> El {
     let points = record.points();
     let (here, next) = rank(points);
     let aim = match next {
@@ -57,7 +57,8 @@ pub(super) fn header(s: &App, p: &Pal, record: &Record, w: f32) -> El {
                 .role("group")
                 .label(format!("{}, {aim}", I18N.text(here.name))),
         )
-        .child(spacer());
+        .child(spacer())
+        .child(search::field(p, st));
     if w >= COUNTS {
         out = out.child(
             col()
@@ -124,10 +125,11 @@ fn tab(p: &Pal, record: &Record, branch: Branch, on: bool, named: bool) -> El {
     if on {
         out = out.child(text(count).font(SMALL).color(p.muted));
     }
-    out.on_press(move |s: &mut App| {
+    out.on_press(move |s: &mut App, tx: &mut Tx| {
+        search::leave(s, tx);
         let st = s.kernel.slots.get_mut(&ACHIEVEMENTS);
         if st.branch != branch {
-            st.show(branch, None);
+            st.show(branch, Chosen::Latest);
         }
     })
 }

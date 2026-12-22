@@ -10,17 +10,18 @@ use rune::{El, LocalTime, Tx, col, el, row, spacer, text};
 use super::{BODY, SMALL, STRONG, TITLE, node, tint};
 use crate::App;
 
-pub(super) fn panel(p: &Pal, record: &Record, at: usize, tall: bool) -> El {
+pub(super) fn panel(p: &Pal, record: &Record, at: usize, found: bool, tall: bool) -> El {
     let viewport = col().w_full().grow(1.0).shrink().min_h(0.0);
-    let inner = col().w_full().px(20.0).py(20.0).gap(16.0).child(card(p, record, at, tall));
+    let inner = col().w_full().px(20.0).py(20.0).gap(16.0).child(card(p, record, at, found, tall));
     session_view::scroller::scroller("achievements-detail-scroll").build::<App>(p, viewport, inner)
 }
 
-/// `tall` puts the badge over the name; else it goes beside it.
-fn card(p: &Pal, record: &Record, at: usize, tall: bool) -> El {
+/// `tall` puts the badge over the name; else it goes beside it. A search result is `found`: named
+/// even when the tree does not name it yet.
+fn card(p: &Pal, record: &Record, at: usize, found: bool, tall: bool) -> El {
     let a = &all()[at];
     let seen = seen(record, at);
-    let known = seen.named();
+    let known = seen.named() || found;
     let (name, how) = if known {
         (I18N.text(a.name), I18N.text(a.how).to_owned())
     } else {

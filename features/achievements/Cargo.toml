@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 opencode-i18n = { path = "../../crates/opencode-i18n" }
 opencode-kit = { path = "../../crates/opencode-kit" }
+opencode-search = { path = "../../crates/opencode-search" }
 rune.workspace = true
 rustc-hash.workspace = true
 serde = { version = "1", features = ["derive"] }
