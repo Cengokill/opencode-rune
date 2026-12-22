@@ -6,7 +6,7 @@ use opencode_ui::focus::FocusExt as _;
 use opencode_ui::palette::Pal;
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 
-use super::{BODY, SMALL, STRONG, detail, node, tint};
+use super::{BODY, SMALL, STRONG, node, tint};
 use crate::App;
 use crate::achievements::{ACHIEVEMENTS, Chosen, State};
 
@@ -140,12 +140,8 @@ pub(super) fn list(p: &Pal, record: &Record, query: &str, highlighted: usize) ->
 fn entry(p: &Pal, record: &Record, at: usize, lit: bool) -> El {
     let a = &all()[at];
     let seen = seen(record, at);
-    // Masked as on the tree until the one before it is earned.
-    let (name, how) = if seen.named() {
-        (I18N.text(a.name), I18N.text(a.how).to_owned())
-    } else {
-        (t!("rune.achievements.unknown"), detail::after(at))
-    };
+    // The search finds only those the page names.
+    let (name, how) = (I18N.text(a.name), I18N.text(a.how));
     let branch = I18N.text(a.branch.name());
     let mut out = row()
         .key(key(at))

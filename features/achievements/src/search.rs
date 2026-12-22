@@ -4,11 +4,11 @@ use opencode_search::SearchFold;
 
 use crate::catalog::{Achievement, all};
 use crate::record::Record;
-use crate::tree::{Seen, seen};
+use crate::tree::seen;
 
 /// The achievements whose name or condition holds `query`, case and accents aside: those named so
-/// first, else in the page's order. Only what the tree draws is found: a secret once earned, and
-/// nothing further than the next step but one.
+/// first, else in the page's order. Only what the page names is found (earned or next to earn): a
+/// locked one's words would tell what it asks.
 pub fn search(record: &Record, query: &str, words: impl Fn(&Achievement) -> (&'static str, &'static str)) -> Vec<usize> {
     let fold = SearchFold::default();
     let query = fold.fold(query.trim());
@@ -18,7 +18,7 @@ pub fn search(record: &Record, query: &str, words: impl Fn(&Achievement) -> (&'s
     let mut found: Vec<(bool, usize)> = all()
         .iter()
         .enumerate()
-        .filter(|&(at, _)| !matches!(seen(record, at), Seen::Fog | Seen::Secret))
+        .filter(|&(at, _)| seen(record, at).named())
         .filter_map(|(at, a)| {
             let (name, how) = words(a);
             let named = fold.fold(name).contains(&query);
@@ -97,10 +97,11 @@ impl Search {
                 *self = Self::Idle;
                 SearchEffect::Open(at)
             }
-            SearchEvent::Clear => match std::mem::take(self) {
-                Self::Idle => SearchEffect::None,
-                Self::Active { .. } => SearchEffect::Empty,
-            },
+            // A field of spaces only is `Idle` yet not empty, so the field is emptied from either.
+            SearchEvent::Clear => {
+                *self = Self::Idle;
+                SearchEffect::Empty
+            }
         }
     }
 }
