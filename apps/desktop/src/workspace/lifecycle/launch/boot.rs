@@ -183,11 +183,7 @@ pub fn apply_app_icon() {
     if !crate::headless() {
         let bundled = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("Resources/icon.icns"))).is_some_and(|icon| icon.is_file());
         if !bundled {
-            let icon: &[u8] = if matches!(option_env!("OPENCODE_RUNE_BUILD_CHANNEL"), Some("stable")) {
-                include_bytes!("../../../../assets/icon-prod/icon.icns")
-            } else {
-                include_bytes!("../../../../assets/icon-dev/icon.icns")
-            };
+            let icon: &[u8] = include_bytes!("../../../../assets/icon-prod/icon.icns");
             rune::set_app_icon(icon).ok();
         }
     }
