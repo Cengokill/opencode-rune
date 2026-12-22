@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+mod attached;
 mod catalog;
 pub mod icons;
 mod meter;
@@ -18,6 +19,7 @@ mod track;
 mod tree;
 mod words;
 
+pub use attached::{Attached, attached};
 pub use catalog::{Achievement, Branch, Goal, Grade, RANKS, Rank, Rule, all, find, parent, rank, total_points};
 pub use meter::Meter;
 pub use record::Record;
