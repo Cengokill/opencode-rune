@@ -35,3 +35,12 @@ fn the_log_keeps_its_latest_entries() {
     assert_eq!(log.last().map(String::as_str), Some("new"));
     assert_eq!(counts(&log)["old"], LOG_CAP as u32 - 1);
 }
+
+#[test]
+fn a_command_logged_early_counts_for_its_skill() {
+    let log = ["command:deploy", "command:Deploy it", "command:compact", "skill:deploy"].map(str::to_owned);
+    let mut used = super::counts(&log);
+    super::credit_commands(&mut used, [("deploy", "Deploy it"), ("review", "review")]);
+    assert_eq!(used.get("skill:deploy"), Some(&3));
+    assert_eq!(used.get("skill:review"), None);
+}

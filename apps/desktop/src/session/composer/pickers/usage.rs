@@ -9,7 +9,7 @@ use opencode_i18n::t;
 use opencode_kit::model::capitalize;
 use opencode_kit::prompt::Prompt;
 use opencode_pickers::PickerHost as _;
-use opencode_pickers::agent_menu::{self, AgentMenu, Extra, SKILL, SUBAGENT};
+use opencode_pickers::agent_menu::{self, AgentMenu, COMMAND, Extra, SKILL, SUBAGENT};
 use rune::Tx;
 
 use crate::App;
@@ -59,13 +59,16 @@ pub(super) fn menu(s: &App) -> AgentMenu {
         .map(|(name, _)| Extra { key: format!("{SUBAGENT}{name}"), label: capitalize(name), note: t!("rune.agentMenu.subagent").to_owned() })
         .chain(skills(s).iter().map(|sk| Extra { key: format!("{SKILL}{}", sk.id), label: sk.name.clone(), note: t!("rune.agentMenu.skill").to_owned() }))
         .collect();
-    AgentMenu { extras, used: COUNTS.with_borrow(Clone::clone) }
+    let mut used = COUNTS.with_borrow(Clone::clone);
+    agent_menu::credit_commands(&mut used, skills(s).iter().map(|sk| (sk.id.as_str(), sk.name.as_str())));
+    AgentMenu { extras, used }
 }
 
 /// The person picked a subagent or a skill: it is mentioned where the caret is.
 pub(super) fn mention(s: &mut App, key: &str, tx: &mut Tx) {
+    // A skill is inserted under its id, as from the `@` list.
     let name = match key.strip_prefix(SKILL) {
-        Some(id) => skills(s).iter().find(|sk| sk.id == id).map(|sk| sk.name.clone()),
+        Some(id) => skills(s).iter().find(|sk| sk.id == id).map(|sk| sk.id.clone()),
         None => key.strip_prefix(SUBAGENT).map(str::to_owned),
     };
     let Some(name) = name else { return };
@@ -84,13 +87,18 @@ pub(crate) fn record(s: &App, prompt: &Prompt) {
         return;
     }
     let agent = prompt.agent.clone().unwrap_or_else(|| s.selection().agent);
-    // A skill can also run as a `/` command of its own name.
-    let command = prompt.command.as_deref().and_then(|c| skills(s).iter().find(|sk| sk.name == c || sk.id == c));
+    // A skill can also run as a `/` command of its own name. The folder's skills may not be loaded
+    // yet: the command's name is logged then, and matched when the menu counts.
+    let command = prompt.command.as_deref().map(|c| match skills(s).iter().find(|sk| sk.name == c || sk.id == c) {
+        Some(sk) => format!("{SKILL}{}", sk.id),
+        None => format!("{COMMAND}{c}"),
+    });
     let keys = Some(agent)
         .filter(|a| !a.is_empty())
         .into_iter()
         .chain(prompt.agents.iter().map(|a| format!("{SUBAGENT}{}", a.name)))
-        .chain(prompt.skills.iter().map(|sk| sk.id.as_str()).chain(command.map(|sk| sk.id.as_str())).map(|id| format!("{SKILL}{id}")));
+        .chain(prompt.skills.iter().map(|sk| format!("{SKILL}{}", sk.id)))
+        .chain(command);
     if let Ok(json) = serde_json::to_string(&agent_menu::log_add(log(), keys)) {
         crate::storage::set(FILE, KEY, json);
     }

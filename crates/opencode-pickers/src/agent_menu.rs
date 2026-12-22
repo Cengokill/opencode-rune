@@ -12,6 +12,8 @@ use crate::Item;
 pub const SUBAGENT: &str = "agent:";
 /// Prefix of a skill's key.
 pub const SKILL: &str = "skill:";
+/// Prefix of a `/` command logged before the folder's skills were known ([`credit_commands`]).
+pub const COMMAND: &str = "command:";
 /// The usage log keeps this many entries, the latest ones.
 pub const LOG_CAP: usize = 5_000;
 
@@ -69,6 +71,19 @@ pub fn counts(log: &[String]) -> HashMap<String, u32> {
         *out.entry(key.clone()).or_insert(0) += 1;
     }
     out
+}
+
+/// Adds to each skill's count the `/` commands logged under its id or name.
+pub fn credit_commands<'a>(used: &mut HashMap<String, u32>, skills: impl IntoIterator<Item = (&'a str, &'a str)>) {
+    for (id, name) in skills {
+        let mut uses = used.get(&format!("{COMMAND}{id}")).copied().unwrap_or(0);
+        if name != id {
+            uses += used.get(&format!("{COMMAND}{name}")).copied().unwrap_or(0);
+        }
+        if uses > 0 {
+            *used.entry(format!("{SKILL}{id}")).or_insert(0) += uses;
+        }
+    }
 }
 
 #[cfg(test)]

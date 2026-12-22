@@ -190,6 +190,8 @@ impl PickerHost for App {
     }
     fn picker_agent_opening(&mut self, tx: &mut Tx) {
         crate::connect::picker_reads::ensure_active_agents(self, true, tx);
+    }
+    fn picker_agent_menu_opening(&mut self, _tx: &mut Tx) {
         opencode_feature_mentions::load_catalog(self);
         usage::read(self);
     }

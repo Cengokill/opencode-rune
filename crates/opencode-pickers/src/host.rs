@@ -242,6 +242,9 @@ pub trait PickerHost: Sized + 'static {
     fn picker_model_opening(&mut self, _tx: &mut Tx) {}
     /// Lets a live host sync or retry the active workspace's agent catalog before listing agents.
     fn picker_agent_opening(&mut self, _tx: &mut Tx) {}
+    /// The agent menu is opening, not merely being cycled by its shortcut: loads what only the
+    /// menu shows.
+    fn picker_agent_menu_opening(&mut self, _tx: &mut Tx) {}
     /// Subagents and skills to list with the agents, in a menu that is then searchable. A host
     /// with none keeps Desktop's menu.
     fn picker_agent_menu(&self) -> Option<AgentMenu> { None }
@@ -506,6 +509,7 @@ pub trait PickerHost: Sized + 'static {
         }
         if opening_agent {
             self.picker_agent_opening(tx);
+            self.picker_agent_menu_opening(tx);
         }
         let searchable = kind == Kind::Agent && !self.picker_uses_drawer(kind) && self.picker_agent_menu().is_some();
         let item_keys: Vec<String> = if menu::MenuKind::from_kind(kind).is_some() {

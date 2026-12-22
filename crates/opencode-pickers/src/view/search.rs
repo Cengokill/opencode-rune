@@ -43,9 +43,10 @@ fn on_key<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Enter picks the lit row, or the first.
+/// Enter picks the lit row only: a typed query lights its first result, and a menu opened with
+/// the mouse lights none, so Enter there changes nothing.
 fn submit<S: PickerHost>(s: &mut S, tx: &mut Tx) {
-    if let Some(key) = s.picker_active().or_else(|| keys(s).into_iter().next()) {
+    if let Some(key) = s.picker_active() {
         s.choose_picker_tx(&key, tx);
     }
 }
@@ -56,13 +57,13 @@ pub(super) fn field<S: PickerHost>(s: &S, p: &Pal) -> Option<El> {
     if pk.open() != Some(Kind::Agent) || !searchable(pk) {
         return None;
     }
-    Some(
-        pop::search_field(p, menu::SEARCH_KEY, &pk.search, opencode_i18n::t!("rune.agentMenu.search"))
-            .on_edit(|s: &mut S| &mut s.pickers_mut().search)
-            .on_input_change(typed::<S>)
-            .on_input_key(on_key::<S>)
-            .on_submit(submit::<S>),
-    )
+    let field = pop::search_field(p, menu::SEARCH_KEY, &pk.search, opencode_i18n::t!("rune.agentMenu.search"))
+        .on_edit(|s: &mut S| &mut s.pickers_mut().search)
+        .on_input_change(typed::<S>)
+        .on_input_key(on_key::<S>)
+        .on_submit(submit::<S>);
+    // The field is made to sit in a row: the row gives it its height, padding and divider.
+    Some(pop::search_row(p, "picker-menu-search-row", field, Vec::new()))
 }
 
 pub(super) fn none(p: &Pal) -> El {
