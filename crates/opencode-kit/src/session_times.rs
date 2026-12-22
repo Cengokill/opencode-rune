@@ -15,6 +15,21 @@ pub struct TurnTime {
     pub done: i64,
 }
 
+/// A compaction that succeeded, manual or automatic.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Compacted {
+    /// The message's id.
+    pub id: String,
+    pub at: i64,
+}
+
+/// What the whole history says, oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct History {
+    pub turns: Vec<TurnTime>,
+    pub compactions: Vec<Compacted>,
+}
+
 #[derive(Default, Deserialize)]
 struct Page {
     #[serde(default)]
@@ -33,6 +48,11 @@ struct Row {
     #[serde(default, rename = "type")]
     kind: String,
     #[serde(default)]
+    id: String,
+    /// A compaction's `running`, `completed` or `failed`.
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
     time: Time,
 }
 
@@ -42,29 +62,33 @@ struct Time {
     completed: Option<i64>,
 }
 
-/// Folds the history, oldest first, into turns.
+/// Folds the history, oldest first.
 #[derive(Default)]
-struct Turns {
-    out: Vec<TurnTime>,
+struct Fold {
+    out: History,
     /// The last prompt is still the turn a step belongs to.
     open: bool,
 }
 
-impl Turns {
+impl Fold {
     fn push(&mut self, row: &Row) {
         match row.kind.as_str() {
             "user" => {
                 self.open = row.time.created.is_some();
                 if let Some(sent) = row.time.created {
-                    self.out.push(TurnTime { sent, done: 0 });
+                    self.out.turns.push(TurnTime { sent, done: 0 });
                 }
             }
             // A shell command (`!`) is a turn of its own with no reply to time.
             "shell" => self.open = false,
             "assistant" if self.open => {
-                if let (Some(done), Some(turn)) = (row.time.completed, self.out.last_mut()) {
+                if let (Some(done), Some(turn)) = (row.time.completed, self.out.turns.last_mut()) {
                     turn.done = done;
                 }
+            }
+            "compaction" if row.status == "completed" => {
+                let at = row.time.created.unwrap_or_default();
+                self.out.compactions.push(Compacted { id: row.id.clone(), at });
             }
             _ => {}
         }
@@ -72,12 +96,13 @@ impl Turns {
 }
 
 impl Server {
-    /// Every turn of `session`, oldest first. Pages of 200, smaller when one is too large, as
-    /// [`Server::export_session`] reads them; only the rows' kinds and times are decoded.
-    pub async fn turn_times(&self, session: &str) -> Result<Vec<TurnTime>, WireError> {
+    /// Every turn and completed compaction of `session`, oldest first. Pages of 200, smaller when one is too large, as
+    /// [`Server::export_session`] reads them; only the rows' kinds, ids, statuses and
+    /// times are decoded.
+    pub async fn history_times(&self, session: &str) -> Result<History, WireError> {
         let session = encode_component(session);
         let headers = [("X-OpenCode-Capabilities", MEDIA_CAPABILITY)];
-        let mut turns = Turns::default();
+        let mut fold = Fold::default();
         let mut cursor: Option<String> = None;
         loop {
             let mut limit: usize = 200;
@@ -101,11 +126,15 @@ impl Server {
                     Err(e) => return Err(e),
                 }
             };
-            page.data.iter().for_each(|row| turns.push(row));
+            page.data.iter().for_each(|row| fold.push(row));
             match page.cursor.next {
                 Some(next) if !page.data.is_empty() => cursor = Some(next),
-                _ => return Ok(turns.out),
+                _ => return Ok(fold.out),
             }
         }
     }
 }
+
+#[cfg(test)]
+#[path = "session_times_tests.rs"]
+mod tests;

@@ -1065,6 +1065,8 @@
   "rune.agentMenu.none": "Nothing matches.",
   "rune.achievements.boite.name": "Toolbox",
   "rune.achievements.boite.how": "Pick a skill from the agent menu beside the message. If the agent picker is hidden: Settings → General → Show agent.",
+  "rune.session.compactions": "Compactions",
+  "rune.session.compactions.help": "Times this conversation was compacted",
   "rune.achievements.architecte.name": "The architect",
   "rune.achievements.architecte.how": "Pick the “Plan” agent beside the message, then send it: the agent draws up a plan without changing anything. If the agent picker is hidden: Settings → General → Show agent.",
   "rune.achievements.plan.name": "Follow the plan",
