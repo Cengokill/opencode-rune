@@ -32,13 +32,13 @@ pub mod search;
 mod search_runtime;
 pub mod wire;
 
-pub use attachment::{AttachedItem, active_mention_range, attachment_mention_labels, demote_attachment_pills, insert_attachment_mention};
+pub use attachment::{AttachedItem, active_mention_range, attachment_mention_labels, demote_attachment_pills, insert_attachment_mention, insert_pill_mention};
 pub use badge::{bubble, bubble_text, echo, echo_mentions, echo_wire_mentions, kind_of, mention_title, open_mentioned};
 pub use index::{SessionsStamp, mention_items, mention_items_shared, mention_sessions, merged_roots, shown_mention};
 pub use popover::view;
 pub use refs::{ContextMenuItem, ContextMenuSpec, open_session_chip_menu, session_ref_of};
 pub(crate) use search_runtime::parse_session_id_word;
-pub use search_runtime::{poll, sync_search};
+pub use search_runtime::{load_catalog, poll, sync_search};
 pub use wire::{Wire, context_input, mention_wire, whole_file_input, wire};
 
 use list::data_list;
@@ -259,7 +259,7 @@ impl Mentions {
     /// Cached references for `server` scoped to `directory` so references never bleed across projects.
     pub fn references_for(&self, server: &ServerKey, directory: &str) -> &[Reference] { self.references_for_matching_dyn(server, directory, &exact_peer) }
 
-    #[inline] pub(crate) fn agents_for_matching(&self, server: &ServerKey, directory: &str, same_peer: impl Fn(&ServerKey, &ServerKey) -> bool) -> &[(String, String)] { self.agents_for_matching_dyn(server, directory, &same_peer) }
+    #[inline] pub fn agents_for_matching(&self, server: &ServerKey, directory: &str, same_peer: impl Fn(&ServerKey, &ServerKey) -> bool) -> &[(String, String)] { self.agents_for_matching_dyn(server, directory, &same_peer) }
     #[inline(never)] fn agents_for_matching_dyn(&self, server: &ServerKey, directory: &str, same_peer: &SamePeer<'_>) -> &[(String, String)] {
         find_peer(&self.by_server, server, same_peer, &|s: &ServerMentions| s.agents_directory.as_deref() == Some(directory)).map_or(&[], |s| s.agents.as_slice())
     }

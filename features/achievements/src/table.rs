@@ -89,6 +89,7 @@ table! {
         "plan" "outil" Objective extra LIST_TODO (Goal::Once) "rune.achievements.plan.name" "rune.achievements.plan.how"
         "architecte" "plan" Task extra DRAFTING_COMPASS (Goal::Once) "rune.achievements.architecte.name" "rune.achievements.architecte.how"
         "etapes" "plan" Challenge extra CLIPBOARD_CHECK (Goal::Once) "rune.achievements.etapes.name" "rune.achievements.etapes.how"
+        "boite" "outil" Task extra POCKET_KNIFE (Goal::Once) "rune.achievements.boite.name" "rune.achievements.boite.how"
         "virage" "outil" Task open SIGNPOST (Goal::Once) "rune.achievements.virage.name" "rune.achievements.virage.how"
         "file" "virage" Objective open TICKET (reach(Meter::Queued, 3)) "rune.achievements.file.name" "rune.achievements.file.how"
     }

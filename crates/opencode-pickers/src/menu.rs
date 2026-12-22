@@ -81,6 +81,9 @@ pub enum State {
         kind: MenuKind,
         modality: Modality,
         active: Option<String>,
+        /// What a searchable menu's field holds; `None` for a plain menu. A searchable menu keeps
+        /// the focus in its field, so its rows are lit without being focused.
+        query: Option<String>,
     },
 }
 
@@ -109,6 +112,8 @@ pub enum CloseReason {
     Tab,
     /// Press on the scrim outside the overlay (`outside.interacted` for menus; modal backdrop for Model).
     Outside,
+    /// The pick went into the message, which takes the focus.
+    Inserted,
     /// Another surface (palette, settings, session switch) replaced it.
     Replaced,
 }
@@ -117,6 +122,12 @@ pub enum Event<'a> {
     Open {
         kind: Kind,
         gesture: Gesture,
+        items: &'a [String],
+        searchable: bool,
+    },
+    /// The searchable menu's field now reads this, and lists these rows.
+    Query {
+        text: &'a str,
         items: &'a [String],
     },
     Close(CloseReason),
@@ -142,6 +153,8 @@ pub enum Effect {
         ring: bool,
         scroll_option: Option<String>,
     },
+    /// Keep a searchable menu's lit row in sight.
+    Scroll(String),
     /// Return focus to a menu trigger via `Tx::return_focus` (`onCloseAutoFocus`).
     ReturnTrigger {
         key: &'static str,
@@ -155,7 +168,7 @@ pub enum Effect {
 
 pub fn step(state: &mut State, event: Event<'_>) -> Effect {
     match event {
-        Event::Open { kind, gesture, items } => {
+        Event::Open { kind, gesture, items, searchable } => {
             if state.kind() == Some(kind) {
                 return step(state, Event::Close(CloseReason::Escape));
             }
@@ -175,11 +188,12 @@ pub fn step(state: &mut State, event: Event<'_>) -> Effect {
                         Gesture::Keyboard(EntryFocus::Last) => items.last().cloned(),
                     };
                     let (key, ring) = match (&active, modality) {
+                        _ if searchable => (SEARCH_KEY.to_owned(), false),
                         (Some(k), Modality::Keyboard) => (format!("option-{k}"), true),
                         _ => (format!("picker-{}", kind.key()), false),
                     };
                     let scroll_option = active.clone();
-                    *state = State::Menu { kind: mk, modality, active };
+                    *state = State::Menu { kind: mk, modality, active, query: searchable.then(String::new) };
                     Effect::Focus { key, ring, scroll_option }
                 }
             }
@@ -190,14 +204,15 @@ pub fn step(state: &mut State, event: Event<'_>) -> Effect {
                 State::Closed => Effect::None,
                 State::Model => match reason {
                     CloseReason::Replaced => Effect::LeaveFocus,
-                    CloseReason::Picked | CloseReason::Escape | CloseReason::Tab | CloseReason::Outside => Effect::FocusComposer,
+                    CloseReason::Inserted | CloseReason::Picked | CloseReason::Escape | CloseReason::Tab | CloseReason::Outside => Effect::FocusComposer,
                 },
                 State::Menu { kind: MenuKind::Project, .. } => match reason {
                     CloseReason::Replaced | CloseReason::Outside => Effect::LeaveFocus,
-                    CloseReason::Picked | CloseReason::Escape | CloseReason::Tab => Effect::FocusComposer,
+                    CloseReason::Inserted | CloseReason::Picked | CloseReason::Escape | CloseReason::Tab => Effect::FocusComposer,
                 },
                 State::Menu { kind, modality, .. } => match reason {
                     CloseReason::Outside | CloseReason::Replaced => Effect::LeaveFocus,
+                    CloseReason::Inserted => Effect::FocusComposer,
                     CloseReason::Picked | CloseReason::Escape | CloseReason::Tab => Effect::ReturnTrigger {
                         key: kind.kind().key(),
                         ring: modality == Modality::Keyboard,
@@ -205,15 +220,25 @@ pub fn step(state: &mut State, event: Event<'_>) -> Effect {
                 },
             }
         }
+        Event::Query { text, items } => {
+            if let State::Menu { active, query: Some(query), .. } = state {
+                text.clone_into(query);
+                *active = (!text.trim().is_empty()).then(|| items.first().cloned()).flatten();
+            }
+            Effect::None
+        }
         Event::Hover(key) => match state {
-            State::Menu { active, .. } => {
+            State::Menu { active, query, .. } => {
                 *active = Some(key.clone());
-                Effect::Focus { key: format!("option-{key}"), ring: false, scroll_option: None }
+                match query {
+                    Some(_) => Effect::None,
+                    None => Effect::Focus { key: format!("option-{key}"), ring: false, scroll_option: None },
+                }
             }
             _ => Effect::None,
         },
         Event::Step { step: delta, items } => match state {
-            State::Menu { active, .. } if !items.is_empty() => {
+            State::Menu { active, query, .. } if !items.is_empty() => {
                 let len = items.len();
                 let next_idx = match active.as_ref().and_then(|cur| items.iter().position(|k| k == cur)) {
                     Some(at) => (at as i64 + delta).rem_euclid(len as i64) as usize,
@@ -222,19 +247,31 @@ pub fn step(state: &mut State, event: Event<'_>) -> Effect {
                 };
                 let key = items[next_idx].clone();
                 *active = Some(key.clone());
-                Effect::Focus { key: format!("option-{key}"), ring: true, scroll_option: Some(key) }
+                lit(query.is_some(), key)
             }
             _ => Effect::None,
         },
         Event::Jump { last, items } => match state {
-            State::Menu { active, .. } => {
+            State::Menu { active, query, .. } => {
                 let Some(key) = (if last { items.last() } else { items.first() }).cloned() else {
                     return Effect::None;
                 };
                 *active = Some(key.clone());
-                Effect::Focus { key: format!("option-{key}"), ring: true, scroll_option: Some(key) }
+                lit(query.is_some(), key)
             }
             _ => Effect::None,
         },
     }
 }
+
+/// The search field's key in a searchable menu.
+pub const SEARCH_KEY: &str = "picker-menu-search";
+
+/// The arrows lit `key`.
+fn lit(searchable: bool, key: String) -> Effect {
+    if searchable { Effect::Scroll(key) } else { Effect::Focus { key: format!("option-{key}"), ring: true, scroll_option: Some(key) } }
+}
+
+#[cfg(test)]
+#[path = "menu_tests.rs"]
+mod tests;

@@ -171,6 +171,20 @@ pub fn sync_search(host: &mut dyn MentionsHost, tx: &mut Tx) {
         )
     };
     run_search(host, &mut effects.into_iter(), tx);
+    read_catalog(host, server_key, directory, just_opened);
+}
+
+/// Reads the composer directory's agents, skills and references unless they are read already, for
+/// a list other than `@`'s (Cengokill's fork: the agent menu).
+pub fn load_catalog(host: &mut dyn MentionsHost) {
+    if !host.is_live() {
+        return;
+    }
+    let (server_key, directory) = (host.server_key(), host.active_directory());
+    read_catalog(host, server_key, directory, true);
+}
+
+fn read_catalog(host: &mut dyn MentionsHost, server_key: ServerKey, directory: String, just_opened: bool) {
     let Some(server) = host.live_server() else { return };
     // Only retry a `Catalog::Failed` read for the same directory when the `@` popover just opened,
     // never on every keystroke while it stays open. Check all matching peer aliases so equivalent

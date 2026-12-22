@@ -190,6 +190,14 @@ impl PickerHost for App {
     }
     fn picker_agent_opening(&mut self, tx: &mut Tx) {
         crate::connect::picker_reads::ensure_active_agents(self, true, tx);
+        opencode_feature_mentions::load_catalog(self);
+        usage::read(self);
+    }
+    fn picker_agent_menu(&self) -> Option<AgentMenu> {
+        Some(usage::menu(self))
+    }
+    fn picker_agent_mention(&mut self, key: &str, tx: &mut Tx) {
+        usage::mention(self, key, tx);
     }
     /// `+` connects an integration (`select-dialog.tsx:1010-1034`), then the sliders.
     fn model_budget(&self, key: &str) -> Option<(String, bool)> {
@@ -658,5 +666,6 @@ impl App {
 }
 
 pub(crate) mod saved;
+pub(crate) mod usage;
 #[cfg(all(not(target_arch = "wasm32"), feature = "stories"))]
 mod stories;

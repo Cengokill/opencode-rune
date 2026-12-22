@@ -93,6 +93,11 @@ pub fn insert_attachment_mention(
     label: &str,
     replace_range: Option<Range<usize>>,
 ) {
+    insert_pill_mention(edit, ["attachment:", attachment_id].concat(), label, replace_range);
+}
+
+/// [`insert_attachment_mention`] for any pill id, such as `skill:<id>`.
+pub fn insert_pill_mention(edit: &mut TextEdit, pill_id: String, label: &str, replace_range: Option<Range<usize>>) {
     let (start, end) = match replace_range {
         Some(r) => (r.start.min(edit.text.len()), r.end.min(edit.text.len())),
         None => {
@@ -105,7 +110,6 @@ pub fn insert_attachment_mention(
     let leading_space = before_char.is_some_and(|c| !c.is_whitespace());
     let trailing_space = after_char.is_none_or(|c| !c.is_whitespace());
     let step_existing_space = !trailing_space && matches!(after_char, Some(' ' | '\t'));
-    let pill_id = ["attachment:", attachment_id].concat();
     let content = ["@", label].concat();
     edit.undo_group(|e| {
         if leading_space {
