@@ -47,19 +47,18 @@ fn draw(s: &App, p: &Pal, st: &State, record: &Record, panel: [f32; 2]) -> El {
     let w = if panel[0] > 0.0 { panel[0] } else { 1080.0 };
     let h = if panel[1] > 0.0 { panel[1] } else { 720.0 };
     let wide = w >= WIDE;
-    let (at, found) = match st.chosen {
-        Chosen::Latest => (record.latest(st.branch).unwrap_or_else(|| tree::first(st.branch)), false),
-        Chosen::Node(at) => (at, false),
-        Chosen::Found(at) => (at, true),
+    let at = match st.chosen {
+        Chosen::Latest => record.latest(st.branch).unwrap_or_else(|| tree::first(st.branch)),
+        Chosen::Node(at) => at,
     };
 
-    let top = header::HEIGHT + header::TABS_H;
+    let top = header::HEIGHT + search::ROW_H + header::TABS_H;
     let pane = if wide { [w - DETAIL_W, h - top] } else { [w, h - top - DETAIL_H] };
     let canvas = match &st.search {
         Search::Idle => tree::canvas(p, st, record, at, [pane[0].max(120.0), pane[1].max(120.0)]),
         Search::Active { query, highlighted } => search::list(p, record, query, *highlighted),
     };
-    let detail = detail::panel(p, record, at, found, wide);
+    let detail = detail::panel(p, record, at, wide);
     let body = if wide {
         row()
             .w_full()
@@ -83,7 +82,8 @@ fn draw(s: &App, p: &Pal, st: &State, record: &Record, panel: [f32; 2]) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .child(header::header(s, p, st, record, w))
+        .child(header::header(s, p, record, w))
+        .child(search::bar(p, st))
         .child(header::tabs(p, st, record, w))
         .child(rule(p).w_full().h(0.5))
         .child(body)

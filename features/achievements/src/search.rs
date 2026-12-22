@@ -4,9 +4,11 @@ use opencode_search::SearchFold;
 
 use crate::catalog::{Achievement, all};
 use crate::record::Record;
+use crate::tree::{Seen, seen};
 
 /// The achievements whose name or condition holds `query`, case and accents aside: those named so
-/// first, else in the page's order. A secret is found only once earned.
+/// first, else in the page's order. Only what the tree draws is found: a secret once earned, and
+/// nothing further than the next step but one.
 pub fn search(record: &Record, query: &str, words: impl Fn(&Achievement) -> (&'static str, &'static str)) -> Vec<usize> {
     let fold = SearchFold::default();
     let query = fold.fold(query.trim());
@@ -16,7 +18,7 @@ pub fn search(record: &Record, query: &str, words: impl Fn(&Achievement) -> (&'s
     let mut found: Vec<(bool, usize)> = all()
         .iter()
         .enumerate()
-        .filter(|(at, a)| !a.secret || record.earned(*at).is_some())
+        .filter(|&(at, _)| !matches!(seen(record, at), Seen::Fog | Seen::Secret))
         .filter_map(|(at, a)| {
             let (name, how) = words(a);
             let named = fold.fold(name).contains(&query);

@@ -3,6 +3,7 @@
 use super::{Search, SearchEffect, SearchEvent, search};
 use crate::catalog::{Achievement, all, find};
 use crate::record::Record;
+use crate::tree::{Seen, seen};
 
 fn words(a: &Achievement) -> (&'static str, &'static str) {
     match a.id {
@@ -58,4 +59,14 @@ fn clearing_and_empty_results() {
     state.step(SearchEvent::Typed("a"));
     state.step(SearchEvent::Typed(" "));
     assert_eq!(state, Search::Idle);
+}
+
+#[test]
+fn only_what_the_tree_draws_is_found() {
+    let record = Record::default();
+    let everything = |_: &Achievement| ("x", "");
+    let found = search(&record, "x", everything);
+    let drawn: Vec<usize> = (0..all().len()).filter(|&at| matches!(seen(&record, at), Seen::Open | Seen::Glimpse)).collect();
+    assert_eq!(found, drawn);
+    assert!((0..all().len()).any(|at| seen(&record, at) == Seen::Fog && !found.contains(&at)));
 }

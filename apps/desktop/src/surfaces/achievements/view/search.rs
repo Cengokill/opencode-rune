@@ -6,11 +6,13 @@ use opencode_ui::focus::FocusExt as _;
 use opencode_ui::palette::Pal;
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 
-use super::{BODY, SMALL, STRONG, node, tint};
+use super::{BODY, SMALL, STRONG, detail, node, tint};
 use crate::App;
 use crate::achievements::{ACHIEVEMENTS, Chosen, State};
 
-pub(super) const FIELD_W: f32 = 240.0;
+const FIELD_W: f32 = 320.0;
+/// The field's row, above the branches' tabs.
+pub(super) const ROW_H: f32 = 36.0;
 
 /// What `query` finds, in the words of the app's language.
 fn results(record: &Record, query: &str) -> Vec<usize> {
@@ -36,7 +38,7 @@ fn run(s: &mut App, event: SearchEvent<'_>, tx: &mut Tx) {
         SearchEffect::Open(at) => {
             empty(st);
             if let Some(a) = all().get(at) {
-                st.show(a.branch, Chosen::Found(at));
+                st.show(a.branch, Chosen::Node(at));
             }
         }
     }
@@ -72,7 +74,7 @@ fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-pub(super) fn field(p: &Pal, st: &State) -> El {
+fn field(p: &Pal, st: &State) -> El {
     let placeholder = t!("rune.achievements.search.placeholder");
     let input = opencode_ui::dialog::compact_search_field(&st.field, p, "achievements-search", placeholder)
         .label(placeholder)
@@ -109,6 +111,10 @@ pub(super) fn field(p: &Pal, st: &State) -> El {
         .children(clear)
 }
 
+pub(super) fn bar(p: &Pal, st: &State) -> El {
+    row().key("achievements-search-row").w_full().h(ROW_H).px(12.0).center_y().child(field(p, st))
+}
+
 fn key(at: usize) -> String {
     format!("achievements-result-{}", all()[at].id)
 }
@@ -133,7 +139,13 @@ pub(super) fn list(p: &Pal, record: &Record, query: &str, highlighted: usize) ->
 
 fn entry(p: &Pal, record: &Record, at: usize, lit: bool) -> El {
     let a = &all()[at];
-    let name = I18N.text(a.name);
+    let seen = seen(record, at);
+    // Masked as on the tree until the one before it is earned.
+    let (name, how) = if seen.named() {
+        (I18N.text(a.name), I18N.text(a.how).to_owned())
+    } else {
+        (t!("rune.achievements.unknown"), detail::after(at))
+    };
     let branch = I18N.text(a.branch.name());
     let mut out = row()
         .key(key(at))
@@ -148,14 +160,14 @@ fn entry(p: &Pal, record: &Record, at: usize, lit: bool) -> El {
         .radius(6.0)
         .hover(p.hover)
         .focus_inset(p)
-        .child(node::art(p, at, seen(record, at), 28.0))
+        .child(node::art(p, at, seen, 28.0))
         .child(
             col()
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0)
                 .child(text(name).font(STRONG).color(p.text).truncate())
-                .child(text(I18N.text(a.how)).font(SMALL).color(p.muted).wrap().max_lines(2)),
+                .child(text(how).font(SMALL).color(p.muted).wrap().max_lines(2)),
         )
         .child(el().child(text(branch).font(SMALL).color(tint(p, a.branch))))
         .on_press(move |s: &mut App, tx: &mut Tx| run(s, SearchEvent::Pick(at), tx));

@@ -22,7 +22,7 @@ const SEGMENTS: u32 = 24;
 const SEGMENT: [f32; 2] = [8.0, 8.0];
 const GAP: f32 = 2.0;
 
-pub(super) fn header(s: &App, p: &Pal, st: &State, record: &Record, w: f32) -> El {
+pub(super) fn header(s: &App, p: &Pal, record: &Record, w: f32) -> El {
     let points = record.points();
     let (here, next) = rank(points);
     let aim = match next {
@@ -57,8 +57,7 @@ pub(super) fn header(s: &App, p: &Pal, st: &State, record: &Record, w: f32) -> E
                 .role("group")
                 .label(format!("{}, {aim}", I18N.text(here.name))),
         )
-        .child(spacer())
-        .child(search::field(p, st));
+        .child(spacer());
     if w >= COUNTS {
         out = out.child(
             col()

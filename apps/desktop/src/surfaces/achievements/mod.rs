@@ -33,8 +33,6 @@ pub enum Chosen {
     Latest,
     /// Picked in the tree, or gone to from elsewhere.
     Node(usize),
-    /// Picked among search results, which names it even when the tree does not yet.
-    Found(usize),
 }
 
 /// One window's page.
