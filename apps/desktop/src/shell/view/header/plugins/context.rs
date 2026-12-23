@@ -249,7 +249,6 @@ pub(super) fn context_button(
             let metric_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04).features("\"tnum\"");
             // Light-mode `faint` drops to ~3.1:1 on white; lift metric digits to `muted` (`ui_nodes.rs:311`).
             let faint_digit = if !p.dark { p.muted } else { p.faint };
-            let anchor_key = btn_key.clone();
 
             let mut btn = row()
                 .key(btn_key)
@@ -263,7 +262,7 @@ pub(super) fn context_button(
                 .press(p.pressed)
                 .label(label.as_ref())
                 .help(label.as_ref())
-                .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, Side::Bottom, tx))
+                .on_press(toggle_context_panel)
                 .child(circle);
 
             let tokens_el = match usage.reading.total() {
@@ -306,6 +305,43 @@ pub(super) fn context_button(
     } else {
         build(&scoped(scope, "session-header-context"))
     })
+}
+
+/// Toggles the `context:main` side panel (waking and validating `context` before opening so a
+/// failed or deferred wake never opens an empty tab, and resolving `panel_root` for subagents).
+fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
+    let Some(session) = app.active_session_id().map(str::to_owned) else { return };
+    let root = app.panel_root(&session).to_owned();
+    let key = "context:main";
+    let covered_by_new_tab = app
+        .kernel
+        .slots
+        .get(&crate::panels::SIDE)
+        .sessions
+        .get(&root)
+        .is_some_and(|st| {
+            let pane = crate::panels::tabs::session_tab_pane(&st.tab_state.tabs, key);
+            crate::panels::state::shown_new_tab(app, &root, pane, Some(key)).is_some()
+        });
+    if app.tab_state(&session, key) == 3 && !covered_by_new_tab {
+        app.close_side_tab(key, tx);
+    } else {
+        if !crate::plugin_host::ensure_plugin_running(app, "context") {
+            #[cfg(target_arch = "wasm32")]
+            let _ = crate::plugin_host::runtime::psbc_web::queue_callback_if_loading(
+                app,
+                "context",
+                toggle_context_panel,
+            );
+            return;
+        }
+        if crate::panels::find_panel(app, "context").is_none() {
+            return;
+        }
+        app.show_pane_tab(tx, |app| {
+            crate::panels::open_side_tab_for_session(app, &session, key, None, false, false);
+        });
+    }
 }
 
 /// Toggles the compact `context` `"usage"` popover, waking the `context` VM synchronously on open.
