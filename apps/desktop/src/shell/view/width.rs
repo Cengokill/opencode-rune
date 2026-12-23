@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::time::Duration;
 
 use opencode_kit::model::{Message, Part};
 use opencode_ui::palette::{Pal, kit};
@@ -20,12 +21,16 @@ const CELL_PAD: f32 = 24.0;
 const CELL_MAX: f32 = 360.0;
 /// How many of the newest replies are looked at for a table.
 const RECENT: usize = 8;
+/// How long the note on a held slider stays, in seconds.
+const NOTE_S: f64 = 4.0;
 /// The room the column leaves of the page: `--container-session`'s 24 pt sides.
 const SIDES: f32 = 48.0;
 
 thread_local! {
     /// The slider's value while it is dragged, saved when it lets go.
     static DRAG: Cell<Option<f32>> = const { Cell::new(None) };
+    /// Until when the slider says that a table holds it; 0 when it does not.
+    static HELD_UNTIL: Cell<f64> = const { Cell::new(0.0) };
     /// The conversation whose side panel a table folded away, to put it back after.
     static FOLDED: RefCell<Option<String>> = const { RefCell::new(None) };
     /// The widest table of a reply's text, by the text's hash.
@@ -35,6 +40,26 @@ thread_local! {
 /// The widest the column goes: the page less its sides.
 pub fn max_content() -> f32 {
     (rune::memo::layout_with("panel", |r| r[2]).unwrap_or(1200.0) - SIDES).max(MIN + 8.0)
+}
+
+/// The narrowest the slider goes while a table widens the column: the table's width, within the
+/// slider's range. Lower values would not change the column.
+fn table_floor(need: Option<f32>, max: f32) -> Option<f32> {
+    need.map(|need| need.min(max))
+}
+
+/// What a slider move to `v` keeps, and whether a table held it. A held move never widens the chosen
+/// width: it keeps `chosen`, or comes down to the floor.
+fn drag_value(v: f32, chosen: f32, floor: Option<f32>) -> (f32, bool) {
+    match floor {
+        Some(floor) if v < floor => (chosen.min(floor), true),
+        _ => (v, false),
+    }
+}
+
+/// The width saved, or the Settings preset's.
+fn chosen(s: &App) -> f32 {
+    s.settings.width_extra.custom.unwrap_or_else(|| s.settings.timeline_width.width().content()).clamp(MIN, max_content())
 }
 
 /// The column the slider or the Settings preset asks for.
@@ -149,8 +174,10 @@ fn plain(cell: &str) -> String {
 
 /// The slider over a conversation: its width in points, shared by every conversation.
 pub fn control(s: &App, p: &Pal, id: &str) -> El {
-    let slider = Slider::new("conversation-width", base(s))
-        .range(MIN..=max_content())
+    let max = max_content();
+    let floor = table_floor(table_need(s), max);
+    let slider = Slider::new("conversation-width", base(s).max(floor.unwrap_or(MIN)).min(max))
+        .range(MIN..=max)
         .step(8.0)
         .label(opencode_i18n::t!("rune.session.width"))
         .hide_label()
@@ -158,6 +185,11 @@ pub fn control(s: &App, p: &Pal, id: &str) -> El {
         .width(84.0)
         .on_change_tx(|s: &mut App, v: f32, done: bool, tx: &mut Tx| {
             tx.instant();
+            let (v, held) = drag_value(v, chosen(s), table_floor(table_need(s), max_content()));
+            HELD_UNTIL.set(if held { *s.clock + NOTE_S } else { 0.0 });
+            if held {
+                tx.wake_after(Duration::from_secs_f64(NOTE_S));
+            }
             if done {
                 DRAG.set(None);
                 settings::change_settings(s, |x| x.width_extra.custom = Some(v));
@@ -184,6 +216,17 @@ pub fn control(s: &App, p: &Pal, id: &str) -> El {
         .child(slider);
     // Opaque under the glass, so a message passing behind it does not show through.
     let pill = opencode_ui::style::capsule_glass(pill, false).fill(p.bg_base);
+    let note = (floor.is_some() && HELD_UNTIL.get() > *s.clock).then(|| {
+        row()
+            .key("conversation-width-note")
+            .role("status")
+            .pin(None, Some(34.0), Some(0.0), None)
+            .px(8.0)
+            .py(4.0)
+            .radius(6.0)
+            .fill(rune::Color::BLACK)
+            .child(text(opencode_i18n::t!("rune.session.widthHeld")).font(TextStyle::new(12.0, 440.0).lh(16.0)).color(rune::Color::WHITE).nowrap())
+    });
     // The reply's time (issue #7) sits just left of the slider, in the same pinned row, and the
     // session's total (issue #13) left of that.
     row()
@@ -196,11 +239,17 @@ pub fn control(s: &App, p: &Pal, id: &str) -> El {
         .children(super::session::timer::total::pill(s, p, id))
         .children(super::session::timer::pill(s, p, id))
         .child(pill)
+        .children(note)
 }
 
 /// A table wider than the column folds the side panel away, and the panel comes back when the
 /// table is gone or another conversation shows. Runs every tick; true when it toggled the panel.
 pub fn auto_fold(s: &mut App, tx: &mut Tx) -> bool {
+    // The held slider's note leaves once its time is up.
+    let expired = HELD_UNTIL.get() > 0.0 && HELD_UNTIL.get() <= *s.clock;
+    if expired {
+        HELD_UNTIL.set(0.0);
+    }
     let sid = match &*s.route {
         Route::Session { id, .. } => Some(id.clone()),
         _ => None,
@@ -220,8 +269,12 @@ pub fn auto_fold(s: &mut App, tx: &mut Tx) -> bool {
                 s.toggle_side_region(tx);
                 return true;
             }
-            false
+            expired
         }
-        _ => false,
+        _ => expired,
     }
 }
+
+#[cfg(test)]
+#[path = "width_tests.rs"]
+mod tests;

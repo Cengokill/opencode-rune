@@ -362,6 +362,7 @@
   "rune.sync.messages": "{{count}} messages",
   "rune.sync.messages.grew": "{{from}} → {{to}} messages",
   "rune.session.width": "Largeur de la conversation",
+  "rune.session.widthHeld": "Largeur bloquée par un grand tableau. Pour la réduire, décochez « Élargir pour les grands tableaux » dans les réglages.",
   "rune.statusBar.show": "Afficher la barre d'état",
   "rune.statusBar.hide": "Masquer la barre d'état",
   "rune.statusBar.usage": "Contexte {{used}} / {{limit}} ({{percent}}%)",
