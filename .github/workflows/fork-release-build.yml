@@ -1,0 +1,49 @@
+name: Fork release build
+
+on:
+  push:
+    branches: [build/v2026.12.23]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-release-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    env:
+      CARGO_INCREMENTAL: "0"
+      OPENCODE_RUNE_VERSION: "2026.12.23"
+      OPENCODE_RUNE_BUILD_CHANNEL: dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ddcdb7ddc18c169bd6f5327fb8346f1d1e06895c
+      - name: Rust toolchain
+        shell: bash
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: fork-release-build
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # The app folder with its OpenCode server: nothing is left to download on the target PC.
+      - name: Package the release
+        shell: pwsh
+        run: apps/installer/scripts/package.ps1 -Out "$env:RUNNER_TEMP/windows" -Arch x64 -Profile release-thin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-files
+          path: |
+            ${{ runner.temp }}/windows/*.zip
+            ${{ runner.temp }}/windows/*.tar.zst
+            ${{ runner.temp }}/windows/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
