@@ -786,7 +786,7 @@ fn poll_working(s: &mut App, tx: &mut rune::Tx) -> bool {
         },
     };
     let changed = match mode {
-        WorkingSyncMode::Idle if !hint_changed && crate::working::idle_tick(s, tx) => false,
+        WorkingSyncMode::Idle if !hint_changed && crate::working::idle_tick(s, tx) => crate::working::poll_speed(s, tx),
         WorkingSyncMode::Idle | WorkingSyncMode::ActiveOnly => crate::working::sync_active(s, tx),
         WorkingSyncMode::Full => crate::working::sync(s, tx),
     } || hint_changed;

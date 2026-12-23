@@ -24,6 +24,7 @@ pub mod incoming;
 mod invalidate;
 mod lifecycle;
 mod react;
+mod speed;
 pub mod stream;
 mod tool_progress;
 
@@ -139,6 +140,9 @@ pub struct Done {
     pub transcript: bool,
     /// Whether the transcript edit may change a child session's parent-visible card summary.
     pub child_summary: bool,
+    /// Characters of reply text or thoughts this event streamed, for each window's live speed
+    /// beside Working (Cengokill's fork).
+    pub streamed_chars: usize,
     pub renamed: bool,
     pub project: bool,
     /// Session and descendant IDs removed by `session.deleted`.
@@ -302,14 +306,9 @@ impl App {
                 | "session.step.streamed"
                 | "session.tool.progress"
         ) {
-            // The text streaming in is what the speed beside Working is estimated from (Cengokill's fork).
-            if matches!(ty, "session.text.delta" | "session.reasoning.delta") && self.settings.width_extra.live_speed
-                && let Some(delta) = data["delta"].as_str()
-            {
-                self.timeline_fx.working.speed.feed(sid, delta, now);
-            }
+            let streamed_chars = speed::streamed_chars(ty, data);
             let (transcript, child_summary) = self.apply_transcript_event(ty, data, sid, now);
-            return Done { transcript, child_summary, ..Done::default() };
+            return Done { transcript, child_summary, streamed_chars, ..Done::default() };
         }
         if ty == "session.usage.updated" {
             return Done { usage_only: self.usage_updated(sid, data["cost"].as_f64()), ..Done::default() };

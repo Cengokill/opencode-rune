@@ -391,6 +391,8 @@ impl App {
         let is_running = rune::Tracked::untracked(&self.running).contains(&delta.session_id);
         let want_text = delta.kind.is_text();
         let ordinal = delta.ordinal.map(|o| o as usize);
+        // Counted before the text is moved or dropped below.
+        let done = Done::for_delta(&delta);
         let ((transcript, reread), child_summary) = self
             .transcript_edits
             .edit_delta_with_gap(&mut self.transcripts, &delta, is_running, |t, gapped| {
@@ -448,7 +450,7 @@ impl App {
             done: Done {
                 transcript,
                 child_summary,
-                ..Done::default()
+                ..done
             },
             notice: Cell::default(),
             sound: Cell::default(),

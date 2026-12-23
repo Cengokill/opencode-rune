@@ -218,6 +218,11 @@ impl App {
     ) -> bool {
         let (ty, data, done) = (e.ty.as_ref(), e.data.as_ref(), &e.done);
         let sid = e.session_id.as_ref();
+        // Fed here rather than as the shared copy takes the event: each window keeps its own speed.
+        if done.streamed_chars > 0 && self.settings.width_extra.live_speed {
+            let now = *self.now_ms;
+            self.timeline_fx.working.speed.feed(sid, done.streamed_chars, now);
+        }
         if matches!(ty, "session.asset.removed" | "session.revert.staged" | "session.revert.cleared"
             | "session.revert.committed" | "session.moved" | "session.deleted")
             || (matches!(ty, "session.asset.added" | "session.asset.updated") && data["asset"]["source"] == "reply")
