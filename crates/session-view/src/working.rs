@@ -162,6 +162,12 @@ impl Working {
         landings::bump_map(&mut self.session_transitions, sid);
     }
 
+    /// What the running turn's tail row draws from here beyond its own inputs: `session`'s
+    /// transitions and its live speed. The row is memoized, so a figure left out never moves.
+    pub(crate) fn tail_version(&self, session: &str) -> (u64, Option<u32>) {
+        (self.transition_gen_for(session), self.speed.shown_rate(session))
+    }
+
     /// Per-session transition generation isolated from unrelated streaming sessions.
     #[inline]
     pub fn transition_gen_for(&self, session: &str) -> u64 {
@@ -308,6 +314,11 @@ fn idle_tick_arm(w: &Working, clock: f64, dues: [Option<f64>; 5], tx: &mut rune:
 /// `tx` for pending timers, and returns `true` when no deadline or post-turn drip drain is due.
 #[inline]
 pub fn idle_tick<S: TimelineHost>(s: &S, tx: &mut rune::Tx) -> bool { ops::idle_tick(s, tx) }
+
+/// The live speed's own poll, for a frame where nothing else changed: its figure still has to
+/// move, then leave, once the stream stops. True when what's drawn changed.
+#[inline]
+pub fn poll_speed<S: TimelineHost>(s: &mut S, tx: &mut rune::Tx) -> bool { speed::tick(s, tx) }
 
 /// Like [`sync`], when the host already verified that no tracked session's liveness changed.
 #[inline]

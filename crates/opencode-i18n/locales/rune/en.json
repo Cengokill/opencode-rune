@@ -925,6 +925,7 @@
   "rune.sync.messages": "{{count}} messages",
   "rune.sync.messages.grew": "{{from}} → {{to}} messages",
   "rune.session.width": "Conversation width",
+  "rune.session.widthHeld": "A wide table holds this width. To narrow it, turn off “Widen for wide tables” in Settings.",
   "rune.statusBar.show": "Show status bar",
   "rune.statusBar.hide": "Hide status bar",
   "rune.statusBar.usage": "Context {{used}} / {{limit}} ({{percent}}%)",

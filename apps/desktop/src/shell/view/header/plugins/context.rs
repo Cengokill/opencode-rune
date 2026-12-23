@@ -249,7 +249,6 @@ pub(super) fn context_button(
             let metric_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04).features("\"tnum\"");
             // Light-mode `faint` drops to ~3.1:1 on white; lift metric digits to `muted` (`ui_nodes.rs:311`).
             let faint_digit = if !p.dark { p.muted } else { p.faint };
-            let anchor_key = btn_key.clone();
 
             let mut btn = row()
                 .key(btn_key)
@@ -263,7 +262,7 @@ pub(super) fn context_button(
                 .press(p.pressed)
                 .label(label.as_ref())
                 .help(label.as_ref())
-                .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, Side::Bottom, tx))
+                .on_press(toggle_context_panel)
                 .child(circle);
 
             let tokens_el = match usage.reading.total() {
@@ -308,6 +307,43 @@ pub(super) fn context_button(
     })
 }
 
+/// Toggles the `context:main` side panel (waking and validating `context` before opening so a
+/// failed or deferred wake never opens an empty tab, and resolving `panel_root` for subagents).
+fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
+    let Some(session) = app.active_session_id().map(str::to_owned) else { return };
+    let root = app.panel_root(&session).to_owned();
+    let key = "context:main";
+    let covered_by_new_tab = app
+        .kernel
+        .slots
+        .get(&crate::panels::SIDE)
+        .sessions
+        .get(&root)
+        .is_some_and(|st| {
+            let pane = crate::panels::tabs::session_tab_pane(&st.tab_state.tabs, key);
+            crate::panels::state::shown_new_tab(app, &root, pane, Some(key)).is_some()
+        });
+    if app.tab_state(&session, key) == 3 && !covered_by_new_tab {
+        app.close_side_tab(key, tx);
+    } else {
+        if !crate::plugin_host::ensure_plugin_running(app, "context") {
+            #[cfg(target_arch = "wasm32")]
+            let _ = crate::plugin_host::runtime::psbc_web::queue_callback_if_loading(
+                app,
+                "context",
+                toggle_context_panel,
+            );
+            return;
+        }
+        if crate::panels::find_panel(app, "context").is_none() {
+            return;
+        }
+        app.show_pane_tab(tx, |app| {
+            crate::panels::open_side_tab_for_session(app, &session, key, None, false, false);
+        });
+    }
+}
+
 /// Toggles the compact `context` `"usage"` popover, waking the `context` VM synchronously on open.
 pub(crate) fn toggle_context_popover(app: &mut App, anchor: &str, side: Side, tx: &mut Tx) {
     if app.plugins.overlay.popover_open("context", "usage") {
@@ -347,8 +383,9 @@ pub(crate) fn toggle_context_popover(app: &mut App, anchor: &str, side: Side, tx
     crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Header);
 }
 
-/// The red of Claude Code's gauge, `#C83839` in either theme (measured on a capture of it).
-const GAUGE_RED: rune::Color = rune::Color { r: 200.0 / 255.0, g: 56.0 / 255.0, b: 57.0 / 255.0, a: 1.0 };
+/// The gauge's alert colours, the same in every theme (Cengokill's choice), as sRGB `0xRRGGBB`.
+const GAUGE_ORANGE: u32 = 0x00d8_7524;
+const GAUGE_RED: u32 = 0x00d8_2805;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum GaugeLevel {
@@ -365,6 +402,16 @@ fn gauge_level(percent: u32) -> GaugeLevel {
     }
 }
 
+/// The fill's colour once the context runs high; `None` keeps the theme's accent. `rune::Color`
+/// holds linear values, so an sRGB colour must be decoded: raw channels draw washed out.
+fn alert_ink(level: GaugeLevel) -> Option<rune::Color> {
+    match level {
+        GaugeLevel::Normal => None,
+        GaugeLevel::High => Some(rune::Color::srgb(GAUGE_ORANGE)),
+        GaugeLevel::Full => Some(rune::Color::srgb(GAUGE_RED)),
+    }
+}
+
 /// The status bar's context gauge, a small pill like the Claude Code app's (Cengokill's fork, a
 /// deliberate difference from official's ring): a light grey track with the bar inset in it, empty
 /// with no context used and filling left to right; blue below 79%, orange below 90%, then red.
@@ -373,11 +420,7 @@ pub(crate) fn context_bar(p: &Pal, percent: u32) -> El {
     const H: f32 = 10.0;
     const INSET: f32 = 2.0;
     let percent = percent.min(100);
-    let ink = match gauge_level(percent) {
-        GaugeLevel::Normal => p.interactive,
-        GaugeLevel::High => p.warning,
-        GaugeLevel::Full => GAUGE_RED,
-    };
+    let ink = alert_ink(gauge_level(percent)).unwrap_or(p.interactive);
     let bar_h = H - 2.0 * INSET;
     let bar_w = (W - 2.0 * INSET) * percent as f32 / 100.0;
     let fill = el().key("context-bar-fill").size(bar_w, bar_h).radius(bar_h / 2.0).fill(ink).a11y_hidden();

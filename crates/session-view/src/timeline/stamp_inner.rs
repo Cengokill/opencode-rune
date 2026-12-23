@@ -645,7 +645,7 @@ pub(super) fn hash_turn_tail_ver(t: &Transcript, inp: TurnTailHashInputs<'_>) ->
         inp.working.since(session).map(f64::to_bits),
         inp.working.label(),
         inp.is_active
-            .then(|| inp.working.transition_gen_for(session)),
+            .then(|| inp.working.tail_version(session)),
     );
     let ver = (
         inp.ctx.turn(inp.base),

@@ -300,11 +300,34 @@ function footer(env, view, snap, parts) {
         },
         [ui.text(tr("menu.compact"), { ...SMALL, color: "text-chrome", noWrap: true })]
     );
+    // The way to the Context tab: the header's compact button and the status bar both open this menu.
+    const details = ui.row(
+        {
+            key: "context-usage-view",
+            role: "button",
+            w: "full",
+            h: 28,
+            center: true,
+            radius: 6,
+            border: "border-base",
+            borderWidth: 0.5,
+            hover: "surface-hover",
+            press: "surface-press",
+            hoverTransition: 0.14,
+            label: env.I18n.T("usage.view"),
+            onPress: view.Handler(() => {
+                env.Popover.Close();
+                env.Layout.OpenPanel("main");
+            }),
+        },
+        [ui.text(env.I18n.T("usage.view"), { ...SMALL, color: "text-chrome", noWrap: true })]
+    );
     const nodes = [
         ui.row({ w: "full", align: "center", justify: "between", gap: 8 }, [
             ui.text(left, { ...SMALL, color: "text-muted", truncate: true, shrink: true, grow: 1, minW: 0 }),
             compact,
         ]),
+        details,
     ];
     if (snap.compacted) {
         nodes.push(ui.text(tr("menu.sinceCompact"), { ...SMALL, color: "text-faint" }));
