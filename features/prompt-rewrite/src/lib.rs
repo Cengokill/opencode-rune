@@ -44,7 +44,7 @@ impl Rewrite {
         shown.is_some_and(|key| self.state.asks(key))
     }
 
-    /// Whether a frame has something to do: the saved level to read, or a rewrite to leave behind.
+    /// Whether a frame has something to do: the saved level to read, or an edited rewrite to end.
     pub fn due(&self, shown: Option<&str>, text: &str) -> bool {
         self.choice.unread() || self.state.stale(shown, text)
     }
@@ -113,8 +113,8 @@ pub fn replied(host: &mut dyn RewriteHost, attempt: u64, result: Result<String, 
     run(host, effect, tx);
 }
 
-/// Once a frame, when [`Rewrite::due`]: reads the saved level, and ends a rewrite whose draft was
-/// edited or left.
+/// Once a frame, when [`Rewrite::due`], and before a send: reads the saved level, and ends a
+/// rewrite whose draft was edited.
 pub fn seen(host: &mut dyn RewriteHost) {
     let persists = host.rewrite_persists();
     let key = host.rewrite_key();

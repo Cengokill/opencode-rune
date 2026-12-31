@@ -77,7 +77,7 @@ fn reading_surface_focused(tx: &Tx) -> bool {
 
 /// Runs last in `keys::on_key`; true when the key went to the composer.
 pub(crate) fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if !s.takes_stray_keys() {
+    if !s.takes_stray_keys() || crate::prompt_rewrite::locked(s) {
         return false;
     }
     if is_paste_key(ev, tx) {
@@ -178,6 +178,7 @@ pub(crate) fn can_paste_in(s: &App, draft: &Option<String>, require_focused: boo
         && !modal_or_narrow_blocks_composer(s)
         && (!require_focused || s.composer.focused)
         && !s.other_editor_active()
+        && !crate::prompt_rewrite::locked(s)
         && paste_target(s) == *draft
 }
 

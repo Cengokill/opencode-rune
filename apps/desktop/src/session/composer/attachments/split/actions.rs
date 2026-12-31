@@ -260,6 +260,7 @@ pub(crate) fn history_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         || !s.composer.focused
         || !s.has_composer()
         || SuggestionsHost::history_key_blocked(s)
+        || crate::prompt_rewrite::locked(s)
         || s.composer.anchor != s.composer.focus
         || s.composer.is_composing()
     {

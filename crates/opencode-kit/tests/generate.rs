@@ -54,7 +54,7 @@ fn the_prompt_is_sent_and_the_text_comes_back_trimmed() {
 }
 
 #[test]
-fn an_empty_answer_is_an_error() {
+fn a_blank_answer_comes_back_empty() {
     let (server, _received) = serve(json!({ "data": { "text": " " } }));
-    assert!(block_on_fast(server.generate_text("répare", None)).is_err());
+    assert_eq!(block_on_fast(server.generate_text("répare", None)).unwrap(), "");
 }

@@ -193,13 +193,14 @@ impl Item {
         self
     }
 
-    /// A toggle in a menu opened with [`open_drawn_live`](super::open_drawn_live): picking it
-    /// leaves the menu open, so several can be flipped in a row.
+    /// What a tooltip beside the row says while the pointer rests on it (drawn menus only).
     pub fn help(mut self, text: &str) -> Item {
         self.help = Some(text.into());
         self
     }
 
+    /// A toggle in a menu opened with [`open_drawn_live`](super::open_drawn_live): picking it
+    /// leaves the menu open, so several can be flipped in a row.
     pub fn keep_open(mut self) -> Item {
         self.keep_open = true;
         self

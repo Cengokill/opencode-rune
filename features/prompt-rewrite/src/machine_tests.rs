@@ -59,6 +59,14 @@ fn an_answer_of_exactly_the_limit_is_accepted() {
 }
 
 #[test]
+fn a_blank_answer_is_refused_and_the_draft_kept() {
+    let mut state = State::Idle;
+    start(&mut state, DRAFT, Level::Low, 1);
+    assert_eq!(reply(&mut state, 1, Ok("  "), DRAFT), Some(Effect::Fail(Failure::Empty)));
+    assert!(matches!(state, State::Idle));
+}
+
+#[test]
 fn a_server_error_is_not_retried() {
     let mut state = State::Idle;
     start(&mut state, DRAFT, Level::Medium, 1);
@@ -98,6 +106,27 @@ fn an_edit_leaves_the_rewrite_behind() {
     reply(&mut state, 1, Ok("Répare le bouton."), DRAFT);
     assert!(!state.stale(Some("a"), "Répare le bouton."));
     assert!(state.stale(Some("a"), "Répare le bouton !"));
-    state.step(Event::Seen { key: Some("b"), text: "Répare le bouton." });
+    state.step(Event::Seen { key: Some("a"), text: "Répare le bouton !" });
     assert!(matches!(state, State::Idle));
+}
+
+#[test]
+fn an_edit_during_the_request_ends_it_at_once() {
+    let mut state = State::Idle;
+    start(&mut state, DRAFT, Level::Low, 1);
+    assert!(!state.stale(Some("a"), DRAFT));
+    state.step(Event::Seen { key: Some("a"), text: "répare le bouton\n" });
+    assert!(matches!(state, State::Idle));
+}
+
+#[test]
+fn another_draft_on_screen_keeps_the_request_and_the_way_back() {
+    let mut state = State::Idle;
+    start(&mut state, DRAFT, Level::Low, 1);
+    state.step(Event::Seen { key: Some("b"), text: "autre" });
+    assert!(state.asks("a"));
+    reply(&mut state, 1, Ok("Répare le bouton."), DRAFT);
+    state.step(Event::Seen { key: Some("b"), text: "autre" });
+    state.step(Event::Seen { key: None, text: "" });
+    assert_eq!(state.step(Event::Restore), Some(Effect::Restore { entry: entry(DRAFT), caret: 0 }));
 }

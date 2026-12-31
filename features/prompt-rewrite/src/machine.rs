@@ -14,7 +14,8 @@ pub const TRIES: u8 = 3;
 
 /// Whether the draft `text` can be rewritten: long enough, and not a command.
 pub fn rewritable(text: &str) -> bool {
-    !text.trim_start().starts_with('/') && prompt::length(text) >= MIN_CHARS
+    // Stops at the last character needed: this runs on every toolbar pass, however long the draft.
+    !text.trim_start().starts_with('/') && text.trim().chars().nth(MIN_CHARS - 1).is_some()
 }
 
 #[derive(Clone, Debug, Default)]
@@ -76,6 +77,8 @@ pub enum Event<'a> {
 pub enum Failure {
     /// Every answer was over the level's limit.
     TooLong(Level),
+    /// The model answered with nothing.
+    Empty,
     /// The server could not answer; the text says why.
     Server(String),
 }
@@ -97,9 +100,14 @@ impl State {
         matches!(self, State::Rewriting(p) if p.key == key)
     }
 
-    /// Whether `Seen` would end the rewrite: the draft it shows is no longer the model's.
+    /// Whether `Seen` would end the rewrite: its draft was edited. Another draft on screen ends
+    /// nothing, so the request and the way back are still there on return.
     pub fn stale(&self, key: Option<&str>, text: &str) -> bool {
-        matches!(self, State::Rewritten { key: k, shown, .. } if key != Some(k.as_str()) || shown != text)
+        match self {
+            State::Idle => false,
+            State::Rewriting(p) => key == Some(p.key.as_str()) && p.before != text,
+            State::Rewritten { key: k, shown, .. } => key == Some(k.as_str()) && shown != text,
+        }
     }
 
     pub fn step(&mut self, event: Event<'_>) -> Option<Effect> {
@@ -139,6 +147,10 @@ impl State {
                         return Some(Effect::Fail(Failure::Server(why)));
                     }
                 };
+                if text.is_empty() {
+                    *self = p.given_up();
+                    return Some(Effect::Fail(Failure::Empty));
+                }
                 let got = prompt::length(&text);
                 if got <= prompt::limit(&p.original.text, p.level) {
                     let original = p.original.clone();
@@ -156,9 +168,9 @@ impl State {
                     Some(Effect::Fail(Failure::TooLong(level)))
                 }
             }
-            (State::Rewritten { key, shown, original, caret }, Event::Seen { key: seen, text }) => {
-                if seen == Some(key.as_str()) && text == shown {
-                    *self = State::Rewritten { key, shown, original, caret };
+            (state, Event::Seen { key, text }) => {
+                if !state.stale(key, text) {
+                    *self = state;
                 }
                 None
             }

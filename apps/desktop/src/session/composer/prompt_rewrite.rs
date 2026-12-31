@@ -23,6 +23,15 @@ pub(crate) fn locked(s: &App) -> bool {
     s.kernel.slots.get(&REWRITE).locks(shown.as_deref())
 }
 
+/// Whether a send waits for the model. A rewrite of a draft since edited ends here, without
+/// waiting for the next frame.
+pub(crate) fn holds_send(s: &mut App) -> bool {
+    if locked(s) {
+        seen(s);
+    }
+    locked(s)
+}
+
 /// What the cached toolbar row shows of the button: the state it is in, and whether the draft can
 /// be rewritten.
 pub(crate) fn stamp(s: &App) -> (std::mem::Discriminant<State>, bool, bool) {
@@ -85,6 +94,8 @@ impl RewriteHost for App {
             }));
         }
         let model = self.selection().model;
+        // A cancel only drops the answer: a job runs to its end on its own thread, so the server
+        // still finishes this request.
         self.job_async(move |srv| async move {
             let answer = srv.generate_text(&prompt, Some(&model)).await;
             Box::new(move |s: &mut App, tx: &mut Tx| replied(s, attempt, answer, &key, tx)) as Apply
@@ -115,6 +126,7 @@ impl RewriteHost for App {
         let why = match failure {
             Failure::TooLong(Level::High) => t!("rune.composer.rewrite.tooLongHigh").to_owned(),
             Failure::TooLong(_) => t!("rune.composer.rewrite.tooLong").to_owned(),
+            Failure::Empty => t!("rune.composer.rewrite.empty").to_owned(),
             Failure::Server(why) => why,
         };
         crate::status_toast::say(self, t!("rune.composer.rewrite.failed").to_owned(), why);

@@ -1040,6 +1040,7 @@
   "rune.composer.rewrite.level.high": "Élevé",
   "rune.composer.rewrite.level.high.help": "Rédige une demande complète et structurée : contexte, but, contraintes et résultat attendu.",
   "rune.composer.rewrite.failed": "Impossible de reformuler le prompt",
+  "rune.composer.rewrite.empty": "Le modèle a renvoyé une réponse vide.",
   "rune.composer.rewrite.tooLong": "La réponse dépassait encore la taille permise à ce niveau. Essayez un niveau plus élevé.",
   "rune.composer.rewrite.tooLongHigh": "La réponse dépassait encore la taille permise, même au niveau le plus élevé.",
   "rune.achievements.reformule.name": "Mieux dit",

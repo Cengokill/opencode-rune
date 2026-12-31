@@ -1316,6 +1316,7 @@
   "rune.composer.rewrite.level.high": "High",
   "rune.composer.rewrite.level.high.help": "Writes a full, structured request: context, goal, constraints and expected result.",
   "rune.composer.rewrite.failed": "The prompt could not be rewritten",
+  "rune.composer.rewrite.empty": "The model sent back an empty answer.",
   "rune.composer.rewrite.tooLong": "The answer stayed over the size limit of this level. Try a higher level.",
   "rune.composer.rewrite.tooLongHigh": "The answer stayed over the size limit, even at the highest level.",
   "rune.achievements.reformule.name": "Better put",
