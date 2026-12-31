@@ -1028,5 +1028,17 @@
   "rune.command.prompt.newline": "Insérer un retour à la ligne",
   "rune.command.prompt.submit": "Envoyer le prompt",
   "rune.settings.followUp.unbound": "Choisissez de mettre les relances en attente ou d’orienter le tour en cours.",
-  "rune.settings.shortcuts.promptNeedsModifier": "Utilisez une touche de modification, Entrée ou une touche de fonction pour les raccourcis du prompt."
+  "rune.settings.shortcuts.promptNeedsModifier": "Utilisez une touche de modification, Entrée ou une touche de fonction pour les raccourcis du prompt.",
+  "rune.composer.rewrite": "Reformuler le prompt",
+  "rune.composer.rewrite.cancel": "Annuler la reformulation",
+  "rune.composer.rewrite.restore": "Revenir à votre prompt",
+  "rune.composer.rewrite.levels": "Niveau de reformulation",
+  "rune.composer.rewrite.level.low": "Bas",
+  "rune.composer.rewrite.level.medium": "Moyen",
+  "rune.composer.rewrite.level.high": "Élevé",
+  "rune.composer.rewrite.failed": "Impossible de reformuler le prompt",
+  "rune.composer.rewrite.tooLong": "La réponse dépassait encore la taille permise à ce niveau. Essayez un niveau plus élevé.",
+  "rune.composer.rewrite.tooLongHigh": "La réponse dépassait encore la taille permise, même au niveau le plus élevé.",
+  "rune.achievements.reformule.name": "Mieux dit",
+  "rune.achievements.reformule.how": "Reformulez un prompt avec le bouton étincelle à côté du micro"
 }

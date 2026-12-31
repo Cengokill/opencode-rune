@@ -577,6 +577,8 @@ pub trait ComposerHost: TimelineHost {
     /// The height the composer holds while previews of other sizes replace its draft (Desktop's
     /// history list keeps the height it opened over, `editor.tsx:249`).
     fn composer_held_height(&self) -> Option<f32> { None }
+    /// The draft takes no typing for now, as while a model rewrites it.
+    fn composer_locked(&self) -> bool { false }
     fn composer_on_change(&mut self, tx: &mut Tx) { tx.follow_edge(); }
     /// Called when the prompt caret or selection changes without text mutation (and immediately
     /// after [`Self::composer_on_change`] when an edit also moves the caret).

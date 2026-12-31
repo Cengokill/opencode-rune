@@ -1033,6 +1033,7 @@ dependencies = [
  "opencode-feature-plugin-boot",
  "opencode-feature-plugin-dormancy",
  "opencode-feature-projects",
+ "opencode-feature-prompt-rewrite",
  "opencode-feature-restore",
  "opencode-feature-review",
  "opencode-feature-session-menu",
@@ -1534,6 +1535,16 @@ dependencies = [
  "rune-kit-core",
  "rune-theme-opencode",
  "serde_json",
+]
+
+[[package]]
+name = "opencode-feature-prompt-rewrite"
+version = "0.0.1"
+dependencies = [
+ "opencode-i18n",
+ "opencode-platform",
+ "opencode-ui",
+ "rune",
 ]
 
 [[package]]

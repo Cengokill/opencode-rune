@@ -83,6 +83,8 @@ impl App {
         // resumes here with the original delivery mode and optional preview.
         if matches!(origin, PromptOrigin::Editor | PromptOrigin::Deferred)
             && crate::dictation::submit_mode(self, mode, tx) { return; }
+        // A model is rewriting the draft: it goes once it is back.
+        if matches!(origin, PromptOrigin::Editor | PromptOrigin::Deferred) && crate::prompt_rewrite::locked(self) { return; }
         if crate::location_missing::replaces_composer(self) {
             return;
         }
