@@ -1304,5 +1304,21 @@
   "rune.command.prompt.submit": "Send prompt",
   "rune.search.type": "Type",
   "rune.settings.followUp.unbound": "Choose whether to queue follow-ups or steer the current turn.",
-  "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts."
+  "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts.",
+  "rune.composer.rewrite": "Rewrite the prompt",
+  "rune.composer.rewrite.cancel": "Cancel the rewrite",
+  "rune.composer.rewrite.restore": "Back to your prompt",
+  "rune.composer.rewrite.levels": "Rewrite level",
+  "rune.composer.rewrite.level.low": "Low",
+  "rune.composer.rewrite.level.low.help": "Makes your request clearer without expanding it. The result stays short.",
+  "rune.composer.rewrite.level.medium": "Medium",
+  "rune.composer.rewrite.level.medium.help": "Spells out the goal, your constraints and the result you expect.",
+  "rune.composer.rewrite.level.high": "High",
+  "rune.composer.rewrite.level.high.help": "Writes a full, structured request: context, goal, constraints and expected result.",
+  "rune.composer.rewrite.failed": "The prompt could not be rewritten",
+  "rune.composer.rewrite.empty": "The model sent back an empty answer.",
+  "rune.composer.rewrite.tooLong": "The answer stayed over the size limit of this level. Try a higher level.",
+  "rune.composer.rewrite.tooLongHigh": "The answer stayed over the size limit, even at the highest level.",
+  "rune.achievements.reformule.name": "Better put",
+  "rune.achievements.reformule.how": "Rewrite a prompt with the sparkle button next to the microphone"
 }

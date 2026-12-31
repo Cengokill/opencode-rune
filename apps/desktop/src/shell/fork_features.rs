@@ -10,5 +10,6 @@ pub(crate) fn register(b: &mut KernelBuilder<App>) {
     b.with_feature(&crate::shell::sync::SyncFeature);
     b.with_feature(&crate::session::timeline::lift::LiftFeature);
     b.with_feature(&crate::session::composer::status_bar::StatusBarFeature);
+    b.with_feature(&crate::session::composer::prompt_rewrite::PromptRewriteFeature);
     b.register_slot(&crate::appearance::seasonal::CLOCK);
 }

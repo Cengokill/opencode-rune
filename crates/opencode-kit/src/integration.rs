@@ -357,6 +357,22 @@ impl Server {
         })
     }
 
+    /// The text a model answers `prompt` with, for a prompt that belongs to no session
+    /// (`POST /api/experimental/generate/text`, `packages/protocol/src/groups/generate.ts`):
+    /// `model`'s when it names one, else the server's default. Nothing joins a conversation.
+    /// The text is trimmed, and empty when the model said nothing.
+    pub async fn generate_text(&self, prompt: &str, model: Option<&crate::model::ModelRef>) -> Result<String, String> {
+        let mut body = json!({ "prompt": prompt });
+        if let Some(m) = model.filter(|m| !m.id.is_empty() && !m.provider.is_empty()) {
+            body["model"] = json!({ "id": &*m.id, "providerID": &*m.provider });
+            if !m.variant.is_empty() {
+                body["model"]["variant"] = json!(&*m.variant);
+            }
+        }
+        let value = self.call_within("POST", "/api/experimental/generate/text", Some(body), Duration::from_secs(120)).await?;
+        Ok(value["data"]["text"].as_str().map(str::trim).unwrap_or_default().to_owned())
+    }
+
     /// Sends a plugin API request (`Server:RequestAsync`, `Server:RpcAsync`, `Server:PairAsync`)
     /// with optional workspace directory scope, filtered custom headers, and explicit timeout.
     /// Returns `Ok((status, json, text))` for any HTTP response (including non-2xx statuses) or

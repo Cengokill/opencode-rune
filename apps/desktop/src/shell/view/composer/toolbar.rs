@@ -227,6 +227,7 @@ pub(super) fn trailing(s: &App, p: &Pal, scope: &str) -> Vec<El> {
         (s.narrow(), s.layout.narrow.sm()),
         crate::keymap::overrides::version(),
         crate::speech::listening(s),
+        crate::prompt_rewrite::stamp(s),
         (
             &meta.selected.model,
             &meta.selected.agent,
@@ -349,6 +350,9 @@ fn trailing_inner(s: &App, p: &Pal, scope: &str, meta: &ToolbarModelMeta) -> Vec
     if shell {
         out.push(crate::add_menu::exit_shell_button(p, s.layout.narrow.sm()).mr(12.0));
     }
+    if !shell && fold_for_mic(s, scope, dictating, meta).mic {
+        out.push(opencode_feature_prompt_rewrite::toolbar(s, p).mr(MIC_GAP));
+    }
     if let Some(m) = mic {
         let show_mic = dictating || (!shell && fold_for_mic(s, scope, dictating, meta).mic);
         if show_mic {
@@ -421,6 +425,10 @@ fn folds(
         let (mut sum, mut count) = (30.0 + 0.0 + 28.0_f32, 3usize);
         if mic && (dictating || (shell_w.is_none() && t.mic)) {
             sum += 28.0 + MIC_GAP;
+        }
+        // The rewrite button stands before the mic, and folds with it.
+        if shell_w.is_none() && t.mic {
+            sum += opencode_feature_prompt_rewrite::WIDTH + MIC_GAP;
         }
         let mut push = |w: f32| {
             sum += w;

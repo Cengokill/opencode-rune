@@ -10,6 +10,7 @@ pub mod mentions;
 pub mod pickers;
 pub mod pill_menu;
 pub mod prompt_history;
+pub mod prompt_rewrite;
 pub mod quote;
 pub mod secrets;
 pub mod slash;

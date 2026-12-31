@@ -32,6 +32,7 @@ members = [
     "features/plugin-boot",
     "features/plugin-dormancy",
     "features/projects",
+    "features/prompt-rewrite",
     "features/restore",
     "features/review",
     "features/session-menu",

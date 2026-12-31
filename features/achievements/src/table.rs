@@ -45,6 +45,7 @@ table! {
         "fichier" "image" Task open PAPERCLIP (Goal::Once) "rune.achievements.fichier.name" "rune.achievements.fichier.how"
         "valise" "fichier" Objective open LUGGAGE (Goal::Once) "rune.achievements.valise.name" "rune.achievements.valise.how"
         "mention" "hello" Task open AT_SIGN (Goal::Once) "rune.achievements.mention.name" "rune.achievements.mention.how"
+        "reformule" "hello" Task extra SPARKLES (Goal::Once) "rune.achievements.reformule.name" "rune.achievements.reformule.how"
         "modele" "hello" Task open SHUFFLE (Goal::Once) "rune.achievements.modele.name" "rune.achievements.modele.how"
         "modeles5" "modele" Objective open WINE (reach(Meter::Models, 5)) "rune.achievements.modeles5.name" "rune.achievements.modeles5.how"
         "modeles15" "modeles5" Challenge open GRAPE (reach(Meter::Models, 15)) "rune.achievements.modeles15.name" "rune.achievements.modeles15.how"

@@ -38,6 +38,7 @@ impl App {
                 }
                 true
             }
+            Bind::Newline if crate::prompt_rewrite::locked(self) => true,
             Bind::Newline => {
                 self.composer.insert("\n");
                 self.composer_on_change(tx);
@@ -75,7 +76,7 @@ impl App {
                 if !tx.key_repeat() {
                     self.send(tx);
                 }
-            } else {
+            } else if !crate::prompt_rewrite::locked(self) {
                 self.composer.insert("\n");
                 self.composer_on_change(tx);
             }

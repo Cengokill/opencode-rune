@@ -482,6 +482,7 @@ fn finish_prompt_pad<S: ComposerHost>(s: &S, p: &Pal, prep: PromptPadPrep<'_>) -
             spellcheck: prep.spellcheck,
         },
     )
+    .read_only(s.composer_locked())
     .smart_period(prep.smart_period)
     .text_replacement(prep.text_replacement)
     .on_edit(S::composer_edit_mut)
