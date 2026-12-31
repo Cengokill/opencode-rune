@@ -55,6 +55,8 @@ pub struct Item {
     pub(super) inline: bool,
     /// Picking it leaves the menu open, its rows built again ([`open_drawn_live`](super::open_drawn_live)).
     pub(super) keep_open: bool,
+    /// What a tooltip says while the pointer rests on the row (drawn menus only).
+    pub(super) help: Option<Box<str>>,
 }
 
 /// A row's icon, the same when it's the same icon.
@@ -123,6 +125,7 @@ impl Item {
             medium: false,
             inline: false,
             keep_open: false,
+            help: None,
         }
     }
 
@@ -192,6 +195,11 @@ impl Item {
 
     /// A toggle in a menu opened with [`open_drawn_live`](super::open_drawn_live): picking it
     /// leaves the menu open, so several can be flipped in a row.
+    pub fn help(mut self, text: &str) -> Item {
+        self.help = Some(text.into());
+        self
+    }
+
     pub fn keep_open(mut self) -> Item {
         self.keep_open = true;
         self

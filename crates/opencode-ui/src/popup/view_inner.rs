@@ -551,7 +551,11 @@ pub(super) fn build_inner(p: &Pal, menu: &Menu, params: BuildParams, hooks: &Bui
                     custom_glyph,
                     project_badge,
                 );
-                let row = (hooks.item_row)(item_look, o, n);
+                let mut row = (hooks.item_row)(item_look, o, n);
+                if let Some(help) = &i.help {
+                    // Beside the menu, so it never covers the other rows.
+                    row = row.help(help.to_string()).help_side(rune::Side::Left);
+                }
                 list.row(if i.enabled { takes_focus(row) } else { row });
             }
             Entry::Separator => {

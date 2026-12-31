@@ -46,6 +46,14 @@ fn title(level: Level) -> &'static str {
     }
 }
 
+fn explain(level: Level) -> &'static str {
+    match level {
+        Level::Low => t!("rune.composer.rewrite.level.low.help"),
+        Level::Medium => t!("rune.composer.rewrite.level.medium.help"),
+        Level::High => t!("rune.composer.rewrite.level.high.help"),
+    }
+}
+
 fn button(p: &Pal, width: f32) -> El {
     el().role("button")
         .size(width, 28.0)
@@ -119,7 +127,7 @@ fn open_levels<H: RewriteHost + PopupHost + 'static>(s: &mut H, tx: &mut Tx) {
     let chosen = s.rewrite().level();
     let mut menu = Menu::new(t!("rune.composer.rewrite.levels")).above().align(Align::End).gap(6.0);
     for level in Level::ALL {
-        menu = menu.item(Item::new(level.name(), title(level)).note(format!("×{}", level.factor())).checked(level == chosen));
+        menu = menu.item(Item::new(level.name(), title(level)).help(explain(level)).checked(level == chosen));
     }
     popup::open(s, menu, MENU_KEY, tx, |s: &mut H, picked, tx| {
         if let Some(level) = picked.and_then(Level::parse) {
