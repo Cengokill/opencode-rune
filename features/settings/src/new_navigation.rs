@@ -114,6 +114,10 @@ pub struct NavigationSettings {
     pub sidebar_sort: SidebarSort,
     pub group_by: GroupBy,
     pub manual_group_by: ManualGroupBy,
+    /// Experimental › Sidebar needs attention only: under `GroupBy::Status`, group only
+    /// questions and approvals in the top section (`Needs attention`) and keep unread/failed
+    /// sessions in `Recent` in recency order.
+    pub needs_attention_only: bool,
     pub row_details: RowDetails,
     pub row_layout: Option<RowLayout>,
     /// Each row's second line names its project.
@@ -142,6 +146,7 @@ impl Default for NavigationSettings {
             sidebar_sort: SidebarSort::Manual,
             group_by: GroupBy::None,
             manual_group_by: ManualGroupBy::Project,
+            needs_attention_only: false,
             row_details: RowDetails::Compact,
             row_layout: None,
             show_project: false,
@@ -213,6 +218,7 @@ impl NavigationSettings {
             "sidebarSort": self.sidebar_sort.name(),
             "groupBy": self.group_by.name(),
             "manualGroupBy": self.manual_group_by.name(),
+            "needsAttentionOnly": self.needs_attention_only,
             "rowDetails": self.row_details.name(),
             "showProject": self.show_project,
             "showServer": self.show_server,
@@ -254,6 +260,7 @@ impl NavigationSettings {
             },
             group_by: GroupBy::parse(v["groupBy"].as_str()),
             manual_group_by: ManualGroupBy::parse(v["manualGroupBy"].as_str()),
+            needs_attention_only: v["needsAttentionOnly"].as_bool().unwrap_or(d.needs_attention_only),
             row_details: RowDetails::parse(v["rowDetails"].as_str()),
             show_project: v["showProject"].as_bool().unwrap_or(d.show_project),
             show_server: v["showServer"].as_bool().unwrap_or(d.show_server),

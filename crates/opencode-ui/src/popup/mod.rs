@@ -17,10 +17,14 @@ use crate::popover::{self, MENU};
 
 pub mod focus;
 mod keys;
+mod liquid;
 mod menu;
 pub mod native;
 mod rows;
 mod search;
+#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+#[doc(hidden)]
+pub mod split;
 mod standard;
 mod state;
 mod submenu;
@@ -28,10 +32,11 @@ pub mod trigger;
 mod view;
 
 pub use keys::key;
+pub use liquid::{menu_look, menu_material, menu_radius, menu_surface, menus_are_glass};
 pub use menu::{Indicator, Item, Menu};
 pub use rune::{Align, PopupAnchor, PopupItem, PopupMenu, Side};
-pub use state::{dismiss, open, open_drawn, open_drawn_live, open_searchable, open_with_field, poll, set_highlight};
-pub use trigger::{MenuButton, menu_button};
+pub use state::{dismiss, dismiss_by_keys, open, open_drawn, open_drawn_live, open_searchable, open_with_field, poll, set_highlight};
+pub use trigger::{MenuButton, dots_menu_button, dots_menu_button_face, menu_button};
 pub use view::{surface, view};
 
 /// Native menus where Kit chose them (macOS).
@@ -42,7 +47,7 @@ pub const PRESS_ON_DOWN: bool = true;
 
 /// The tallest a drawn menu gets before `rows` scroll, using the active pointer's row height.
 pub(super) fn menu_max_h(rows: f32) -> f32 {
-    2.0 * MENU.inset + rows * MENU.row_h_for_pointer()
+    2.0 * menu_look().inset + rows * MENU.row_h_for_pointer()
 }
 
 /// A drawn menu's narrowest, matching Desktop's `menu-v2-content` (`packages/ui/src/navigation/menu/menu.css:12`).
@@ -214,7 +219,7 @@ impl<S> Shown<S> {
     /// Whether the open menu takes focus, as Kobalte's do: not one whose search field keeps it.
     /// A menu under an editing field takes it as any menu does; the field takes it when pressed.
     pub(super) fn holds_focus(&self) -> bool {
-        self.search.as_ref().is_none_or(|x| x.field.is_some())
+        !self.menu.keep_focus && self.search.as_ref().is_none_or(|x| x.field.is_some())
     }
 
     /// The menu at `level`: the root (0), or the submenu open that deep.
@@ -257,6 +262,9 @@ pub struct Popup<S> {
     pub(super) query: TextEdit,
     /// The element focused as a [`Menu::remembers_focus`] menu opened.
     pub(super) remembered: Option<String>,
+    /// Whether keyboard dismissal ([`focus::Reason::Keys`]) returns focus to `remembered`
+    /// instead of the trigger button (set when opened remotely, e.g. via `Alt`/`F10`).
+    pub(super) restore_remembered_on_key_close: bool,
     /// A menu button's mouse press in progress ([`MenuButton`]).
     pub(super) press: trigger::Press,
     /// State of a native AppKit pop-up menu, so a second press on its trigger closes rather than
@@ -289,6 +297,7 @@ impl<S> Popup<S> {
             shown: None,
             query: TextEdit::default(),
             remembered: None,
+            restore_remembered_on_key_close: false,
             press: trigger::Press::Idle,
             native: native::State::Closed,
             rows: RefCell::new(Vec::new()),
@@ -321,6 +330,13 @@ impl<S> Popup<S> {
     /// put focus back there before they send their keys.
     pub fn remembered(&self) -> Option<&str> {
         self.remembered.as_deref()
+    }
+
+    /// Returns focus to [`Self::remembered`] (falling back to the trigger button when nothing was
+    /// recorded) when the open menu closes via the keyboard (`Escape`, `Tab`, or
+    /// [`dismiss_by_keys`]). Cleared on the next open or close.
+    pub fn restore_remembered_on_key_close(&mut self) {
+        self.restore_remembered_on_key_close = self.shown.is_some();
     }
 
     /// Whether the menu showing now is anchored at element `key`.
@@ -395,3 +411,7 @@ fn menu_bytes(menu: &Menu) -> usize {
     }
     total
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

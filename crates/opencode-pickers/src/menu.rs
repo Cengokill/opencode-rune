@@ -189,8 +189,8 @@ pub fn step(state: &mut State, event: Event<'_>) -> Effect {
                     };
                     let (key, ring) = match (&active, modality) {
                         _ if searchable => (SEARCH_KEY.to_owned(), false),
-                        (Some(k), Modality::Keyboard) => (format!("option-{k}"), true),
-                        _ => (format!("picker-{}", kind.key()), false),
+                        (Some(k), Modality::Keyboard) => (["option-", k.as_str()].concat(), true),
+                        _ => (["picker-", kind.key()].concat(), false),
                     };
                     let scroll_option = active.clone();
                     *state = State::Menu { kind: mk, modality, active, query: searchable.then(String::new) };
@@ -229,10 +229,11 @@ pub fn step(state: &mut State, event: Event<'_>) -> Effect {
         }
         Event::Hover(key) => match state {
             State::Menu { active, query, .. } => {
-                *active = Some(key.clone());
+                let focus_key = ["option-", key.as_str()].concat();
+                *active = Some(key);
                 match query {
                     Some(_) => Effect::None,
-                    None => Effect::Focus { key: format!("option-{key}"), ring: false, scroll_option: None },
+                    None => Effect::Focus { key: focus_key, ring: false, scroll_option: None },
                 }
             }
             _ => Effect::None,

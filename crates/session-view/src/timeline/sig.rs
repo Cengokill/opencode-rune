@@ -3,7 +3,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::num::NonZeroU64;
 
-use opencode_kit::model::{Message, ModelRef, NoticeKind, ProseText, ToolStatus, Transcript};
+use opencode_kit::model::{Message, ModelRef, NoticeKind, Part, ProseText, ToolStatus, Transcript};
 
 use super::super::group_hash::{self, BaseStamp, SubagentRowStamp};
 use super::super::{Projection, RowContent, RowSpec, TurnRowKind};
@@ -32,6 +32,7 @@ struct SpecSigHost<'a> {
     now_minute_ms: &'a dyn Fn() -> i64,
     model_name: &'a dyn Fn(&ModelRef) -> String,
     model_speed_switch: &'a dyn Fn(&ModelRef, &ModelRef) -> Option<Option<String>>,
+    code_blocks_version: &'a dyn Fn() -> u64,
 }
 
 /// Returns `true` when a subagent step is still running or awaiting user attention.
@@ -307,14 +308,14 @@ fn files_wrap_sensitive(
 ) -> Option<bool> {
     let default_open = ctx.detail.expanded(crate::detail::Category::Edit);
     let expanded = (host.expanded)();
-    let eff = script_loc.filter(|_| ctx.script_diffs && !ctx.flatten_cm);
+    let eff = script_loc.filter(|_| !ctx.flatten_cm);
     let hi = eff.map_or(0, |sl| sl.entry).max(group.last()?.entry);
     let slice = t.messages.get(start..(start + hi as usize + 1).min(t.messages.len()))?;
     if !default_open && expanded.none_touched() {
-        return group.iter().try_fold(false, |acc, l| Some(acc || step_has_diag(&l.step(slice, ctx.script_diffs)?)));
+        return group.iter().try_fold(false, |acc, l| Some(acc || step_has_diag(&l.step(slice)?)));
     }
-    let script = match eff { Some(sl) => Some(sl.step(slice, ctx.script_diffs)?), None => None };
-    let steps = group_hash::steps_from_locs(group, slice, ctx.script_diffs)?;
+    let script = match eff { Some(sl) => Some(sl.step(slice)?), None => None };
+    let steps = group_hash::steps_from_locs(group, slice)?;
     let session_dir = (!expanded.none_touched()).then(|| (host.session_dir)()).flatten();
     Some(files_steps_wrap(&steps, script.as_ref(), expanded, default_open, session_dir))
 }
@@ -342,12 +343,14 @@ fn spec_sig_inner(
     if !skips_dynamic {
         ctx.dynamic_hash.hash(&mut h);
     }
+    (ctx.assistive && r.is_reply_head()).hash(&mut h);
     match &r.content {
         RowContent::TurnText {
             message,
             part,
             live: false,
             pt,
+            ..
         } => {
             if (host.is_turn_text_settling)(&r.key) {
                 return None;
@@ -356,6 +359,9 @@ fn spec_sig_inner(
                 return None;
             };
             let part_gen: NonZeroU64 = a.part_gen(*part)?;
+            let Some(Part::Text { text: body }) = a.parts.get(*part) else {
+                return None;
+            };
             let hold = (host.line_hold)();
             if !hold.is_empty() && hold.paced(&t.session, &a.id, *part).is_some() {
                 return None;
@@ -368,6 +374,7 @@ fn spec_sig_inner(
                 part_gen,
                 ctx.last_text_part == Some((*message, *part)),
                 (host.expanded)().stamp(&r.key),
+                body.may_have_fence().then(|| (host.code_blocks_version)()),
             )
                 .hash(&mut h);
         }
@@ -383,10 +390,11 @@ fn spec_sig_inner(
             let Message::User { id, text, .. } = t.messages.get(*message)? else {
                 return None;
             };
+            let has_ses = text.len() <= crate::user_markdown::MAX_USER_MARKDOWN_BYTES && text.may_have_session_id();
             if (host.user_blocked)(id)
                 || !opencode_kit::model::user_comments(id).is_empty()
                 || (ctx.fold_user
-                    && text.may_have_session_id()
+                    && has_ses
                     && !crate::user_markdown::active_on_prose(text))
             {
                 return None;
@@ -397,8 +405,8 @@ fn spec_sig_inner(
                 .map(|d| std::mem::discriminant(&d));
             let quotes = expanded.stamp_parts("quote-open:", id, ":");
             let may_fold = ctx.fold_user
-                && (text.may_have_session_id()
-                    || text.len() > 80
+                && (text.len() > 80
+                    || has_ses
                     || crate::user_markdown::scan_prose(text).has_newline());
             (
                 TAG_USER,
@@ -409,7 +417,12 @@ fn spec_sig_inner(
                 (host.user_status_version)(id),
                 (host.prompt_footer)(id),
                 p_state,
-                quotes,
+                (
+                    quotes,
+                    (crate::user_markdown::enabled()
+                        && crate::user_markdown::scan_prose(text).has_code_block())
+                        .then(|| (host.code_blocks_version)()),
+                ),
                 (p_state.is_some() || quotes != 0 || may_fold).then_some(ctx.springing),
                 (host.user_mentions_hash)(id, text),
             )
@@ -472,7 +485,7 @@ fn spec_sig_inner(
                         let first = group[0];
                         let hi = (*start + first.entry as usize + 1).min(t.messages.len());
                         let Some(Step::Thought { msg, index, .. }) =
-                            first.step(t.messages.get(*start..hi)?, ctx.script_diffs)
+                            first.step(t.messages.get(*start..hi)?)
                         else {
                             return None;
                         };
@@ -484,6 +497,22 @@ fn spec_sig_inner(
                             Some(d) => (d.is_open(), false),
                         }
                     };
+                    let thought_cbv = if open || shutting {
+                        let slice = t.messages.get(*start..)?;
+                        let mut has_fence = false;
+                        for loc in group.iter() {
+                            let step = loc.step(slice)?;
+                            if let Step::Thought { body, .. } = step
+                                && body.may_have_fence()
+                            {
+                                has_fence = true;
+                                break;
+                            }
+                        }
+                        has_fence.then(|| (host.code_blocks_version)())
+                    } else {
+                        None
+                    };
                     (
                         TAG_THOUGHT,
                         start_key,
@@ -492,6 +521,7 @@ fn spec_sig_inner(
                         group.as_ref(),
                         [open, shutting],
                         (open || shutting).then_some(ctx.springing),
+                        thought_cbv,
                     )
                         .hash(&mut h);
                 }
@@ -521,7 +551,7 @@ fn spec_sig_inner(
                 TurnRowKind::Question { loc } => {
                     let hi = (*start + loc.entry as usize + 1).min(t.messages.len());
                     let Some(Step::Tool { id, .. }) =
-                        loc.step(t.messages.get(*start..hi)?, ctx.script_diffs)
+                        loc.step(t.messages.get(*start..hi)?)
                     else {
                         return None;
                     };
@@ -549,7 +579,7 @@ fn spec_sig_inner(
                         || expanded.any_shutting_parts(&r.key, ":item-", "")
                         || expanded.any_shutting_parts(&r.key, ":solo:", "")
                         || t.messages.get(*start..).is_none_or(|m| {
-                            group_hash::has_started_shell(m, group.as_ref(), ctx.script_diffs)
+                            group_hash::has_started_shell(m, group.as_ref())
                         })
                     {
                         return None;
@@ -559,7 +589,7 @@ fn spec_sig_inner(
                 }
                 TurnRowKind::Subagent { loc } if !turn_live => {
                     let hi = (*start + loc.entry as usize + 1).min(t.messages.len());
-                    let step = loc.step(t.messages.get(*start..hi)?, ctx.script_diffs)?;
+                    let step = loc.step(t.messages.get(*start..hi)?)?;
                     let (sub_stamp, running) = (host.subagent_stamp)(&step);
                     if running {
                         return None;
@@ -675,13 +705,14 @@ pub(in super::super) fn spec_sig<S: TimelineHost>(
                     .marks(&t.session)
                     .group_header_stamp(disc, mounted)
             },
-            files_col_bucket: &|| super::super::row_height::files_col_bucket(s),
+            files_col_bucket: &|| super::super::row_height::files_col_bucket(s, &t.session),
             working_sealed_footer: &|key| {
                 s.working_state().sealed_footer(&t.session, key).is_some()
             },
             now_minute_ms: &|| s.now_minute_ms(),
             model_name: &|m| s.model_name(m),
             model_speed_switch: &|m, pr| s.model_speed_switch(m, pr),
+            code_blocks_version: &|| s.code_blocks_version(),
         },
     )
 }

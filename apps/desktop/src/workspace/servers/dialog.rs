@@ -410,14 +410,7 @@ fn run(s: &mut App, effect: Effect, tx: &mut Tx) {
         Effect::TimerStop => {}
         // Settings' per-server pages follow the server saved (`onServerChange` selects it).
         Effect::Save(Save::Add(mut server)) => {
-            if cfg!(target_arch = "wasm32")
-                && super::find(&server.http.url, |_| ()).is_none()
-                && let Some(own) = super::runtime::own_server()
-                && super::runtime::same_endpoint_base(&server.http.url, &own.base)
-            {
-                apply_page_server_auth(s, &own, &server, tx);
-                return;
-            }
+            if let Some(own) = page_server_target(&server.http.url) { apply_page_server_auth(s, &own, &server, tx); return; }
             // Re-pairing an address already in the registry keeps its display name (#64139).
             if let Some(state) = s.kernel.slots.untracked(&DIALOG).session.state()
                 && state.target == Target::Add
@@ -435,12 +428,18 @@ fn run(s: &mut App, effect: Effect, tx: &mut Tx) {
         Effect::Save(Save::Replace { original, server }) => {
             let old_key = super::key_for_url(&original);
             let new_key = super::key_for_url(&server.http.url);
-            follow(s, &server.http.url);
             if let Some((mut old, _)) = super::remove(&original)
                 && let Some(pw) = old.password.as_mut()
             {
                 machine::wipe_string(pw);
             }
+            if let Some(own) = page_server_target(&server.http.url) {
+                s.remove_server_tabs_everywhere(&old_key, tx);
+                s.kernel.slots.get_mut(&crate::settings::SETTINGS_PAGES).server.key = opencode_kit::servers::ServerKey::sidecar();
+                apply_page_server_auth(s, &own, &server, tx);
+                return;
+            }
+            follow(s, &server.http.url);
             super::add(s, server);
             super::health::nudge(s, &new_key, tx);
             if old_key != new_key {
@@ -459,6 +458,17 @@ fn follow(s: &mut App, url: &str) {
     if let Some(key) = pairing::normalize(url).and_then(|u| opencode_servers::ServerConn::http_server(&u)).map(|c| c.key()) {
         s.kernel.slots.get_mut(&crate::settings::SETTINGS_PAGES).server.key = key;
     }
+}
+
+fn page_server_target(url: &str) -> Option<opencode_kit::client::Server> {
+    if cfg!(target_arch = "wasm32")
+        && let Some(own) = super::runtime::own_server()
+        && super::runtime::same_endpoint_base(url, &own.base)
+        && !super::list().iter().any(|x| super::runtime::same_endpoint_base(&x.url, &own.base))
+    {
+        return Some(own);
+    }
+    None
 }
 
 /// Applies verified credentials in-place to the hosting page server (`ServerKey::sidecar()`)
@@ -490,51 +500,78 @@ pub(super) fn apply_page_server_auth(
     super::health::nudge(s, &opencode_kit::servers::ServerKey::sidecar(), tx);
 }
 
-/// `controller.ts`'s `pair`: redeems the link (or reuses the token of the code it redeemed last),
-/// then checks the server, the edited address first.
-pub(super) async fn pair(attempt: u64, value: &str, preferred: Option<String>, last: Option<(String, pairing::Pairing)>) -> (Event, Option<(String, pairing::Pairing)>) {
-    let failed = |error| (Event::SubmitFailed { attempt, error }, None);
-    let Some(link) = pairing::pairing_link(value) else {
-        if pairing::legacy_pairing_link(value) {
-            return failed(Error::Redeem(t!("server.connect.link.legacy").to_owned()));
+const LOOPBACK_PAIRING_ERROR: &str = "That server only listens on localhost, so this computer can’t reach it. Turn on Remote access in Settings → Devices on that server or run opencode pair --remote to connect from another computer.";
+
+fn is_loopback_url(base: &str) -> bool {
+    let authority = base.trim().split("://").nth(1).unwrap_or("").split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = if let Some(rest) = authority.strip_prefix('[') {
+        rest.split_once(']').map_or(authority, |(h, _)| h)
+    } else {
+        authority.rsplit_once(':').map_or(authority, |(h, p)| if p.parse::<u16>().is_ok() { h } else { authority })
+    };
+    let host = host.strip_suffix('.').unwrap_or(host);
+    host.eq_ignore_ascii_case("localhost")
+        || (host.len() > 10 && host[host.len() - 10..].eq_ignore_ascii_case(".localhost"))
+        || host.parse::<std::net::IpAddr>().is_ok_and(|ip| match ip {
+            std::net::IpAddr::V4(v4) => v4.is_loopback(),
+            std::net::IpAddr::V6(v6) => v6.is_loopback() || v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback()),
+        })
+}
+
+enum PairPlan { Reuse(String, pairing::Pairing), Redeem(pairing::Link) }
+#[cfg_attr(target_arch = "wasm32", inline(never))]
+fn prepare_pair(value: &str, last: Option<(String, pairing::Pairing)>) -> Result<PairPlan, Error> {
+    let Some(mut link) = pairing::pairing_link(value) else {
+        return Err(if pairing::legacy_pairing_link(value) { Error::Redeem(t!("server.connect.link.legacy").to_owned()) } else { Error::LinkInvalid });
+    };
+    let own_page_server = cfg!(target_arch = "wasm32")
+        && super::runtime::own_server()
+            .is_some_and(|own| link.urls.iter().any(|u| super::runtime::same_endpoint_base(u, &own.base)));
+    if !own_page_server {
+        if link.urls.iter().all(|u| is_loopback_url(u)) {
+            return Err(Error::Redeem(LOOPBACK_PAIRING_ERROR.to_owned()));
         }
-        return failed(Error::LinkInvalid);
-    };
-    let paired = match last.filter(|(code, _)| *code == link.code) {
-        // The same code again: an address the user edited since wins.
-        Some((_, p)) => pairing::Pairing { url: if link.urls.contains(&p.url) { p.url } else { link.urls.first().cloned().unwrap_or(p.url) }, password: p.password },
-        None => match pairing::redeem(&link).await {
-            pairing::Redeemed::Paired(p) => p,
-            pairing::Redeemed::Expired => return failed(Error::Redeem(t!("server.connect.link.expired").to_owned())),
-            pairing::Redeemed::Unreachable => return failed(Error::Redeem(opencode_i18n::t!("server.connect.link.unreachable", url = link.urls.join(", ")))),
-        },
-    };
-    if let Some(url) = preferred.filter(|u| *u != paired.url)
-        && check_paired(&url, &paired.password).await == super::Health::Healthy
-    {
-        return (
-            Event::SubmitSucceeded { attempt, http: machine::Http { url, username: None, password: Some(paired.password) } },
-            None,
-        );
+        link.urls.retain(|u| !is_loopback_url(u));
     }
-    let error = match check_paired(&paired.url, &paired.password).await {
-        super::Health::Healthy => {
-            return (
-                Event::SubmitSucceeded {
-                    attempt,
-                    http: machine::Http { url: paired.url, username: None, password: Some(paired.password) },
-                },
-                None,
-            );
-        }
+    let Some((_, p)) = last.filter(|(code, _)| *code == link.code) else { return Ok(PairPlan::Redeem(link)) };
+    // The same code again: an address the user edited since wins.
+    let url = if link.urls.contains(&p.url) { p.url } else { link.urls.first().cloned().unwrap_or(p.url) };
+    Ok(PairPlan::Reuse(link.code, pairing::Pairing { url, password: p.password }))
+}
+#[cfg_attr(target_arch = "wasm32", inline(never))]
+fn finish_redeem(redeemed: pairing::Redeemed, link: pairing::Link) -> Result<(String, pairing::Pairing), Error> {
+    match redeemed {
+        pairing::Redeemed::Paired(p) => Ok((link.code, p)),
+        pairing::Redeemed::Expired => Err(Error::Redeem(t!("server.connect.link.expired").to_owned())),
+        pairing::Redeemed::Unreachable => Err(Error::Redeem(opencode_i18n::t!("server.connect.link.unreachable", url = link.urls.join(", ")))),
+    }
+}
+#[cfg_attr(target_arch = "wasm32", inline(never))]
+fn finish_pair(attempt: u64, code: String, paired: pairing::Pairing, health: super::Health) -> (Event, Option<(String, pairing::Pairing)>) {
+    let error = match health {
+        super::Health::Healthy => return (Event::SubmitSucceeded { attempt, http: machine::Http { url: paired.url, username: None, password: Some(paired.password) } }, None),
         super::Health::Unauthorized => Error::Unauthorized,
         super::Health::Unreachable => Error::ConnectionFailed,
     };
-    (Event::SubmitFailed { attempt, error }, Some((link.code, paired)))
+    (Event::SubmitFailed { attempt, error }, Some((code, paired)))
 }
-
-async fn check_paired(url: &str, password: &SecretString) -> super::Health {
-    super::check_secret(url, None, Some(password), Duration::from_secs(30)).await
+/// `controller.ts`'s `pair`: redeems the link (or reuses the token of the code it redeemed last),
+/// then checks the server, the edited address first.
+pub(super) async fn pair(attempt: u64, value: &str, preferred: Option<String>, last: Option<(String, pairing::Pairing)>) -> (Event, Option<(String, pairing::Pairing)>) {
+    let plan = match prepare_pair(value, last) { Ok(p) => p, Err(error) => return (Event::SubmitFailed { attempt, error }, None) };
+    let (code, paired) = match plan {
+        PairPlan::Reuse(code, paired) => (code, paired),
+        PairPlan::Redeem(link) => {
+            let redeemed = pairing::redeem(&link).await;
+            match finish_redeem(redeemed, link) { Ok(p) => p, Err(error) => return (Event::SubmitFailed { attempt, error }, None) }
+        }
+    };
+    if let Some(url) = preferred.filter(|u| *u != paired.url) && super::check_secret(&url, None, Some(&paired.password), Duration::from_secs(30)).await == super::Health::Healthy {
+        return finish_pair(attempt, code, pairing::Pairing { url, password: paired.password }, super::Health::Healthy);
+    }
+    let health = super::check_secret(&paired.url, None, Some(&paired.password), Duration::from_secs(30)).await;
+    finish_pair(attempt, code, paired, health)
 }
 
 pub(crate) fn close(s: &mut App, tx: &mut Tx) {
@@ -729,44 +766,16 @@ pub(super) fn secret_field(
     let height = m.large_height.max(style.line_px() + 12.0);
     let focused = secret.is_focused() && !disabled;
     let mut raw = secret_input(secret, style)
-        .key("input")
-        .color(c.text_base)
-        .placeholder(placeholder.to_owned(), c.text_faint)
-        .caret(c.text_base, k.selection())
-        .selection_style(selection)
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0);
-    if !disabled {
-        raw = raw.on_secret_edit(on_edit);
-    }
+        .key("input").color(c.text_base).placeholder(placeholder.to_owned(), c.text_faint)
+        .caret(c.text_base, k.selection()).selection_style(selection).grow(1.0).shrink().min_w(0.0);
+    if !disabled { raw = raw.on_secret_edit(on_edit); }
     let field = rune_kit::headless::TextField::wrap(raw)
-        .single_line()
-        .label(label.to_owned())
-        .placeholder_text(placeholder.to_owned())
-        .disabled(disabled)
-        .invalid(false)
-        .read_only(false)
-        .secure(true)
-        .on_change(on_change)
-        .on_submit(on_submit)
-        .build();
-    let value = row()
-        .key("value")
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .gap(6.0)
-        .center_y()
-        .clip_rounded(0.0)
-        .child(el().w((m.padding_x - 6.0).max(0.0)))
-        .child(field);
-    let box_el = rune_kit::headless::TextField::textbox_container(row())
-        .h(height)
-        .w_full()
-        .pr(m.padding_x)
-        .gap(8.0)
-        .child(value);
+        .single_line().label(label.to_owned()).placeholder_text(placeholder.to_owned())
+        .disabled(disabled).invalid(false).read_only(false).secure(true)
+        .on_change(on_change).on_submit(on_submit).build();
+    let value = row().key("value").grow(1.0).shrink().min_w(0.0).gap(6.0).center_y().clip_rounded(0.0)
+        .child(el().w((m.padding_x - 6.0).max(0.0))).child(field);
+    let box_el = rune_kit::headless::TextField::textbox_container(row()).h(height).w_full().pr(m.padding_x).gap(8.0).child(value);
     let surface = k.hover_surface(
         box_el.radius(m.radius).token_motion(k.motion.control),
         c.bg_base,

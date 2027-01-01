@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use opencode_ui::focus::FocusExt as _;
 use opencode_ui::palette::Pal;
-use opencode_ui::popover::{self as pop, MENU, cycle};
+use opencode_ui::popover::{self as pop, cycle};
 use rune::{Align, El, EscapeBand, Key, KeyEvent, Side, Transition, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 use rustc_hash::FxHashMap;
@@ -284,7 +284,7 @@ fn lead_header_frame(p: &Pal, account_el: El, go_el: Option<El>, item: &Item) ->
 
 mod header_ops {
     use opencode_ui::palette::Pal;
-    use opencode_ui::popover::{self as pop, MENU};
+    use opencode_ui::popover::{self as pop};
     use rune::{El, Tx};
     use rune_knobs::Knobs;
 
@@ -354,7 +354,7 @@ mod header_ops {
         fn menu_option(&self, p: &Pal, opt: pop::Opt, idx: usize, pick: AccountPick) -> El {
             pop::option::<S>(
                 p,
-                MENU,
+                opencode_ui::popup::menu_look(),
                 opt,
                 move |s: &mut S| s.pickers_mut().header_menu.hover(idx),
                 move |s: &mut S, tx: &mut Tx| {
@@ -375,7 +375,7 @@ mod header_ops {
             )
         }
         fn menu_surface(&self, p: &Pal) -> El {
-            pop::surface::<S>(p, MENU, "model-account-menu", opencode_i18n::t!("settings.providers.account.group"))
+            opencode_ui::popup::menu_surface::<S>(p, "model-account-menu", opencode_i18n::t!("settings.providers.account.group"))
         }
     }
 }
@@ -471,7 +471,7 @@ fn account_menu_body_head(p: &Pal) -> El {
     col()
         .key("account-menu-body")
         .w_full()
-        .py(MENU.inset)
+        .py(opencode_ui::popup::menu_look().inset)
         .child(
             row()
                 .key("account-group-label")
@@ -517,7 +517,7 @@ fn finish_account_menu(p: &Pal, surface: El, body: El, add_row: El, manage_row: 
         )
         .child(add_row)
         .child(manage_row);
-    surface.min_w(180.0).px(MENU.inset).child(body)
+    surface.min_w(180.0).px(opencode_ui::popup::menu_look().inset).child(body)
 }
 
 #[inline(never)]
@@ -542,9 +542,11 @@ fn account_menu_surface(
         ));
     }
     let add_opt = pop::Opt::new("account-add", opencode_i18n::t!("settings.providers.account.add"))
+        .role("menuitem")
         .active(active == Some(count));
     let add_row = s.menu_option(p, add_opt, count, header_ops::AccountPick::Connect(false));
     let manage_opt = pop::Opt::new("account-manage", opencode_i18n::t!("dialog.model.account.manage"))
+        .role("menuitem")
         .active(active == Some(count + 1));
     let manage_row = s.menu_option(p, manage_opt, count + 1, header_ops::AccountPick::Connect(true));
     finish_account_menu(p, s.menu_surface(p), body, add_row, manage_row)

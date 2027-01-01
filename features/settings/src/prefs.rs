@@ -200,7 +200,7 @@ impl crate::Settings {
     }
 
     /// Experimental › New Code Mode timeline (`general.newCodeModeTimeline`, `opencode#67515`):
-    /// flatten Code Mode scripts into native timeline rows even when `full_codemode` is on (on by
+    /// flatten Code Mode scripts into native timeline rows instead of flat `Execute` blocks (on by
     /// default unless turned off).
     pub fn new_code_mode_timeline(&self) -> bool {
         self.new_code_mode_timeline.unwrap_or(true)
@@ -240,6 +240,23 @@ impl crate::Settings {
     pub fn unified_search(&self) -> bool {
         self.unified_search.unwrap_or(!matches!(option_env!("OPENCODE_RUNE_BUILD_CHANNEL"), Some("stable" | "beta")))
     }
+
+    /// Experimental › Project and model mentions affects discovery only. Saved pills always resolve.
+    pub fn catalog_mentions(&self) -> bool {
+        self.catalog_mentions.unwrap_or(!matches!(option_env!("OPENCODE_RUNE_BUILD_CHANNEL"), Some("stable" | "beta")))
+    }
+
+    /// Experimental › Home folder (`homeFolder`): Home pinned in the project picker and the default
+    /// for new sessions. On by default in dev builds, off in stable and beta until it graduates.
+    pub fn home_folder(&self) -> bool {
+        self.home_folder.unwrap_or(!matches!(option_env!("OPENCODE_RUNE_BUILD_CHANNEL"), Some("stable" | "beta")))
+    }
+
+    /// Experimental › Full panel (`fullPanel`): the side panel fills the session row with a
+    /// floating composer. On by default in dev builds, off in stable and beta until it graduates.
+    pub fn full_panel(&self) -> bool {
+        self.full_panel.unwrap_or(!matches!(option_env!("OPENCODE_RUNE_BUILD_CHANNEL"), Some("stable" | "beta")))
+    }
 }
 
 /// Desktop's sound effects (`shell/notifications/sound.ts`), by id and label key.
@@ -271,14 +288,67 @@ pub struct Sounds {
     pub finale: Option<String>,
     /// Interface sounds: the wordmark's.
     pub interface: bool,
-    /// Volume of the achievements' sounds, 0 to 100 percent (Cengokill's fork).
-    pub achievement_volume: u8,
+    /// Volume of each event's sound, 0 to 100 percent, in [`SOUND_EVENTS`] order
+    /// (Cengokill's fork).
+    pub volume: [u8; 6],
     /// How an earned achievement shows (Cengokill's fork).
     pub achievement_display: AchievementDisplay,
+    /// Internal custom-sound ids (`custom:<event>`), in [`SOUND_EVENTS`] order.
+    pub custom: [Option<String>; 6],
+    /// Original file name of each custom sound, for display only; never a path.
+    pub custom_name: [Option<String>; 6],
+}
+
+/// Maximum size of a custom sound file, in bytes (5 MiB).
+pub const MAX_CUSTOM_SOUND_BYTES: u64 = 5 * 1024 * 1024;
+/// Extensions accepted for a custom sound file.
+pub const CUSTOM_SOUND_EXTENSIONS: &[&str] = &["wav", "mp3", "ogg", "flac", "m4a", "opus", "aac"];
+
+/// Why a picked custom sound file was refused, before any setting changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CustomSoundError {
+    Format,
+    TooLarge,
+    Unreadable,
+    Undecodable,
+}
+
+/// The extension of `name` (without the dot), when the name is a bare file name with a
+/// non-empty stem and an extension in [`CUSTOM_SOUND_EXTENSIONS`] (case-insensitive).
+pub fn custom_sound_extension(name: &str) -> Option<&str> {
+    if name.is_empty() || name.contains('/') || name.contains('\\') {
+        return None;
+    }
+    let (stem, ext) = name.rsplit_once('.')?;
+    if stem.is_empty() || ext.is_empty() {
+        return None;
+    }
+    CUSTOM_SOUND_EXTENSIONS.iter().copied().find(|e| ext.eq_ignore_ascii_case(e))
+}
+
+/// Whether `name` is a bare file name with an accepted audio extension.
+pub fn is_custom_file_name(name: &str) -> bool {
+    custom_sound_extension(name).is_some()
+}
+
+/// Validates a picked file's name and known size before it is copied and decoded.
+pub fn validate_custom_sound(name: &str, size: Option<u64>) -> Result<(), CustomSoundError> {
+    if custom_sound_extension(name).is_none() {
+        return Err(CustomSoundError::Format);
+    }
+    match size {
+        None => Err(CustomSoundError::Unreadable),
+        Some(n) if n > MAX_CUSTOM_SOUND_BYTES => Err(CustomSoundError::TooLarge),
+        Some(_) => Ok(()),
+    }
 }
 
 /// The achievements' sound volume by default, in percent.
 pub const ACHIEVEMENT_VOLUME: u8 = 5;
+/// The agent's alerts play at full volume by default.
+const ALERT_VOLUME: u8 = 100;
+/// [`Sounds::volume`] of a fresh install.
+const USUAL_VOLUME: [u8; 6] = [ALERT_VOLUME, ALERT_VOLUME, ALERT_VOLUME, ALERT_VOLUME, ACHIEVEMENT_VOLUME, ACHIEVEMENT_VOLUME];
 /// The achievements' volume in the discreet display, whatever the slider says.
 pub const DISCREET_VOLUME: u8 = 10;
 
@@ -312,19 +382,159 @@ impl Default for Sounds {
             achievement: on("success-06"),
             finale: on("finale-01"),
             interface: true,
-            achievement_volume: ACHIEVEMENT_VOLUME,
+            volume: USUAL_VOLUME,
             achievement_display: AchievementDisplay::Normal,
+            custom: [None, None, None, None, None, None],
+            custom_name: [None, None, None, None, None, None],
         }
     }
 }
 
 impl Sounds {
-    /// The volume an achievement's sound plays at: the slider's, or the discreet display's own.
-    pub fn achievement_percent(&self) -> u8 {
-        match self.achievement_display {
-            AchievementDisplay::Normal => self.achievement_volume,
-            AchievementDisplay::Discreet => DISCREET_VOLUME,
+    /// The index of `event` in [`SOUND_EVENTS`], if it is one of the six sound events.
+    pub fn custom_index(event: &str) -> Option<usize> {
+        SOUND_EVENTS.iter().position(|(name, _)| *name == event)
+    }
+
+    /// The original file name of the custom sound set for `event`, if any.
+    pub fn custom_file(&self, event: &str) -> Option<&str> {
+        Self::custom_index(event).and_then(|i| self.custom_name[i].as_deref())
+    }
+
+    /// Whether `event` currently has a custom sound id persisted.
+    pub fn has_custom(&self, event: &str) -> bool {
+        Self::custom_index(event).is_some_and(|i| self.custom[i].is_some())
+    }
+
+    /// Sets or clears the custom sound of `event` (internal id and display name only).
+    pub fn set_custom(&mut self, event: &str, file: Option<String>) {
+        let Some(i) = Self::custom_index(event) else { return };
+        match file {
+            Some(name) if is_custom_file_name(&name) => {
+                self.custom[i] = Self::custom_static_id(event).map(str::to_owned);
+                self.custom_name[i] = Some(name);
+            }
+            _ => {
+                self.custom[i] = None;
+                self.custom_name[i] = None;
+            }
         }
+    }
+
+    /// `event` plays its default sound: no custom one, and the built-in of a fresh install.
+    pub fn is_default_sound(&self, event: &str) -> bool {
+        self.custom_file(event).is_none() && self.builtin(event) == Sounds::default().builtin(event)
+    }
+
+    /// Puts `event` back on its default sound, dropping its custom one.
+    pub fn reset_sound(&mut self, event: &str) {
+        let Some((_, of)) = SOUND_EVENTS.iter().find(|(name, _)| *name == event) else { return };
+        *of(self) = of(&mut Sounds::default()).take();
+        self.set_custom(event, None);
+    }
+
+    /// The built-in sound id currently chosen for `event`, if any (the dropdown's value).
+    pub fn builtin(&self, event: &str) -> Option<&str> {
+        match event {
+            "agent" => self.agent.as_deref(),
+            "permissions" => self.permissions.as_deref(),
+            "questions" => self.questions.as_deref(),
+            "errors" => self.errors.as_deref(),
+            "achievement" => self.achievement.as_deref(),
+            "finale" => self.finale.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// The internal playback id of `event`'s custom sound (`custom:<event>`).
+    pub fn custom_id(event: &str) -> String {
+        format!("custom:{event}")
+    }
+
+    /// The `'static` playback id of `event`'s custom sound, if `event` is one of the six.
+    pub fn custom_static_id(event: &str) -> Option<&'static str> {
+        match event {
+            "agent" => Some("custom:agent"),
+            "permissions" => Some("custom:permissions"),
+            "questions" => Some("custom:questions"),
+            "errors" => Some("custom:errors"),
+            "achievement" => Some("custom:achievement"),
+            "finale" => Some("custom:finale"),
+            _ => None,
+        }
+    }
+
+    /// The event named by a `custom:<event>` playback id, if it is one of the six.
+    pub fn custom_id_event(id: &str) -> Option<&str> {
+        id.strip_prefix("custom:").filter(|event| Self::custom_index(event).is_some())
+    }
+
+    /// The id the dropdown shows for `event`: its custom sound while one is set, else its
+    /// built-in sound (or `None`).
+    pub fn display_id(&self, event: &str) -> Option<&str> {
+        if self.custom_file(event).is_some() {
+            Self::custom_static_id(event)
+        } else {
+            self.builtin(event)
+        }
+    }
+
+    /// Whether `id` is a valid dropdown pick for `event`: a built-in sound, `none`, or the
+    /// event's own custom sound (never another event's).
+    pub fn is_sound_choice(event: &str, id: &str) -> bool {
+        id == "none" || SOUNDS.iter().any(|(clip, _)| *clip == id) || Self::custom_static_id(event) == Some(id)
+    }
+
+    /// Applies a dropdown pick for `event`. A custom pick keeps the custom sound (and the
+    /// built-in underneath); any other pick replaces the custom sound with the built-in chosen
+    /// (or none), so the dropdown always shows what plays. Unknown ids change nothing.
+    /// Returns whether the pick was applied.
+    pub fn apply_sound_choice(&mut self, event: &str, id: &str) -> bool {
+        if Some(id) == Self::custom_static_id(event) {
+            return self.custom_file(event).is_some();
+        }
+        if !Self::is_sound_choice(event, id) {
+            return false;
+        }
+        let Some((_, of)) = SOUND_EVENTS.iter().find(|(name, _)| *name == event) else {
+            return false;
+        };
+        *of(self) = (id != "none").then(|| id.to_owned());
+        self.set_custom(event, None);
+        true
+    }
+
+    /// The dropdown's options for `event`: its custom sound first (labelled by file name)
+    /// while one is set, then `none`, then every built-in sound.
+    pub fn sound_options(sounds: &Sounds, event: &str) -> Vec<(String, String)> {
+        let mut options = Vec::with_capacity(SOUNDS.len() + 2);
+        if let (Some(id), Some(file)) = (Self::custom_static_id(event), sounds.custom_file(event)) {
+            options.push((id.to_owned(), short_file_name(file)));
+        }
+        options.push(("none".to_owned(), opencode_i18n::I18N.text(opencode_i18n::key!("sound.option.none")).to_owned()));
+        options.extend(SOUNDS.iter().map(|(id, label)| ((*id).to_owned(), opencode_i18n::I18N.text(*label).to_owned())));
+        options
+    }
+
+    /// The volume `event`'s slider is set to.
+    pub fn volume(&self, event: &str) -> u8 {
+        Self::custom_index(event).map_or(ALERT_VOLUME, |i| self.volume[i])
+    }
+
+    pub fn set_volume(&mut self, event: &str, percent: u8) {
+        if let Some(i) = Self::custom_index(event) {
+            self.volume[i] = percent.min(100);
+        }
+    }
+
+    /// The discreet display plays the achievements' two sounds at its own volume.
+    pub fn volume_locked(&self, event: &str) -> bool {
+        self.achievement_display == AchievementDisplay::Discreet && matches!(event, "achievement" | "finale")
+    }
+
+    /// The volume `event`'s sound plays at.
+    pub fn percent(&self, event: &str) -> u8 {
+        if self.volume_locked(event) { DISCREET_VOLUME } else { self.volume(event) }
     }
 
     pub fn to_json(&self) -> serde_json::Value {
@@ -336,8 +546,23 @@ impl Sounds {
             json.insert(event.to_owned(), now.or(usual).unwrap_or_default().into());
         }
         json.insert("interfaceEnabled".to_owned(), self.interface.into());
-        json.insert("achievementVolume".to_owned(), self.achievement_volume.into());
+        // The two achievement sounds are always written: a file without `finaleVolume` gives the
+        // finale the achievements'.
+        for (i, (event, _)) in SOUND_EVENTS.iter().enumerate() {
+            if self.volume[i] != USUAL_VOLUME[i] || matches!(*event, "achievement" | "finale") {
+                json.insert(format!("{event}Volume"), self.volume[i].into());
+            }
+        }
         json.insert("achievementDisplay".to_owned(), self.achievement_display.name().into());
+        // Only set custom sounds are written, so old files gain no keys until one is picked.
+        for (i, (event, _)) in SOUND_EVENTS.iter().enumerate() {
+            if let Some(id) = &self.custom[i] {
+                json.insert(format!("{event}Custom"), id.clone().into());
+                if let Some(name) = &self.custom_name[i] {
+                    json.insert(format!("{event}CustomName"), name.clone().into());
+                }
+            }
+        }
         json.into()
     }
 
@@ -345,10 +570,14 @@ impl Sounds {
     pub fn from_json(v: &serde_json::Value) -> Sounds {
         let mut sounds = Sounds {
             interface: v["interfaceEnabled"].as_bool().unwrap_or(true),
-            achievement_volume: v["achievementVolume"].as_u64().map_or(ACHIEVEMENT_VOLUME, |n| n.min(100) as u8),
             achievement_display: AchievementDisplay::parse(v["achievementDisplay"].as_str()),
             ..Sounds::default()
         };
+        for (i, (event, _)) in SOUND_EVENTS.iter().enumerate() {
+            let stored = v[format!("{event}Volume")].as_u64();
+            let stored = stored.or_else(|| (*event == "finale").then(|| v["achievementVolume"].as_u64()).flatten());
+            sounds.volume[i] = stored.map_or(USUAL_VOLUME[i], |n| n.min(100) as u8);
+        }
         for (event, of) in SOUND_EVENTS {
             let sound = of(&mut sounds);
             if v[format!("{event}Enabled")].as_bool() == Some(false) {
@@ -357,15 +586,47 @@ impl Sounds {
                 *sound = Some(id.to_owned());
             }
         }
+        for (i, (event, _)) in SOUND_EVENTS.iter().enumerate() {
+            let expected = Sounds::custom_static_id(event);
+            if v[format!("{event}Custom")].as_str() == expected {
+                sounds.custom[i] = expected.map(str::to_owned);
+                sounds.custom_name[i] = v[format!("{event}CustomName")]
+                    .as_str()
+                    .filter(|name| is_custom_file_name(name))
+                    .map(str::to_owned);
+            }
+        }
         sounds
     }
 
     /// Whether the person gave an event another sound than its usual one; turning one off is not.
     pub fn personal(&self) -> bool {
+        if self.custom.iter().any(Option::is_some) {
+            return true;
+        }
         let (mut now, mut usual) = (self.clone(), Sounds::default());
         SOUND_EVENTS.iter().any(|(_, of)| of(&mut now).is_some() && of(&mut now) != of(&mut usual))
     }
 }
+
+/// The longest file name the sounds' dropdown shows, in characters.
+const SHOWN_NAME_CHARS: usize = 40;
+
+/// `name` with its middle cut out when it is too long for the dropdown; its end, and so its
+/// extension, stays.
+fn short_file_name(name: &str) -> String {
+    let len = name.chars().count();
+    if len <= SHOWN_NAME_CHARS {
+        return name.to_owned();
+    }
+    const TAIL: usize = 12;
+    let head = name.chars().take(SHOWN_NAME_CHARS - TAIL - 1);
+    head.chain(std::iter::once('…')).chain(name.chars().skip(len - TAIL)).collect()
+}
+
+#[cfg(test)]
+#[path = "prefs_tests.rs"]
+mod tests;
 
 choice! {
     /// Where a narrow window keeps its titlebar and view switcher (`general.mobileTitlebarPosition`).

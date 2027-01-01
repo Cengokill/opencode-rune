@@ -3,92 +3,41 @@
 //! finishes or fails in a session with an open tab (or a listed session in list-based navigation layouts), or asks
 //! a permission or a question, and as
 //! a preview when picked. The clips ship as 44.1 kHz mono WAV (`assets/sounds`, converted from
-//! Desktop's MP3s); the achievements' are this fork's (`scripts/achievement-sounds.mjs`). Only a window with a person at it plays (`App::persists`). In a browser the
-
+//! Desktop's MP3s); the achievements' are this fork's (`scripts/achievement-sounds.mjs`). Only a
+//! window with a person at it plays (`App::persists`), and alerts for the session already on screen
+//! in the focused window stay quiet. In a browser the
 //! clips aren't in the module: the page plays them from `sounds/` beside it (`scripts/web.ps1`).
-//! A packaged macOS app plays them from its bundle (`bundle`).
+//! Native builds decode losslessly compressed clips on demand from `opencode-platform`
+//! (embedded on Windows/Linux/unbundled macOS, or from `sounds.pack` in `bundle` on packaged
+//! macOS): at most one buffer on Windows, evicted on sweeps/rest; transient disk cache elsewhere.
 
+use std::collections::HashSet;
 
 use crate::App;
 
-#[cfg(all(not(target_arch = "wasm32"), not(bundle_assets)))]
-macro_rules! clips {
-    ($($id:literal),+ $(,)?) => {
-        &[$(($id, include_bytes!(concat!("../../../assets/sounds/", $id, ".wav")))),+]
-    };
+// Cengokill's fork: volume and the achievements' clips.
+mod fork;
+pub use fork::{play_at, play_variant_at};
+
+#[cfg(not(target_arch = "wasm32"))]
+mod packed;
+
+/// A sound to play and the volume of its event, in percent (Cengokill's fork).
+pub type Alert<'a> = (&'a str, u8);
+
+/// The clip `event` plays and at what volume; `None` when its sound is off.
+pub fn alert<'a>(sounds: &'a crate::settings::Sounds, event: &str) -> Option<Alert<'a>> {
+    Some((clip_for(sounds, event)?, sounds.percent(event)))
 }
 
-#[cfg(any(target_arch = "wasm32", bundle_assets))]
-macro_rules! clips {
-    ($($id:literal),+ $(,)?) => {
-        &[$(($id, &[])),+]
-    };
-}
-
-static CLIPS: &[(&str, &[u8])] = clips![
-    "alert-01", "alert-02", "alert-03", "alert-04", "alert-05", "alert-06", "alert-07", "alert-08", "alert-09", "alert-10",
-    "bip-bop-01", "bip-bop-02", "bip-bop-03", "bip-bop-04", "bip-bop-05", "bip-bop-06", "bip-bop-07", "bip-bop-08", "bip-bop-09", "bip-bop-10",
-    "staplebops-01", "staplebops-02", "staplebops-03", "staplebops-04", "staplebops-05", "staplebops-06", "staplebops-07",
-    "nope-01", "nope-02", "nope-03", "nope-04", "nope-05", "nope-06", "nope-07", "nope-08", "nope-09", "nope-10", "nope-11", "nope-12",
-    "yup-01", "yup-02", "yup-03", "yup-04", "yup-05", "yup-06",
-    "success-01", "success-02", "success-03", "success-04", "success-05", "success-06",
-    "success-06-start", "success-06-context", "success-06-agents", "success-06-code",
-    "success-06-workshop", "success-06-endurance", "success-06-meanwhile", "success-06-secrets",
-    "finale-01", "finale-02", "finale-03", "finale-04",
-    "finale-01-start", "finale-01-context", "finale-01-agents", "finale-01-code",
-    "finale-01-workshop", "finale-01-endurance", "finale-01-meanwhile", "finale-01-secrets",
-];
-
-/// Plays sound `id` now, stopping any sound still playing. Unknown ids play nothing.
-pub fn play(id: &str) {
-    play_at(id, 100);
-}
-
-/// Plays sound `id` at `percent` of its volume (0 to 100).
-pub fn play_at(id: &str, percent: u8) {
-    if crate::headless() {
-        return;
-    }
-    if let Some((_, wav)) = CLIPS.iter().find(|(c, _)| *c == id) {
-        platform::play(id, wav, percent.min(100));
-    }
-}
-
-/// Plays the `variant` of sound `id` at `percent`, or `id` itself when it has none.
-pub fn play_variant_at(id: &str, variant: &str, percent: u8) {
-    let own = CLIPS.iter().map(|(c, _)| *c).find(|c| c.strip_prefix(id).and_then(|rest| rest.strip_prefix('-')) == Some(variant));
-    play_at(own.unwrap_or(id), percent);
-}
-
-/// Whether `id` is one of the achievements' clips, which follow their own volume
-/// (Cengokill's fork).
-pub fn is_achievement(id: &str) -> bool {
-    id.starts_with("success-") || id.starts_with("finale-")
-}
-
-/// Bytes of silence after a scaled clip.
+/// Evicts the single retained decoded Windows playback buffer (packed clips, or a custom WAV of
+/// at most `custom::MAX_CUSTOM_WAV_BYTES` plus the 128 KiB silence tail).
 #[cfg(target_os = "windows")]
-const TAIL: usize = 128 * 1024;
+pub(crate) fn trim_decoded(force: bool) { platform::trim(force); }
 
-/// The 16-bit PCM `wav` with every sample scaled to `percent`: its own bytes when it is not that.
-#[cfg(target_os = "windows")]
-fn scaled(wav: &[u8], percent: u8) -> Option<Vec<u8>> {
-    let is = |at: usize, tag: &[u8]| wav.get(at..at + tag.len()) == Some(tag);
-    let bits = wav.get(34..36).map(|b| u16::from_le_bytes([b[0], b[1]]));
-    if !(is(0, b"RIFF") && is(8, b"WAVE") && is(36, b"data") && bits == Some(16)) {
-        return None;
-    }
-    // `PlaySound` may read past the end of a clip in memory; the clips linked into the program are
-    // followed by silence, so a copy in the heap gets silence after it too, not what the heap holds.
-    let mut out = Vec::with_capacity(wav.len() + TAIL);
-    out.extend_from_slice(wav);
-    out.resize(wav.len() + TAIL, 0);
-    for sample in out.get_mut(44..wav.len())?.as_chunks_mut::<2>().0 {
-        let v = i32::from(i16::from_le_bytes(*sample)) * i32::from(percent) / 100;
-        *sample = (v as i16).to_le_bytes();
-    }
-    Some(out)
-}
+/// Heap bytes currently retained by the single active decoded Windows playback buffer.
+#[cfg(all(target_os = "windows", feature = "perf-monitor"))]
+pub(crate) fn estimated_decoded_bytes() -> usize { platform::estimated_bytes() }
 
 /// Bounded claim set for sounds already played this run (`MAX_CLAIMED` in
 /// `packages/app/src/shell/notifications/coordinator.ts:9`).
@@ -120,10 +69,10 @@ fn completion_turn_key(server: &opencode_kit::servers::ServerKey, ty: &str, sid:
     format!("{}\0turn:{ty}:{sid}:{idle_ms}", server.as_str())
 }
 
-fn form_kind_sound<'a>(sounds: &'a crate::settings::Sounds, kind: &str) -> Option<&'a str> {
+fn form_kind_sound<'a>(sounds: &'a crate::settings::Sounds, kind: &str) -> Option<Alert<'a>> {
     match kind {
-        "question" | "mcp-elicitation" => sounds.questions.as_deref(),
-        "websearch.provider" => sounds.permissions.as_deref(),
+        "question" | "mcp-elicitation" => alert(sounds, "questions"),
+        "websearch.provider" => alert(sounds, "permissions"),
         _ => None,
     }
 }
@@ -137,7 +86,7 @@ pub fn event(app: &App, e: &crate::events::StreamEvent, sid: &str) {
         return;
     }
     let ty = e.ty.as_ref();
-    let Some((id, dedup_key)) = decide(app, ty, &e.data, sid, e.done.running_child) else {
+    let Some((id, dedup_key, alert_session)) = decide(app, ty, &e.data, sid, e.done.running_child) else {
         return;
     };
     if !crate::events::StreamEvent::take(&e.sound, true) {
@@ -153,10 +102,14 @@ pub fn event(app: &App, e: &crate::events::StreamEvent, sid: &str) {
         .flatten();
     let fresh_exec = dedup_key.as_deref().is_none_or(claim_key);
     let fresh_turn = turn_key.as_deref().is_none_or(claim_key);
-    if !fresh_exec || !fresh_turn {
+    if !fresh_exec || !fresh_turn || crate::windows::focused_window_shows_session(app, &alert_session) {
         return;
     }
-    play(id);
+    if let Some(event) = crate::settings::Sounds::custom_id_event(id.0) {
+        play_event(&app.settings.sounds, event);
+    } else {
+        play_at(id.0, id.1);
+    }
 }
 
 /// Priority ordering when settling multiple alerts after a sleep/unfocus resync
@@ -175,13 +128,43 @@ pub enum ResyncSoundKind<'a> {
     Pending(&'a opencode_kit::model::Pending),
 }
 
+fn is_pending<'a>(
+    app: &'a App,
+    req_id: &str,
+    slice: &mut Option<&'a [opencode_kit::model::Pending]>,
+    ids: &mut Option<HashSet<&'a str>>,
+    lookups: &mut usize,
+) -> bool {
+    let pending = *slice.get_or_insert_with(|| app.pending.as_slice());
+    *lookups += 1;
+    if *lookups == crate::session::meta::status::PENDING_INDEX_LOOKUP
+        && pending.len() > crate::session::meta::status::PENDING_INDEX_MIN
+    {
+        *ids = Some(pending.iter().map(opencode_kit::model::Pending::id).collect());
+    }
+    match ids.as_ref() {
+        Some(set) => set.contains(req_id),
+        None => pending.iter().any(|p| p.id() == req_id),
+    }
+}
+
 /// Decides whether `kind` should sound using the same rules as [`decide`] and claims its dedup
 /// key via [`claim_key`] (sharing the live completion turn key so the same finished turn never
 /// triggers both a live sound and a reconciled sound).
 pub fn claim_and_decide_resync<'a>(
     app: &'a App,
     kind: ResyncSoundKind<'_>,
-) -> Option<(ResyncSoundPriority, &'a str)> {
+) -> Option<(ResyncSoundPriority, Alert<'a>)> {
+    claim_and_decide_resync_with(app, kind, &mut None, &mut None, &mut 0)
+}
+
+fn claim_and_decide_resync_with<'a>(
+    app: &'a App,
+    kind: ResyncSoundKind<'_>,
+    pending_slice: &mut Option<&'a [opencode_kit::model::Pending]>,
+    pending_ids: &mut Option<HashSet<&'a str>>,
+    pending_lookups: &mut usize,
+) -> Option<(ResyncSoundPriority, Alert<'a>)> {
     if !app.persists() {
         return None;
     }
@@ -192,7 +175,8 @@ pub fn claim_and_decide_resync<'a>(
     match kind {
         ResyncSoundKind::Session { sid, failed, stamp } => {
             let ty = if failed { "session.execution.failed" } else { "session.execution.succeeded" };
-            let (clip, _) = decide(app, ty, &serde_json::Value::Null, sid, false)?;
+            let (clip, _, alert_session) = decide(app, ty, &serde_json::Value::Null, sid, false)?;
+            if crate::windows::focused_window_shows_session(app, &alert_session) { return None; }
             let key = completion_turn_key(server, ty, sid, stamp);
             if !claim_key(&key) {
                 return None;
@@ -207,7 +191,7 @@ pub fn claim_and_decide_resync<'a>(
                     if !*required && app.auto_accepts(session) {
                         return None;
                     }
-                    ("permission", session.as_str(), id.as_str(), sounds.permissions.as_deref()?)
+                    ("permission", session.as_str(), id.as_str(), alert(sounds, "permissions")?)
                 }
                 opencode_kit::model::Pending::Form { id, session, kind, .. } => {
                     let kind = kind.as_deref()?;
@@ -218,7 +202,8 @@ pub fn claim_and_decide_resync<'a>(
                 || crate::session_menu::preferences::silenced(app, server, asker)
                 || !(app.session_alert_title(asker).is_some()
                     || app.session_alert_title(app.root_of(asker)).is_some())
-                || !app.pending.iter().any(|p| p.id() == req_id)
+                || !is_pending(app, req_id, pending_slice, pending_ids, pending_lookups)
+                || crate::windows::focused_window_shows_session(app, asker)
             {
                 return None;
             }
@@ -236,11 +221,20 @@ pub fn claim_and_decide_resync<'a>(
 pub fn pick_resync_alert<'a>(
     app: &'a App,
     candidates: &[ResyncSoundKind<'_>],
-) -> Option<(ResyncSoundPriority, &'a str)> {
-    let mut best: Option<(ResyncSoundPriority, &str)> = None;
+) -> Option<(ResyncSoundPriority, Alert<'a>)> {
+    if let [cand] = candidates {
+        return claim_and_decide_resync(app, *cand);
+    }
+    let mut best: Option<(ResyncSoundPriority, Alert<'a>)> = None;
+    let (mut pending_slice, mut pending_ids, mut pending_lookups) = (None, None, 0);
     for &cand in candidates {
-        if let Some((prio, clip)) = claim_and_decide_resync(app, cand)
-            && best.is_none_or(|(cur, _)| prio > cur)
+        if let Some((prio, clip)) = claim_and_decide_resync_with(
+            app,
+            cand,
+            &mut pending_slice,
+            &mut pending_ids,
+            &mut pending_lookups,
+        ) && best.is_none_or(|(cur, _)| prio > cur)
         {
             best = Some((prio, clip));
         }
@@ -252,11 +246,11 @@ pub fn pick_resync_alert<'a>(
 #[allow(dead_code)]
 pub fn play_resync_alert(app: &App, candidates: &[ResyncSoundKind<'_>]) -> bool {
     let Some((_, clip)) = pick_resync_alert(app, candidates) else { return false };
-    play(clip);
+    play_at(clip.0, clip.1);
     true
 }
 
-fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, running_child: bool) -> Option<(&'a str, Option<String>)> {
+fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, running_child: bool) -> Option<(Alert<'a>, Option<String>, String)> {
     let sounds = &app.settings.sounds;
     // A tab (or listed session in list-based navigation layouts) on the event's server: the window is checked out
     // on it while it reacts.
@@ -275,18 +269,19 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
     };
     match ty {
         // `handleSessionIdle` (`packages/app/src/shell/notifications/notification.tsx:275-289`):
-        // skip while any direct child subagent was running at event time, for unknown or child
-        // sessions (`if (!session || session.parentID) return`), when muted, or when untracked
-        // (no open tab in tabbed layouts, or not listed in list-based navigation layouts).
+        // skip while any direct child subagent was running at event time, while the session still
+        // shows its working indicator (background jobs, resuming inbox, running family), for
+        // unknown or child sessions (`if (!session || session.parentID) return`), when muted, or
+        // when untracked (no open tab in tabbed layouts, or not listed in list-based navigation layouts).
         "session.execution.succeeded" => {
             let known_root = app
                 .session(sid)
                 .or_else(|| app.inbox_archived().iter().find(|a| a.id == sid))
                 .is_some_and(|s| s.parent.is_none());
-            if running_child || silenced(sid) || !known_root || !eligible(sid) {
+            if running_child || silenced(sid) || !known_root || !eligible(sid) || app.marks(sid).busy {
                 return None;
             }
-            Some((sounds.agent.as_deref()?, exec_key()))
+            Some((alert(sounds, "agent")?, exec_key(), sid.to_owned()))
         }
         // `handleSessionError` (`packages/app/src/shell/notifications/notification.tsx:304-315`):
         // skip for subagents (`if (session?.parentID) return`), when muted, or when untracked.
@@ -295,7 +290,7 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
             if silenced(sid) || !not_child || !eligible(sid) {
                 return None;
             }
-            Some((sounds.errors.as_deref()?, exec_key()))
+            Some((alert(sounds, "errors")?, exec_key(), sid.to_owned()))
         }
         // `handleRequest` (`packages/app/src/shell/notifications/notification.tsx:330-358, 382-396`):
         // permissions and forms (`question`, `mcp-elicitation`, `websearch.provider` only),
@@ -308,7 +303,7 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
                 if !required && app.auto_accepts(asker) {
                     return None;
                 }
-                ("permission", asker, data["id"].as_str().unwrap_or(""), sounds.permissions.as_deref())
+                ("permission", asker, data["id"].as_str().unwrap_or(""), alert(sounds, "permissions"))
             } else {
                 let form = if data["form"].is_object() { &data["form"] } else { data };
                 let kind = form["metadata"]["kind"].as_str()?;
@@ -323,458 +318,41 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
             {
                 return None;
             }
-            Some((sound?, Some(request_sound_key(server, kind, request_id))))
+            Some((sound?, Some(request_sound_key(server, kind, request_id)), asker.to_owned()))
         }
         _ => None,
     }
 }
 
-#[cfg(target_os = "windows")]
-#[allow(unsafe_code)]
-mod platform {
-    use std::ffi::c_void;
-    use std::sync::Mutex;
+mod custom;
+mod platform;
+pub use custom::{clip_for, import_bytes, remove_file, start_import, take_import};
 
-    const SND_ASYNC: u32 = 0x0001;
-    const SND_NODEFAULT: u32 = 0x0002;
-    const SND_MEMORY: u32 = 0x0004;
-
-    #[link(name = "winmm")]
-    unsafe extern "system" {
-        fn PlaySoundW(sound: *const u16, module: *mut c_void, flags: u32) -> i32;
-    }
-
-    /// The quieter copy of the clip that plays, kept until the next sound replaces it.
-    static QUIET: Mutex<Vec<u8>> = Mutex::new(Vec::new());
-
-    /// `PlaySound` straight from the clip in memory: asynchronous, replacing what plays. Below
-    /// full volume the clip's samples are scaled first, as `PlaySound` has no volume.
-    pub fn play(_: &str, wav: &'static [u8], percent: u8) {
-        let quiet = if percent < 100 { super::scaled(wav, percent) } else { None };
-        let mut held = QUIET.lock().unwrap_or_else(|e| e.into_inner());
-        let old = quiet.map(|q| std::mem::replace(&mut *held, q));
-        let data: &[u8] = if old.is_some() { &held } else { wav };
-        // SAFETY: `data` is a whole WAV file that stays alive and unmoved until the next call:
-        // `wav` lives for the program, and the scaled copy sits in `QUIET`, which this lock keeps
-        // and only a later call replaces, after its own `PlaySoundW` has stopped this one. SND_MEMORY
-        // with SND_ASYNC needs this; a null module is allowed with SND_MEMORY.
-        unsafe {
-            PlaySoundW(data.as_ptr().cast(), std::ptr::null_mut(), SND_ASYNC | SND_NODEFAULT | SND_MEMORY);
-        }
-        drop(old);
-    }
+/// Plays `event`'s cached custom clip. `false` when it cannot be played.
+pub fn play_custom(event: &str, percent: u8, fallback: Option<&str>) -> bool {
+    custom::play(event, percent, fallback)
 }
 
-/// The page's own audio, from the clip served beside it.
-#[cfg(target_arch = "wasm32")]
-mod platform {
-    use std::cell::RefCell;
-
-    thread_local! {
-        /// The clip playing, which the next one stops, as `PlaySound` replaces.
-        static PLAYING: RefCell<Option<web_sys::HtmlAudioElement>> = const { RefCell::new(None) };
-    }
-
-    pub fn play(id: &str, _: &'static [u8], percent: u8) {
-        let Ok(audio) = web_sys::HtmlAudioElement::new_with_src(&format!("sounds/{id}.wav")) else { return };
-        audio.set_volume(f64::from(percent) / 100.0);
-        // A page may play sound only after the person has used it; until then the browser refuses,
-        // and the refusal is no error of ours.
-        if let Ok(playing) = audio.play() {
-            wasm_bindgen_futures::spawn_local(async move { let _ = wasm_bindgen_futures::JsFuture::from(playing).await; });
-        }
-        if let Some(last) = PLAYING.replace(Some(audio)) {
-            let _ = last.pause();
-        }
-    }
-}
-
-#[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
-mod platform {
-    use std::io;
-    use std::path::{Path, PathBuf};
-    use std::process::{Child, Command, ExitStatus, Stdio};
-    #[cfg(not(bundle_assets))]
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::Mutex;
-    use std::time::Duration;
-
-    #[cfg(not(bundle_assets))]
-    struct Request {
-        dir: PathBuf,
-        path: PathBuf,
-        wav: &'static [u8],
-        /// The clip's volume, 0 to 100 (`play_at`).
-        percent: u8,
-    }
-
-    #[cfg(bundle_assets)]
-    struct Request {
-        path: PathBuf,
-        percent: u8,
-    }
-
-    /// Explicit lifecycle for the single on-demand playback worker (zero threads at rest).
-    ///
-    /// A spawned `Child` stays stored inside `Playing` or `Stopping` until the worker returns from
-    /// `wait_unreaped` and takes ownership to call `Child::wait`. Only the worker ever reaps a
-    /// child, so the OS keeps the child's PID reserved across both `SIGKILL` and `waitid`.
-    enum State {
-        Idle,
-        /// A worker is spawning or active and will pick up `next` once its current step finishes.
-        Queued(Request),
-        /// The worker is caching or spawning its current clip with no active child or newer clip.
-        Preparing,
-        /// The worker is blocked in `wait_unreaped` for this unreaped child.
-        Playing(Child),
-        /// `SIGKILL` has been sent to `child` because `next` superseded it; `child` stays unreaped
-        /// here until the worker wakes from `wait_unreaped` and reaps it.
-        Stopping { child: Child, next: Request },
-    }
-
-    enum Event {
-        Play(Request),
-        SpawnFailed,
-        TakeNext,
-        Spawned(Child),
-        Exited,
-        Abort,
-    }
-
-    enum Effect {
-        None,
-        SpawnWorker,
-        KillActive,
-        Run(Request),
-        Wait(u32),
-        Discard(Child),
-        Reap { child: Child, superseded: bool },
-    }
-
-    static STATE: Mutex<State> = Mutex::new(State::Idle);
-    #[cfg(not(bundle_assets))]
-    static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
-
-    fn step(state: &mut State, event: Event) -> Effect {
-        let prev = std::mem::replace(state, State::Idle);
-        match (prev, event) {
-            (State::Idle, Event::Play(next)) => {
-                *state = State::Queued(next);
-                Effect::SpawnWorker
-            }
-            (State::Queued(_) | State::Preparing, Event::Play(next)) => {
-                *state = State::Queued(next);
-                Effect::None
-            }
-            (State::Playing(child), Event::Play(next)) => {
-                *state = State::Stopping { child, next };
-                Effect::KillActive
-            }
-            (State::Stopping { child, .. }, Event::Play(next)) => {
-                *state = State::Stopping { child, next };
-                Effect::None
-            }
-            (State::Queued(_), Event::SpawnFailed) | (State::Preparing, Event::TakeNext) => {
-                Effect::None
-            }
-            (State::Queued(next), Event::TakeNext) => {
-                *state = State::Preparing;
-                Effect::Run(next)
-            }
-            (State::Preparing, Event::Spawned(child)) => {
-                let pid = child.id();
-                *state = State::Playing(child);
-                Effect::Wait(pid)
-            }
-            (State::Queued(next), Event::Spawned(child)) => {
-                *state = State::Queued(next);
-                Effect::Discard(child)
-            }
-            (State::Playing(child), Event::Exited) => {
-                *state = State::Preparing;
-                Effect::Reap { child, superseded: false }
-            }
-            (State::Stopping { child, next }, Event::Exited) => {
-                *state = State::Queued(next);
-                Effect::Reap { child, superseded: true }
-            }
-            (State::Playing(child) | State::Stopping { child, .. }, Event::Abort) => {
-                Effect::Discard(child)
-            }
-            (State::Idle | State::Queued(_) | State::Preparing, Event::Abort) => Effect::None,
-            (prev, Event::Spawned(child)) => {
-                *state = prev;
-                Effect::Discard(child)
-            }
-            (prev, _) => {
-                *state = prev;
-                Effect::None
-            }
-        }
-    }
-
-    /// Ensures `STATE` returns to `Idle` and any tracked child is reaped if the worker unwinds.
-    struct WorkerGuard;
-
-    impl Drop for WorkerGuard {
-        fn drop(&mut self) {
-            let abort = {
-                let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-                step(&mut state, Event::Abort)
-            };
-            if let Effect::Discard(child) = abort {
-                reap(child);
-            }
-        }
-    }
-
-    fn enqueue(req: Request) {
-        let spawn = {
-            let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-            match step(&mut state, Event::Play(req)) {
-                Effect::SpawnWorker => true,
-                Effect::KillActive => {
-                    // Signal while holding `STATE` so the worker cannot take and reap `child`
-                    // (releasing its PID) before `SIGKILL` is delivered; `kill` is non-blocking.
-                    if let State::Stopping { child, .. } = &mut *state {
-                        child.kill().ok();
-                    }
-                    false
-                }
-                _ => false,
-            }
-        };
-        if spawn
-            && std::thread::Builder::new()
-                .name("opencode-sound".into())
-                .spawn(worker)
-                .is_err()
+/// Plays `event`'s custom cache when it is ready, and the dropdown clip when that play fails.
+pub fn play_event(sounds: &crate::settings::Sounds, event: &str) {
+    let percent = sounds.percent(event);
+    let Some(id) = clip_for(sounds, event) else { return };
+    if crate::settings::Sounds::custom_id_event(id).is_some() {
+        if !custom::play(event, percent, sounds.builtin(event))
+            && let Some(builtin) = sounds.builtin(event)
         {
-            let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-            step(&mut state, Event::SpawnFailed);
+            play_at(builtin, percent);
         }
+        return;
     }
+    play_at(id, percent);
+}
 
-    /// The clip through the system's player: `afplay` on macOS, PipeWire's `pw-play`,
-    /// PulseAudio's `paplay`, or ALSA's `aplay` elsewhere. It plays from the app's cache folder,
-    /// written there atomically on first use; a packaged macOS app plays the file in its bundle.
-    #[cfg(not(bundle_assets))]
-    pub fn play(id: &str, wav: &'static [u8], percent: u8) {
-        let Some(dir) = crate::dirs::data().map(|d| d.join("sounds")) else { return };
-        let path = dir.join(format!("{id}.wav"));
-        enqueue(Request { dir, path, wav, percent });
-    }
-
-    #[cfg(bundle_assets)]
-    pub fn play(id: &str, _: &'static [u8], percent: u8) {
-        let Some(path) = crate::bundle::path(&format!("sounds/{id}.wav")) else { return };
-        enqueue(Request { path, percent });
-    }
-
-    /// Writes `wav` to `path` atomically via a unique sibling temp file and `rename`, so
-    /// concurrent previews or interrupted writes never leave a truncated WAV in the cache.
-    #[cfg(not(bundle_assets))]
-    fn ensure_cached(dir: &Path, path: &Path, wav: &[u8]) -> bool {
-        if std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == wav.len() as u64) {
-            return true;
-        }
-        if std::fs::create_dir_all(dir).is_err() {
-            return false;
-        }
-        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("clip.wav");
-        let tmp = dir.join(format!(".{file_name}.{}.{seq}.tmp", std::process::id()));
-        if std::fs::write(&tmp, wav).is_err() {
-            std::fs::remove_file(&tmp).ok();
-            return false;
-        }
-        if std::fs::rename(&tmp, path).is_err() {
-            std::fs::remove_file(&tmp).ok();
-            return std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == wav.len() as u64);
-        }
-        true
-    }
-
-    fn reap(mut child: Child) {
-        child.kill().ok();
-        child.wait().ok();
-    }
-
-    fn is_superseded() -> bool {
-        let state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-        matches!(*state, State::Queued(_))
-    }
-
-    enum WaitOutcome {
-        Exited,
-        Failed,
-    }
-
-    /// Blocks until child `pid` has exited without reaping it (`WNOWAIT`), keeping its PID
-    /// reserved by the kernel until the worker removes `Child` from `STATE` and calls
-    /// `Child::wait` (matching `browser_pane::transport::os_proc::wait_unreaped`, assuming
-    /// standard child-reaping semantics where `SIGCHLD` is not `SIG_IGN`).
-    #[allow(unsafe_code)]
-    fn wait_unreaped(pid: u32) -> WaitOutcome {
-        loop {
-            // SAFETY: `siginfo_t` is a C POD struct filled by `waitid`; `pid` belongs to our live,
-            // unreaped `Child` stored in `STATE` (only this worker ever calls `Child::wait`), and
-            // `P_PID` with `WEXITED | WNOWAIT` only observes exit without reaping it.
-            let rc = unsafe {
-                let mut info: libc::siginfo_t = std::mem::zeroed();
-                libc::waitid(
-                    libc::P_PID,
-                    libc::id_t::from(pid),
-                    &raw mut info,
-                    libc::WEXITED | libc::WNOWAIT,
-                )
-            };
-            if rc == 0 {
-                return WaitOutcome::Exited;
-            }
-            let err = io::Error::last_os_error();
-            if err.kind() == io::ErrorKind::Interrupted {
-                continue;
-            }
-            if err.raw_os_error() == Some(libc::ECHILD) {
-                return WaitOutcome::Exited;
-            }
-            return WaitOutcome::Failed;
-        }
-    }
-
-    enum PollOutcome {
-        Status(ExitStatus),
-        Gone(io::Error),
-        KillAndWait(io::Error),
-    }
-
-    /// Fallback when `waitid` fails with an unexpected error (for example `EPERM`, `EINVAL`, or
-    /// `ENOSYS` in a restricted sandbox): keeps `Child` inside `STATE` so a superseding `play` can
-    /// still signal it, sleeping outside the lock between `try_wait` polls until it exits or errors.
-    fn poll_until_exited() -> Option<(io::Result<ExitStatus>, bool)> {
-        loop {
-            let (outcome, exited) = {
-                let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-                let child = match &mut *state {
-                    State::Playing(child) | State::Stopping { child, .. } => child,
-                    State::Idle | State::Queued(_) | State::Preparing => return None,
-                };
-                let outcome = match child.try_wait() {
-                    Ok(Some(status)) => PollOutcome::Status(status),
-                    Ok(None) => {
-                        drop(state);
-                        std::thread::sleep(Duration::from_millis(25));
-                        continue;
-                    }
-                    Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(err) if err.raw_os_error() == Some(libc::ECHILD) => PollOutcome::Gone(err),
-                    Err(err) => PollOutcome::KillAndWait(err),
-                };
-                (outcome, step(&mut state, Event::Exited))
-            };
-            let Effect::Reap { child, superseded } = exited else {
-                return None;
-            };
-            return match outcome {
-                PollOutcome::Status(status) => Some((Ok(status), superseded)),
-                PollOutcome::Gone(err) => Some((Err(err), superseded)),
-                PollOutcome::KillAndWait(err) => {
-                    reap(child);
-                    Some((Err(err), superseded))
-                }
-            };
-        }
-    }
-
-    fn worker() {
-        let guard = WorkerGuard;
-        loop {
-            let next = {
-                let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-                step(&mut state, Event::TakeNext)
-            };
-            let Effect::Run(req) = next else {
-                // `TakeNext` already transitioned `STATE` to `Idle`; skip the unwind drop lock.
-                std::mem::forget(guard);
-                return;
-            };
-            #[cfg(not(bundle_assets))]
-            if !ensure_cached(&req.dir, &req.path, req.wav) {
-                continue;
-            }
-            run(&req.path, req.percent);
-        }
-    }
-
-    /// The player's own volume argument for `percent`, when it has one; `aplay` has none.
-    fn volume_args(player: &str, percent: u8) -> Vec<String> {
-        let unit = f32::from(percent) / 100.0;
-        match player {
-            "afplay" => vec!["-v".into(), unit.to_string()],
-            "pw-play" => vec!["--volume".into(), unit.to_string()],
-            "paplay" => vec![format!("--volume={}", (unit * 65536.0).round() as u32)],
-            _ => Vec::new(),
-        }
-    }
-
-    fn run(path: &Path, percent: u8) {
-
-        let players: &[&str] = if cfg!(target_os = "macos") {
-            &["afplay"]
-        } else {
-            &["pw-play", "paplay", "aplay"]
-        };
-        for player in players {
-            if is_superseded() {
-                break;
-            }
-            let Ok(child) = Command::new(player)
-                .args(volume_args(player, percent))
-                .arg(path)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-            else {
-                continue;
-            };
-            let spawned = {
-                let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-                step(&mut state, Event::Spawned(child))
-            };
-            let pid = match spawned {
-                Effect::Wait(pid) => pid,
-                Effect::Discard(child) => {
-                    reap(child);
-                    break;
-                }
-                _ => break,
-            };
-            let (status, superseded) = match wait_unreaped(pid) {
-                WaitOutcome::Exited => {
-                    let exited = {
-                        let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-                        step(&mut state, Event::Exited)
-                    };
-                    let Effect::Reap { mut child, superseded } = exited else {
-                        break;
-                    };
-                    (child.wait(), superseded)
-                }
-                WaitOutcome::Failed => {
-                    let Some(result) = poll_until_exited() else {
-                        break;
-                    };
-                    result
-                }
-            };
-            // Only fall back to the next player after a confirmed non-zero/signaled exit (not
-            // `Err`, such as `ECHILD` when `SIGCHLD` is `SIG_IGN` and auto-reaped the player).
-            let failed = matches!(status, Ok(s) if !s.success());
-            if superseded || !failed {
-                break;
-            }
-        }
+/// Plays a resync clip, falling back to the dropdown sound when a custom cache fails.
+pub fn play_alert_clip(sounds: &crate::settings::Sounds, clip: &str, percent: u8) {
+    if let Some(event) = crate::settings::Sounds::custom_id_event(clip) {
+        play_event(sounds, event);
+    } else {
+        play_at(clip, percent);
     }
 }

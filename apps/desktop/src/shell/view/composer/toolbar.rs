@@ -110,7 +110,11 @@ impl ToolbarModelMeta {
             });
             let agent = self.show_agent.then(|| model::capitalize(&self.selected.agent));
             let model_name = s.composer_ext.pickers.model_name(model);
-            let provider = s.composer_ext.pickers.provider_label(model);
+            let provider = if self.presets {
+                None
+            } else {
+                opencode_pickers::presets::view::composer_provider(&s.composer_ext.pickers, model).map(str::to_owned)
+            };
             let model_w = if self.presets {
                 opencode_pickers::presets::view::trigger_label_w(s, |w| narrow::text_w(w, UI))
             } else {
@@ -158,7 +162,7 @@ pub(super) fn items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
         && !editing_ready
         && matches!(
             rune::Tracked::untracked(&s.route),
-            Route::Session { id, .. } if !crate::queue::rows(s, id).is_empty()
+            Route::Session { id, .. } if crate::queue::has_rows(s, id)
         );
     let toolbar_slots_ver = crate::plugin_host::ui::slots::slot_surfaces_version(
         s,
@@ -166,7 +170,7 @@ pub(super) fn items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     );
     let key = super::super::header::scoped(scope, "composer-toolbar-items");
     let inputs = (
-        (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
+        (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp(), opencode_ui::glass::stamp()),
         opencode_i18n::locale().id(),
         session_view::style::dock_w().to_bits(),
         session_view::scroller::device_scale().to_bits(),
@@ -219,7 +223,7 @@ pub(super) fn trailing(s: &App, p: &Pal, scope: &str) -> Vec<El> {
     });
     let key = super::super::header::scoped(scope, "composer-toolbar-trailing");
     let inputs = (
-        (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
+        (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp(), opencode_ui::glass::stamp()),
         opencode_i18n::locale().id(),
         session_view::style::dock_w().to_bits(),
         session_view::scroller::device_scale().to_bits(),
@@ -227,6 +231,7 @@ pub(super) fn trailing(s: &App, p: &Pal, scope: &str) -> Vec<El> {
         (s.narrow(), s.layout.narrow.sm()),
         crate::keymap::overrides::version(),
         crate::speech::listening(s),
+        crate::prompt_rewrite::stamp(s),
         (
             &meta.selected.model,
             &meta.selected.agent,
@@ -349,6 +354,9 @@ fn trailing_inner(s: &App, p: &Pal, scope: &str, meta: &ToolbarModelMeta) -> Vec
     if shell {
         out.push(crate::add_menu::exit_shell_button(p, s.layout.narrow.sm()).mr(12.0));
     }
+    if !shell && fold_for_mic(s, scope, dictating, meta).mic {
+        out.push(opencode_feature_prompt_rewrite::toolbar(s, p).mr(MIC_GAP));
+    }
     if let Some(m) = mic {
         let show_mic = dictating || (!shell && fold_for_mic(s, scope, dictating, meta).mic);
         if show_mic {
@@ -421,6 +429,10 @@ fn folds(
         let (mut sum, mut count) = (30.0 + 0.0 + 28.0_f32, 3usize);
         if mic && (dictating || (shell_w.is_none() && t.mic)) {
             sum += 28.0 + MIC_GAP;
+        }
+        // The rewrite button stands before the mic, and folds with it.
+        if shell_w.is_none() && t.mic {
+            sum += opencode_feature_prompt_rewrite::WIDTH + MIC_GAP;
         }
         let mut push = |w: f32| {
             sum += w;

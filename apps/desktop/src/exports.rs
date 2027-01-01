@@ -13,7 +13,7 @@ pub(crate) use crate::shell::{
     commands::type_to_compose,
     diag::{capture as diag_capture, motion_log},
     input::{escape, key_sequence, keymap, keys, shortcuts},
-    menus::{add_menu, app_menu, menubar, popover, popup},
+    menus::{add_menu, menubar, popover, popup},
     narrow,
     nav::{history, layout_state, pinch, route},
     overlays,
@@ -26,7 +26,7 @@ pub(crate) use crate::shell::{
 pub(crate) use crate::session::{
     composer::{
         add_selection, attachments, dictation, dropzone, free_limit, go_limit, line_comments, location_missing, mentions, pickers,
-        pill_menu, prompt_history, quote, quote::cards as quote_cards, slash, suggestions, undo,
+        pill_menu, prompt_history, prompt_rewrite, quote, quote::cards as quote_cards, slash, suggestions, undo,
     },
     events,
     events::{incoming, stream::pace as stream_pace},
@@ -86,6 +86,9 @@ pub(crate) use crate::session::timeline::{shell_fold, short_group};
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(unused_imports)]
 pub(crate) use crate::shell::diag::viewer as diag_viewer;
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(unused_imports)]
+pub(crate) use crate::shell::menus::app_menu;
 #[cfg(all(not(target_arch = "wasm32"), feature = "stories"))]
 #[allow(unused_imports)]
 pub(crate) use crate::shell::tabs::badges as tab_badges;

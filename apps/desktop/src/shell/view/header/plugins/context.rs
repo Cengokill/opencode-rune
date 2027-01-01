@@ -193,7 +193,7 @@ pub(super) fn context_button(
     let snap = precomputed.unwrap_or_else(|| context_snapshot(s, sid, t));
     let (usage, popover_open) = (snap.usage?, snap.open);
     let lang = opencode_i18n::locale().id();
-    let open = compact && popover_open;
+    let open = if compact { popover_open } else { s.side_tab_visible("context:main") };
     let inputs = (
         (p.theme, p.generation, p.dark, p.forced),
         lang,
@@ -214,9 +214,31 @@ pub(super) fn context_button(
             };
             let circle = compact_progress_circle(p, percent);
             let btn_key = scoped(scope, "context-usage");
+            let label = if compact {
+                plugin_message(s, "context", lang, "usage.view", "View context usage")
+            } else {
+                plugin_message(s, "context", lang, "usage.toggle", "Toggle session context")
+            };
+            let tokens_text = usage.reading.total().map(|total| {
+                format_number(total as f64, &NumberFormat { notation: Some(NumberNotation::Compact), ..Default::default() })
+            });
+            let cost_text = (usage.show_cost || !compact).then(|| {
+                format_number(usage.cost, &NumberFormat { style: Some(NumberStyle::Currency), ..Default::default() })
+            });
+            let mut spoken = label.as_ref().to_owned();
+            if let Some(tok) = tokens_text.as_deref() {
+                spoken.push_str(", ");
+                spoken.push_str(tok);
+                if let MeterReading::Measured { percent: Some(pct), .. } = usage.reading {
+                    spoken.push_str(&format!(", {pct}%"));
+                }
+            }
+            if usage.show_cost && let Some(cost) = cost_text.as_deref() {
+                spoken.push_str(", ");
+                spoken.push_str(cost);
+            }
 
             if compact {
-                let label = plugin_message(s, "context", lang, "usage.view", "View context usage");
                 let anchor_key = btn_key.clone();
                 let mut btn = row()
                     .key(btn_key)
@@ -229,7 +251,7 @@ pub(super) fn context_button(
                     .radius(6.0)
                     .hover(p.hover)
                     .press(p.pressed)
-                    .label(label.as_ref())
+                    .label(spoken)
                     .help(label.as_ref())
                     .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, Side::Bottom, tx))
                     .child(circle);
@@ -240,20 +262,15 @@ pub(super) fn context_button(
                 return if scope.is_empty() { row().center_y().child(inner) } else { inner };
             }
 
-            let label = plugin_message(s, "context", lang, "usage.toggle", "Toggle session context");
-            let cost_text = format_number(
-                usage.cost,
-                &NumberFormat { style: Some(NumberStyle::Currency), ..Default::default() },
-            );
+            let cost_text = cost_text.unwrap_or_default();
             // Count sits in a `button-v2`, which sets figures at one width (`button.css:21`).
             let metric_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04).features("\"tnum\"");
             // Light-mode `faint` drops to ~3.1:1 on white; lift metric digits to `muted` (`ui_nodes.rs:311`).
             let faint_digit = if !p.dark { p.muted } else { p.faint };
-            let anchor_key = btn_key.clone();
-
             let mut btn = row()
                 .key(btn_key)
                 .role("button")
+                .expanded(open)
                 .h(28.0)
                 .px(6.0)
                 .gap(8.0)
@@ -261,31 +278,25 @@ pub(super) fn context_button(
                 .radius(6.0)
                 .hover(p.hover)
                 .press(p.pressed)
-                .label(label.as_ref())
+                .label(spoken)
                 .help(label.as_ref())
-                .on_press(move |s: &mut App, tx: &mut Tx| toggle_context_popover(s, &anchor_key, Side::Bottom, tx))
+                .on_press(toggle_context_panel)
                 .child(circle);
 
-            let tokens_el = match usage.reading.total() {
-                Some(total) => {
-                    let tokens_text = format_number(
-                        total as f64,
-                        &NumberFormat { notation: Some(NumberNotation::Compact), ..Default::default() },
-                    );
-                    odometer_end(
-                        scoped(scope, &format!("header-ctx-{sid}")),
-                        tokens_text,
-                        total as f64,
-                        metric_font,
-                        faint_digit,
-                    )
-                }
-                None => text("\u{2014}")
+            let tokens_el = match (usage.reading.total(), tokens_text) {
+                (Some(total), Some(tokens_text)) => odometer_end(
+                    scoped(scope, &format!("header-ctx-{sid}")),
+                    tokens_text,
+                    total as f64,
+                    metric_font,
+                    faint_digit,
+                ),
+                _ => text("\u{2014}")
                     .key(scoped(scope, &format!("header-ctx-unmeasured-{sid}")))
                     .font(metric_font)
                     .color(faint_digit),
             };
-            btn = btn.child(tokens_el);
+            btn = btn.child(tokens_el.a11y_hidden());
 
             if usage.show_cost {
                 let cost_val = (usage.cost * 100.0).round();
@@ -294,7 +305,7 @@ pub(super) fn context_button(
                 // A faint dot between the count and the cost.
                 let dot_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
                 let dot = text("\u{00b7}").font(dot_font).color(p.faint);
-                btn = btn.child(el().w(6.0).center().child(dot)).child(cost);
+                btn = btn.child(el().w(6.0).center().a11y_hidden().child(dot)).child(cost.a11y_hidden());
             }
 
             let inner = row().key(scoped(scope, "session-header-context")).center_y().child(btn);
@@ -306,6 +317,43 @@ pub(super) fn context_button(
     } else {
         build(&scoped(scope, "session-header-context"))
     })
+}
+
+/// Toggles the `context:main` side panel (waking and validating `context` before opening so a
+/// failed or deferred wake never opens an empty tab, and resolving `panel_root` for subagents).
+fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
+    let Some(session) = app.active_session_id().map(str::to_owned) else { return };
+    let root = app.panel_root(&session).to_owned();
+    let key = "context:main";
+    let covered_by_new_tab = app
+        .kernel
+        .slots
+        .get(&crate::panels::SIDE)
+        .sessions
+        .get(&root)
+        .is_some_and(|st| {
+            let pane = crate::panels::tabs::session_tab_pane(&st.tab_state.tabs, key);
+            crate::panels::state::shown_new_tab(app, &root, pane, Some(key)).is_some()
+        });
+    if app.tab_state(&session, key) == 3 && !covered_by_new_tab {
+        app.close_side_tab(key, tx);
+    } else {
+        if !crate::plugin_host::ensure_plugin_running(app, "context") {
+            #[cfg(target_arch = "wasm32")]
+            let _ = crate::plugin_host::runtime::psbc_web::queue_callback_if_loading(
+                app,
+                "context",
+                toggle_context_panel,
+            );
+            return;
+        }
+        if crate::panels::find_panel(app, "context").is_none() {
+            return;
+        }
+        app.show_pane_tab(tx, |app| {
+            crate::panels::open_side_tab_for_session(app, &session, key, None, false, false);
+        });
+    }
 }
 
 /// Toggles the compact `context` `"usage"` popover, waking the `context` VM synchronously on open.
@@ -347,8 +395,9 @@ pub(crate) fn toggle_context_popover(app: &mut App, anchor: &str, side: Side, tx
     crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Header);
 }
 
-/// The red of Claude Code's gauge, `#C83839` in either theme (measured on a capture of it).
-const GAUGE_RED: rune::Color = rune::Color { r: 200.0 / 255.0, g: 56.0 / 255.0, b: 57.0 / 255.0, a: 1.0 };
+/// The gauge's alert colours, the same in every theme (Cengokill's choice), as sRGB `0xRRGGBB`.
+const GAUGE_ORANGE: u32 = 0x00d8_7524;
+const GAUGE_RED: u32 = 0x00d8_2805;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum GaugeLevel {
@@ -365,6 +414,16 @@ fn gauge_level(percent: u32) -> GaugeLevel {
     }
 }
 
+/// The fill's colour once the context runs high; `None` keeps the theme's accent. `rune::Color`
+/// holds linear values, so an sRGB colour must be decoded: raw channels draw washed out.
+fn alert_ink(level: GaugeLevel) -> Option<rune::Color> {
+    match level {
+        GaugeLevel::Normal => None,
+        GaugeLevel::High => Some(rune::Color::srgb(GAUGE_ORANGE)),
+        GaugeLevel::Full => Some(rune::Color::srgb(GAUGE_RED)),
+    }
+}
+
 /// The status bar's context gauge, a small pill like the Claude Code app's (Cengokill's fork, a
 /// deliberate difference from official's ring): a light grey track with the bar inset in it, empty
 /// with no context used and filling left to right; blue below 79%, orange below 90%, then red.
@@ -373,11 +432,7 @@ pub(crate) fn context_bar(p: &Pal, percent: u32) -> El {
     const H: f32 = 10.0;
     const INSET: f32 = 2.0;
     let percent = percent.min(100);
-    let ink = match gauge_level(percent) {
-        GaugeLevel::Normal => p.interactive,
-        GaugeLevel::High => p.warning,
-        GaugeLevel::Full => GAUGE_RED,
-    };
+    let ink = alert_ink(gauge_level(percent)).unwrap_or(p.interactive);
     let bar_h = H - 2.0 * INSET;
     let bar_w = (W - 2.0 * INSET) * percent as f32 / 100.0;
     let fill = el().key("context-bar-fill").size(bar_w, bar_h).radius(bar_h / 2.0).fill(ink).a11y_hidden();

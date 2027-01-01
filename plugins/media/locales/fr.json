@@ -27,5 +27,15 @@
   "empty": "Aucun fichier correspondant dans cette session.",
   "failed": "Impossible de charger les médias de la session. Vérifiez la connexion et le réglage session_asset du serveur.",
   "retry": "Réessayer",
-  "refresh": "Actualiser"
+  "refresh": "Actualiser",
+  "play": "Lire",
+  "pause": "Pause",
+  "resume": "Reprendre",
+  "expand": "Agrandir la vidéo",
+  "stop": "Arrêter l’audio",
+  "playing": "Lecture",
+  "paused": "En pause",
+  "playFailed": "Lecture impossible · Réessayer",
+  "showInFinder": "Afficher dans le Finder",
+  "copyUrl": "Copier l’URL"
 }

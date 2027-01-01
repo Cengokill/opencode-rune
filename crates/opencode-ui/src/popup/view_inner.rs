@@ -1,6 +1,8 @@
 //! Non-generic geometry, placement, row-building, and surface assembly helpers outlined from
 //! [`super`].
 
+use std::borrow::Cow;
+
 use crate::palette::Pal;
 use crate::popover::{self, MENU, Opt};
 use crate::virtual_key::{format_index_key, with_prefixed_key};
@@ -105,8 +107,8 @@ pub(super) fn collect_layout_geometry(
     }
 }
 
-pub(super) struct AnchorPlacement {
-    pub(super) anchor: String,
+pub(super) struct AnchorPlacement<'a> {
+    pub(super) anchor: &'a str,
     pub(super) point: Option<El>,
     pub(super) align: Align,
     pub(super) side: Side,
@@ -115,11 +117,11 @@ pub(super) struct AnchorPlacement {
 }
 
 #[inline(never)]
-pub(super) fn resolve_anchor_placement(
-    anchor: &PopupAnchor,
+pub(super) fn resolve_anchor_placement<'a>(
+    anchor: &'a PopupAnchor,
     menu: &Menu,
     over_modal: bool,
-) -> AnchorPlacement {
+) -> AnchorPlacement<'a> {
     // Desktop's context menu is not modal (Kobalte `ContextMenu`: `body` keeps `pointer-events: auto`), so
     // what the pointer rests on beside it stays hovered: a tab keeps its close button under its own menu.
     let hover_passes =
@@ -127,9 +129,9 @@ pub(super) fn resolve_anchor_placement(
     // The pointer's spot is physical, so it stays unmirrored in a right-to-left window.
     let rtl = opencode_i18n::direction() == opencode_i18n::Direction::Rtl;
     let (anchor_key, point, align, side) = match anchor {
-        PopupAnchor::Key(key) => (key.clone(), None, menu.align, menu.side),
+        PopupAnchor::Key(key) => (key.as_str(), None, menu.align, menu.side),
         &PopupAnchor::Point(x, y) if menu.pointer_trigger => (
-            "popup-point".to_owned(),
+            "popup-point",
             Some(
                 el().key("popup-point")
                     .absolute(x, y)
@@ -145,7 +147,7 @@ pub(super) fn resolve_anchor_placement(
         &PopupAnchor::Point(x, y) => {
             let side = if rtl { Side::Left } else { Side::Right };
             (
-                "popup-point".to_owned(),
+                "popup-point",
                 Some(
                     el().key("popup-point")
                         .absolute(x, y + 2.0)
@@ -210,12 +212,12 @@ pub(super) fn wrap_modal_portal(modal: El) -> Vec<El> {
 }
 
 #[inline(never)]
-pub(super) fn menu_name(level: usize, root: &str, sub: &str) -> String {
+pub(super) fn menu_name(level: usize, root: &'static str, sub: &'static str) -> Cow<'static, str> {
     // The first submenu keeps its keys; deeper ones number theirs.
     match level {
-        0 => root.to_owned(),
-        1 => sub.to_owned(),
-        _ => format!("{sub}-{level}"),
+        0 => Cow::Borrowed(root),
+        1 => Cow::Borrowed(sub),
+        _ => Cow::Owned(format!("{sub}-{level}")),
     }
 }
 
@@ -299,7 +301,7 @@ fn build_item_opt(
     // A status word sits at the words' end, before the check (`settings-server-switcher-status`).
     let o = match &i.note {
         Some(note) => o.after(el().grow(1.0)).after(
-            text(note.clone())
+            text(note.as_str())
                 .font(TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04))
                 .color(p.faint),
         ),
@@ -322,7 +324,7 @@ fn build_item_opt(
 }
 
 #[inline(never)]
-fn build_separator(p: &Pal, card: bool, n: usize) -> (El, f32) {
+fn build_separator(p: &Pal, card: bool, n: usize, inset: f32) -> (El, f32) {
     // A 1 pt rule across the whole surface, 2 above and below (`menu.css:163-169`):
     // stretched past the inset on both sides, as `width: calc(100% + 4px)` is.
     // In the location card the rows' own 2 pt gaps are that room (rows 33 apart across
@@ -332,14 +334,14 @@ fn build_separator(p: &Pal, card: bool, n: usize) -> (El, f32) {
     let line = if card {
         // `session-identity-header.css:19-25` (`4d4a95a3239c`): `width: calc(100% + 4px);
         // margin: 0 -2px; background: var(--v2-border-border-base); transform: scaleY(0.5);`
-        rune::hairline(p.border).key(key).mx(-MENU.inset)
+        rune::hairline(p.border).key(key).mx(-inset)
     } else {
         // Single-device-pixel hairline with 4 pt breathing room so an adjacent hovered
         // row's pill never visually doubles against a thick 1 pt bar.
         rune::hairline(p.border_muted)
             .key(key)
             .my(4.0)
-            .mx(-MENU.inset)
+            .mx(-inset)
     };
     (line, if card { 1.0 } else { 9.0 })
 }
@@ -356,7 +358,7 @@ fn build_group_label(p: &Pal, title: &str, n: usize) -> El {
         .pr(MENU.pad_r)
         .center_y()
         .child(
-            text(title.to_owned())
+            text(title)
                 .font(GROUP)
                 .color(p.faint)
                 .shrink()
@@ -382,7 +384,7 @@ fn build_sub_opt(p: &Pal, sub: &Sub, is_lit: bool) -> Opt {
         );
     let o = match &sub.note {
         Some(note) => o.after(el().grow(1.0)).after(
-            text(note.clone())
+            text(note.as_str())
                 .font(TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04))
                 .color(p.muted),
         ),
@@ -431,15 +433,15 @@ fn finish_surface(
         let mut foot = col()
             .key("popup-menu-footer")
             .w_full()
-            .px(MENU.inset)
-            .pb(MENU.inset)
+            .px(menu.list_look().inset)
+            .pb(menu.list_look().inset)
             .gap(MENU.row_gap);
         if !menu.entries.is_empty() {
             foot = foot.child(
                 rune::hairline(p.border_muted)
                     .key("popup-sep-footer")
                     .my(4.0)
-                    .mx(-MENU.inset),
+                    .mx(-menu.list_look().inset),
             );
         }
         for (idx, item) in footer.into_iter().enumerate() {
@@ -457,6 +459,7 @@ pub(super) struct BuildParams {
     pub(super) open: Option<usize>,
     pub(super) level: usize,
     pub(super) has_search: bool,
+    pub(super) keeps_focus: bool,
     pub(super) at_point: bool,
     pub(super) max_width: Option<f32>,
     pub(super) search_el: Option<El>,
@@ -526,7 +529,7 @@ pub(super) fn build_inner(p: &Pal, menu: &Menu, params: BuildParams, hooks: &Bui
             }
             Entry::Item(i) if i.detail => {
                 list.other(
-                    detail_row(p, item_look, &row_key(&i.id), i),
+                    with_prefixed_key("popup-item-", &i.id, |k| detail_row(p, item_look, k, i)),
                     item_look.row_h_for_pointer(),
                 );
             }
@@ -551,11 +554,15 @@ pub(super) fn build_inner(p: &Pal, menu: &Menu, params: BuildParams, hooks: &Bui
                     custom_glyph,
                     project_badge,
                 );
-                let row = (hooks.item_row)(item_look, o, n);
-                list.row(if i.enabled { takes_focus(row) } else { row });
+                let mut row = (hooks.item_row)(item_look, o, n);
+                if let Some(help) = &i.help {
+                    // Beside the menu, so it never covers the other rows.
+                    row = row.help(help.to_string()).help_side(rune::Side::Left);
+                }
+                list.row(if !i.enabled { row } else if params.keeps_focus { row.preserve_focus_on_press(true) } else { takes_focus(row) });
             }
             Entry::Separator => {
-                let (line, h) = build_separator(p, menu.card, n);
+                let (line, h) = build_separator(p, menu.card, n, menu.list_look().inset);
                 list.other(line, h);
             }
             Entry::Group(title) => list.other(build_group_label(p, title, n), GROUP_H),
@@ -565,7 +572,7 @@ pub(super) fn build_inner(p: &Pal, menu: &Menu, params: BuildParams, hooks: &Bui
                         || (params.active.is_none() && params.open == Some(n)));
                 let o = build_sub_opt(p, sub, is_lit);
                 let row = (hooks.sub_row)(menu.sub_look(), o, n);
-                list.row(if sub.enabled { takes_focus(row) } else { row });
+                list.row(if !sub.enabled { row } else if params.keeps_focus { row.preserve_focus_on_press(true) } else { takes_focus(row) });
             }
         }
     }

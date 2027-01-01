@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use opencode_kit::client::{Incoming, Ticket, TicketKind};
+use opencode_kit::client::{FlagsOutcome, Incoming, Ticket, TicketKind};
 use opencode_kit::model::{Project, SessionInfo};
 use rune::{Tracked, Tx};
 
@@ -42,13 +42,31 @@ fn surviving_parent_for(s: &App, id: &str, ids: &[String], snap: Option<&str>, o
         .map(str::to_owned)
 }
 
+fn is_non_heard(m: &Incoming) -> bool {
+    matches!(
+        m,
+        Incoming::Status(_)
+            | Incoming::Failed(_)
+            | Incoming::Inbox { result: Err(_), .. }
+            | Incoming::Branches { result: Err(_), .. }
+            | Incoming::Settled { result: Err(_), .. }
+            | Incoming::SessionWrite { error: Some(_), .. }
+            | Incoming::Pending { permissions: Err(_), forms: Err(_), .. }
+            | Incoming::Flags { outcome: FlagsOutcome::Failed, .. }
+            | Incoming::ProjectOpenFailed { .. }
+            | Incoming::WorktreesFailed { .. }
+            | Incoming::ActiveFailed(_)
+            | Incoming::StreamDown(_)
+            | Incoming::Unanswered(_)
+            | Incoming::SendFailed { .. }
+            | Incoming::Reconnected
+            | Incoming::Opened
+    ) || matches!(m, Incoming::DefaultDirectory(_, d) if d.is_empty())
+}
+
 fn react_heard(s: &mut App, h: &crate::events::Heard, motion_wanted: bool, need_heard_check: &mut bool, tx: &mut Tx) -> bool {
     let mut changed = false;
-    let is_status = matches!(
-        h,
-        crate::events::Heard::Message(m)
-            if matches!(**m, Incoming::Status(_) | Incoming::Failed(_) | Incoming::Inbox { result: Err(_), .. } | Incoming::ProjectOpenFailed { .. } | Incoming::WorktreesFailed { .. } | Incoming::ActiveFailed(_) | Incoming::StreamDown(_) | Incoming::Unanswered(_))
-    );
+    let is_status = matches!(h, crate::events::Heard::Message(m) if is_non_heard(m));
     if is_status {
         *need_heard_check = true;
     } else if *need_heard_check {
@@ -82,6 +100,8 @@ fn react_heard(s: &mut App, h: &crate::events::Heard, motion_wanted: bool, need_
                 for del in &ids { crate::panels::width::forget_session_compact(s, del); }
                 s.forget_session_queues(&ids);
                 crate::restore::prune_promoted_sessions(s, &server, &ids);
+                #[cfg(not(target_arch = "wasm32"))]
+                crate::restore::copies::meta::forget_copies(s, &server, &ids);
                 let open_here = match &*s.route { Route::Session { id: open, server: on } if *on == server => Some(open.clone()), _ => None };
                 let open_deleted = open_here.as_deref().is_some_and(|open| borrow_in(&ids, id_set.as_ref(), open).is_some());
                 let open_chain: Vec<&str> = open_here.as_deref().filter(|_| open_deleted)
@@ -188,6 +208,7 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             crate::automations::source::invalidate_commands(s, &active_server, None, true);
             s.kernel.slots.get_mut(&crate::mentions::MENTIONS).invalidate_catalog(&active_server, None, crate::servers::runtime::same_peer_key);
             reconnect::back(s);
+            reconnect::sync_current_retry_wakes(s, tx);
             crate::plugin_host::bridge::servers::on_stream_up(s, &active_server);
             // Terminals that failed under the old connection attach again (`server.connected`).
             crate::terminal::split::note_server_connected(s);
@@ -202,7 +223,7 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             crate::settings::on_invalidate(s, crate::settings::SettingsInvalidation::ServerReconnected(&active_server));
             crate::session::meta::flags::reset_server(s);
             #[cfg(not(target_arch = "wasm32"))]
-            crate::surfaces::browser::rpc::on_sse_connected(s, &active_server);
+            crate::surfaces::browser::tunnel::on_sse_connected(s, &active_server);
             crate::plugin_host::on_sidecar_plugins_updated(s, &active_server);
             // A restarted server forgets its file watches (`server.connected` in Desktop), and a
             // change made meanwhile went unreported.
@@ -211,6 +232,7 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
         // The first open: the link was never down, but the health poll can stand down now.
         Incoming::Opened => {
             reconnect::back(s);
+            reconnect::sync_current_retry_wakes(s, tx);
             crate::inbox_model::retry_failed_archived(s);
             let active_server = crate::servers::runtime::active(s).clone();
             reconnect::note_server_version(s, &active_server);
@@ -220,7 +242,7 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             if let Some(m) = crate::files::split::ready_module(s) { (m.watch_connected)(s, false); }
             #[cfg(not(target_arch = "wasm32"))]
             {
-                crate::surfaces::browser::rpc::on_sse_connected(s, &active_server);
+                crate::surfaces::browser::tunnel::on_sse_connected(s, &active_server);
                 if crate::servers::sidecar::managed() && crate::servers::runtime::is_local_sidecar(&active_server) { crate::plugin_host::on_sidecar_plugins_updated(s, &active_server); }
             }
         }
@@ -230,7 +252,7 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
         Incoming::StreamDown(e) => {
             let active_server = crate::servers::runtime::active(s).clone();
             #[cfg(not(target_arch = "wasm32"))]
-            crate::surfaces::browser::rpc::on_sse_disconnected(s, &active_server);
+            crate::surfaces::browser::tunnel::on_sse_disconnected(s, &active_server);
             crate::plugin_host::bridge::servers::on_stream_down(s, &active_server, tx);
             reconnect::stream_down(s, e, tx);
         }
@@ -272,12 +294,11 @@ fn settled(s: &mut App, ticket: Ticket, result: Result<Option<SessionInfo>, open
 
 /// One reply to this window's own reads and writes.
 pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
-    let link_changed = !matches!(m, Incoming::Status(_) | Incoming::Failed(_) | Incoming::Inbox { result: Err(_), .. } | Incoming::ProjectOpenFailed { .. } | Incoming::WorktreesFailed { .. } | Incoming::ActiveFailed(_) | Incoming::StreamDown(_) | Incoming::Unanswered(_) | Incoming::SendFailed { .. })
-        && !matches!(&m, Incoming::DefaultDirectory(_, d) if d.is_empty())
-        && reconnect::heard(s);
+    let link_changed = !is_non_heard(&m) && reconnect::heard(s);
     match m {
         Incoming::Sessions { sessions: list, epoch } => {
             s.stops.active_sync.sessions_landed();
+            reconnect::sync_current_retry_wakes(s, tx);
             let pre_list = resync::snapshot_resident_meta(s);
             let promoted: Vec<SessionInfo> = if s.queue.starts.is_empty() {
                 Vec::new()
@@ -315,10 +336,13 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
                 s.recent_page.observe(&info);
             }
             let parent = info.parent.clone();
+            let now_archived = info.is_archived();
+            let mut was_unarchived = false;
             let revert_sid = info.revert().map(|b| (info.id.clone(), b.to_owned()));
             let (visible_meta, cost_changed, root_and_tab) = match s.session_index(&info.id) {
                 Some(idx) => {
                     let old = &rune::Tracked::untracked(&s.sessions)[idx];
+                    was_unarchived = !old.is_archived();
                     info.viewed = info.viewed.max(old.viewed);
                     let meta = old.title != info.title
                         || old.directory != info.directory
@@ -328,7 +352,6 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
                         || old.fork_source() != info.fork_source()
                         || old.outcome_str() != info.outcome_str()
                         || old.archived() != info.archived()
-                        || old.browser != info.browser
                         || old.model != info.model
                         || old.agent != info.agent;
                     let cost_changed = old.cost.to_bits() != info.cost.to_bits();
@@ -394,6 +417,20 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
                 s.fetch_info(&missing);
             }
             let reconciled = root_and_tab.is_some() && s.reconcile_child_tabs(Some(tx));
+            let boot_verify = crate::launch::boot::evict::take_verify_archived(s, &sid);
+            if now_archived && (was_unarchived || boot_verify) {
+                let here = crate::servers::runtime::active(s).clone();
+                let still_unarchived_tab = was_unarchived
+                    || Tracked::untracked(&s.tabs).iter().any(|t| !t.is_draft() && t.server == here && t.id.as_str() == sid.as_str() && !t.archived);
+                if still_unarchived_tab {
+                    crate::rewind::read_sessions(s);
+                    let (moved, closed) = s.close_archived_session_tabs(&here, &sid, tx);
+                    if moved || closed {
+                        if !moved { tx.animated(); }
+                        return true;
+                    }
+                }
+            }
             let worktree_id = match &*s.route {
                 Route::Session { id, server }
                     if server == crate::servers::runtime::active(s)
@@ -432,6 +469,8 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
         }
         Incoming::Children { parent, sessions } => {
             let changed = crate::shell::navigation::subagents::note(s, &parent, !sessions.is_empty());
+            #[cfg(not(target_arch = "wasm32"))]
+            crate::surfaces::browser::maybe_fetch_nested_children(s, &parent, &sessions);
             let listed = s.children_listed(sessions);
             if listed {
                 s.reconcile_child_tabs(Some(tx));
@@ -454,6 +493,7 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             }
             let had_gap = s.transcript_edits.has_unhealed_gap(&session);
             let has_inbox = Tracked::untracked(&s.inboxes).contains_key(&session);
+            let last_id = messages.iter().rev().map(opencode_kit::model::Message::id).find(|mid| !mid.is_empty()).map(str::to_owned);
             let echoes = &mut s.composer_ext.attach.echoes;
             let (first, delivered) = s.transcript_edits.edit_or_insert_with_gap(&mut s.transcripts, &session, |t, first, gapped| {
                 let before_reconcile = t.messages.len();
@@ -472,6 +512,8 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
                 ((dirty != usize::MAX).then_some(dirty), (first, delivered))
             });
             s.transcript_edits.clear_gap_anchor(&session);
+            let t = Tracked::untracked(&s.transcripts).get(&session);
+            s.transcript_edits.note_page_anchor(&session, last_id.as_deref(), t, false);
             if Tracked::untracked(&s.queue.starts).has_promoted_rollback(&session) && s.has_server_turn(&session) { s.confirm_start_turn(&session); }
             crate::subagents::marks::note_transcript(s, &session);
             reconnect::page_in(s, &session);
@@ -482,10 +524,15 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
                 // Guarantee 8: the first load or post-gap resync of the open session lands settled,
                 // nothing grows or drips in. One read up from its end stays where it is.
                 session_view::line_reveal::settle(s, tx);
-                session_view::jump::settle(s, tx);
+                if first || cold {
+                    session_view::jump::settle(s, tx);
+                } else {
+                    session_view::jump::settle_in_place(s, tx);
+                }
             }
         }
         Incoming::LookupMissing(id) => {
+            crate::launch::boot::evict::take_verify_archived(s, &id);
             if s.start_lookup_missing(&id, tx) {
                 return true;
             }
@@ -556,11 +603,11 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
         }
         Incoming::WorktreeCreated { project } => s.worktree_updated(&project),
         Incoming::RequestReplied(id) => s.reply_answered(&id, Ok(())),
-        Incoming::SecretFormSettled { form, name, error } => s.secret_form_settled(&form, &name, error),
         Incoming::PromptAccepted { session, id } => {
             let promoted = Tracked::untracked(&s.queue.starts).has(&session) && s.promote_start(&session, None, tx);
             if Tracked::untracked(&s.queue.starts).has_promoted_rollback(&session) { s.confirm_start_turn(&session); }
             let admitted = promoted | s.prompt_accepted(&session, &id) | s.admitted_send(&id);
+            stop::note_idle_send_accepted(s, &session, &id);
             s.pump_outbox();
             return admitted;
         }
@@ -596,11 +643,20 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             if s.handle_cancelled_failed(&session) { return false; }
             if s.unsent.journaled(&id) {
                 s.send_failed(&id, &error);
-                if Tracked::untracked(&s.queue.starts).has_rollback(&session) && s.unsent.state(&id) == Some(crate::send_failed::State::Failed) {
-                    s.start_failed(&session, &id, &error, tx);
+                if s.unsent.state(&id) == Some(crate::send_failed::State::Failed) {
+                    stop::send_failed(s, &session, &id);
+                    if Tracked::untracked(&s.queue.starts).has_rollback(&session) {
+                        s.start_failed(&session, &id, &error, tx);
+                    }
                 }
-            } else if !s.start_failed(&session, &id, &error, tx) && !s.send_failed_in(&session, &id, &error) {
-                status_toast::from_wire(s, error);
+            } else {
+                let handled = s.start_failed(&session, &id, &error, tx) || s.send_failed_in(&session, &id, &error);
+                if s.unsent.state(&id) == Some(crate::send_failed::State::Failed) {
+                    stop::send_failed(s, &session, &id);
+                }
+                if !handled {
+                    status_toast::from_wire(s, error);
+                }
             }
         }
         Incoming::Pending { session, directory, epoch, permissions, forms } => {
@@ -636,6 +692,7 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
         }
         Incoming::Opened => {
             reconnect::request_active(s, false);
+            reconnect::request_shared(s, false);
             return message(s, Incoming::Opened, tx);
         }
         Incoming::Active { ids, epoch } => {
@@ -643,6 +700,8 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             // Overlay execution SSE events received while `Request::Active` was in flight so live
             // transitions supersede the snapshot (`packages/client/src/solid/data.ts:783-807`).
             let deltas = s.stops.active_sync.landed();
+            s.stops.note_active_snapshot(epoch);
+            reconnect::sync_current_retry_wakes(s, tx);
             let mut merged: std::collections::HashSet<String> = ids.into_iter().collect();
             for (sid, started) in deltas {
                 if started {
@@ -659,6 +718,8 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
                 }
             }
             s.stops.reconcile(&reconciled);
+            stop::reconcile_idle_sends(s, &merged, epoch);
+            stop::reconcile_held_stops(s, &merged, epoch);
             reconnect::active(s, &reconciled);
             // A stop the server hasn't confirmed yet stays stopped, whichever window pressed it.
             let next: std::collections::HashSet<String> = merged.into_iter().filter(|id| !s.stops.pending(id)).collect();
@@ -668,8 +729,12 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             }
             resync::on_active_landed(s, epoch, tx);
         }
-        Incoming::Projects(mut projects) => {
-            s.stops.active_sync.projects_landed();
+        Incoming::Projects { mut projects, epoch } => {
+            if !s.stops.active_sync.projects_landed(epoch) {
+                if !projects.is_empty() { opencode_ui::drop_off_ui(projects); }
+                return link_changed;
+            }
+            reconnect::sync_current_retry_wakes(s, tx);
             crate::projects::preserve_project_activity(Tracked::untracked(&s.projects), &mut projects);
             let latest: HashMap<&str, i64> = Tracked::untracked(&s.sessions).iter().fold(HashMap::new(), |mut m, info| {
                 let e = m.entry(info.project.as_str()).or_insert(0);
@@ -685,11 +750,16 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             s.session_search.invalidate();
             tx.animated();
             let old = std::mem::replace(&mut *s.projects, projects);
-            if !old.is_empty() { opencode_ui::drop_off_ui(old); }
+            if !old.is_empty() {
+                s.migrate_closed_from_prior(&old);
+                opencode_ui::drop_off_ui(old);
+            }
         }
         Incoming::DefaultDirectory(seq, directory) => { let empty = directory.is_empty(); crate::start_location::answered(s, seq, directory); if empty { return false; } }
         Incoming::Flags { directory, req, outcome } => crate::session::meta::flags::answered(s, req, directory, outcome, tx),
         Incoming::ProjectOpened { requested, location, projects, session } => {
+            s.stops.active_sync.note_projects_opened();
+            reconnect::sync_current_retry_wakes(s, tx);
             let pid = location.project_id.clone();
             s.apply_project_opened(&requested, location, projects, session, tx);
             // Home already lists worktrees when its selection settles.
@@ -703,11 +773,6 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             failed(s, error, tx);
         }
         Incoming::Settled { ticket, result } => settled(s, ticket, result, tx),
-        #[cfg(not(target_arch = "wasm32"))]
-        Incoming::PromptGate { session, directory, release } => {
-            crate::surfaces::browser::rpc::hold_start_gate(s, &session, &directory, release);
-            return false;
-        }
         Incoming::Created(mut info, req_id) => {
             if let Some(changed) = s.created_ack(&mut info, tx) { return changed; }
             let id = info.id.clone();

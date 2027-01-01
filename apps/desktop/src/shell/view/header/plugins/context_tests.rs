@@ -18,3 +18,10 @@ fn blue_below_79_orange_below_90_then_red() {
     assert_eq!(gauge_level(90), GaugeLevel::Full);
     assert_eq!(gauge_level(100), GaugeLevel::Full);
 }
+
+#[test]
+fn the_gauge_turns_the_chosen_orange_then_red() {
+    assert_eq!(alert_ink(gauge_level(78)), None);
+    assert_eq!(alert_ink(gauge_level(79)), Some(rune::Color::srgb(0x00d8_7524)));
+    assert_eq!(alert_ink(gauge_level(90)), Some(rune::Color::srgb(0x00d8_2805)));
+}
