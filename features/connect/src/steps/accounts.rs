@@ -585,7 +585,7 @@ fn account_menu(
             .child(text(label.to_owned()).font(BODY).color(p.text));
         (hooks.menu_item)(base, idx, key, id.to_owned(), is_rename)
     };
-    let mut overlay = (hooks.menu_overlay)(
+    let mut overlay = (hooks.menu_overlay)(opencode_ui::popup::menu_material(
         ui::overlay(p, col())
             .key(menu_surface_key(id))
             .role("menu")
@@ -599,11 +599,13 @@ fn account_menu(
             .w(160.0)
             .padding(4.0)
             .radius(8.0)
-            .fill(p.bg_base)
             .anchored_fit(trigger_key, Side::Bottom, Align::End, 4.0)
             .anchored_round()
             .escape_band(EscapeBand::POPOVER),
-    );
+        p,
+        12.0,
+        |m| m.fill(p.bg_base),
+    ));
     if renamable {
         overlay = overlay.child(item(
             0,

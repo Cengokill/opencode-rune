@@ -744,7 +744,6 @@ fn open_group_menu(s: &mut App, group_id: &str, at: rune::PopupAnchor, align: ru
             .separator()
             .item(Item::new("ungroup", t!("tabs.groups.ungroup")))
             .item(Item::new("unpin-group", t!("navigation.group.unpin")))
-            .liquid()
     };
     tx.instant();
     popup::open_with_field(s, t!("tabs.groups.name.placeholder"), &g.name, lead, rename, recolor, rows, at, tx, move |s: &mut App, picked, tx| {

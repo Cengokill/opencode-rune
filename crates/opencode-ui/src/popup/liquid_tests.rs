@@ -1,31 +1,18 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
-use crate::popup::Item;
-
-fn nested() -> Menu {
-    Menu::new("group").item(Item::new("new", "New")).submenu("hide", "Hide", Menu::new("Hide").item(Item::new("hour", "1 h")))
-}
-
-fn sub_of(menu: &Menu) -> &Menu {
-    menu.entries.iter().find_map(|e| match e { Entry::Sub(sub) => Some(&sub.menu), _ => None }).expect("a submenu")
-}
 
 #[test]
-fn liquid_reaches_submenus() {
+fn glass_rounds_every_menu_look_and_keeps_its_own_padding() {
     crate::style::set_glass(true);
-    let menu = nested().liquid();
-    assert!(menu.wears_liquid() && sub_of(&menu).wears_liquid());
-    assert_eq!(menu.base_look().radius(), 16.0);
+    let card = fit(crate::popup::CARD);
+    assert_eq!((menu_look().radius(), card.radius(), card.pad_l), (16.0, 16.0, crate::popup::CARD.pad_l));
     crate::style::set_glass(false);
 }
 
 #[test]
-fn unmarked_menus_and_glass_off_stay_as_before() {
-    crate::style::set_glass(true);
-    assert!(!nested().wears_liquid());
+fn glass_off_keeps_the_menus_as_before() {
     crate::style::set_glass(false);
-    let menu = nested().liquid();
-    assert!(!menu.wears_liquid() && !sub_of(&menu).wears_liquid());
-    assert_eq!(menu.base_look().radius(), MENU.radius());
+    assert_eq!(menu_look().radius(), MENU.radius());
+    assert_eq!(fit(crate::popup::SELECT).inset, crate::popup::SELECT.inset);
 }

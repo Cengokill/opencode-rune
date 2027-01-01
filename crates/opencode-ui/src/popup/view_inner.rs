@@ -433,8 +433,8 @@ fn finish_surface(
         let mut foot = col()
             .key("popup-menu-footer")
             .w_full()
-            .px(MENU.inset)
-            .pb(MENU.inset)
+            .px(menu.list_look().inset)
+            .pb(menu.list_look().inset)
             .gap(MENU.row_gap);
         if !menu.entries.is_empty() {
             foot = foot.child(

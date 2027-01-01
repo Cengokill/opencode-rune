@@ -32,6 +32,7 @@ pub mod trigger;
 mod view;
 
 pub use keys::key;
+pub use liquid::{menu_look, menu_material, menu_surface};
 pub use menu::{Indicator, Item, Menu};
 pub use rune::{Align, PopupAnchor, PopupItem, PopupMenu, Side};
 pub use state::{dismiss, dismiss_by_keys, open, open_drawn, open_drawn_live, open_searchable, open_with_field, poll, set_highlight};
