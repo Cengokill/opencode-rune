@@ -706,6 +706,8 @@ fn build_tab_row(
             })
             .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| sec::tab_drag(s, &drag_uid, index, d, tx));
     }
+    // Cengokill's fork: the active tab's glass capsule and the light under the pointer, on the pill.
+    r = super::fork::glass_active(r, m.active, m.uid);
     let mut body = super::look::tab_body(p, row_h, hover_bg, r, built.tail, built.acts);
     if !is_editing {
         let (middle_uid, hover_uid, menu_uid) = (Rc::clone(&uid), Rc::clone(&uid), Rc::clone(&uid));
