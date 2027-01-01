@@ -64,3 +64,7 @@ pub(super) fn volume_args(player: &str, percent: u8) -> Vec<String> {
         _ => Vec::new(),
     }
 }
+
+#[cfg(test)]
+#[path = "fork_tests.rs"]
+mod tests;

@@ -12,14 +12,13 @@ use opencode_i18n::t;
 use opencode_kit::model::{FreeSplit, Model};
 use opencode_ui::focus::FocusExt;
 use opencode_ui::model_paint::Event as PaintEvent;
-use opencode_ui::palette::{Pal, kit};
+use opencode_ui::palette::Pal;
 use opencode_ui::popup::{Item, Menu};
 #[cfg(not(target_arch = "wasm32"))]
 use opencode_ui::popup::{self, PopupHost};
 use opencode_ui::virtual_key::with_prefixed_key;
 use opencode_ui::widgets::{self, badge};
 use rune::{Align, Color, Drag, DragHandler, El, Phase, PointerButton, TextEdit, Tx, col, el, icon, row, rule, text};
-use rune_kit::Switch;
 use rune_theme_opencode::icons as ic;
 
 #[cfg(target_arch = "wasm32")]

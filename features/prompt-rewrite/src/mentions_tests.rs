@@ -20,3 +20,11 @@ fn a_mention_does_not_attach_to_the_start_of_a_longer_name() {
     let out = keep(&original, "Compare @a.rs avec @a.".to_owned());
     assert_eq!(out.pills, vec![(8..13, "2".to_owned()), (19..21, "1".to_owned())]);
 }
+
+#[test]
+fn a_project_or_model_mention_with_spaces_and_dots_stays_whole() {
+    let text = "compare @Claude Opus 5 et @mon projet".to_owned();
+    let original = Entry { text, pills: vec![(8..22, "model".to_owned()), (26..37, "project".to_owned())] };
+    let out = keep(&original, "Dans @mon projet, compare avec @Claude Opus 5.5, pas @Claude Opus 5.".to_owned());
+    assert_eq!(out.pills, vec![(5..16, "project".to_owned()), (53..67, "model".to_owned())]);
+}
