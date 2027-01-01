@@ -12,6 +12,10 @@ pub fn play_at(id: &str, percent: u8) {
     if crate::headless() {
         return;
     }
+    if let Some(event) = crate::settings::Sounds::custom_id_event(id) {
+        super::custom::play(event, percent.min(100));
+        return;
+    }
     let Some(idx) = clip_ids().position(|clip| clip == id) else { return };
     platform::play(id, idx, percent.min(100));
 }
@@ -25,7 +29,9 @@ pub fn play_variant_at(id: &str, variant: &str, percent: u8) {
 /// Whether `id` is one of the achievements' clips, which follow their own volume
 /// (Cengokill's fork).
 pub fn is_achievement(id: &str) -> bool {
-    id.starts_with("success-") || id.starts_with("finale-")
+    id.starts_with("success-")
+        || id.starts_with("finale-")
+        || matches!(crate::settings::Sounds::custom_id_event(id), Some("achievement" | "finale"))
 }
 
 /// Bytes of silence after a clip played from the heap.

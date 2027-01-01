@@ -3,17 +3,19 @@
 //! interface's sounds).
 
 use opencode_i18n::{key, t};
-use opencode_ui::palette::Pal;
+use opencode_ui::palette::{Pal, kit};
 use opencode_ui::popup::PopupHost;
+use opencode_ui::widgets;
 use rune::{Color, Drag, El, Key, KeyEvent, Phase, TextStyle, Tx, col, el, row, text};
 use opencode_ui::focus::FocusExt;
+use rune_kit::ButtonVariant;
 
-use super::{header, page_with};
+use super::{header, page_with, select_choice};
 use crate::host::SettingsHost;
-use crate::preferences::{self, ChoiceCurrent, ChoiceWrite, PreferenceKey, PreferencePage, PreferenceRow, RowDescription};
-use crate::prefs::{self, AchievementDisplay, Choice as _};
+use crate::preferences::{self, ChoiceCurrent, ChoiceWrite, PreferenceControl, PreferenceKey, PreferencePage, PreferenceRow, RowDescription};
+use crate::prefs::{self, AchievementDisplay, Choice as _, CustomSoundError, CUSTOM_SOUND_EXTENSIONS};
 use crate::types::NotifyKind;
-use crate::{change_settings, list};
+use crate::{change_settings, list, setting_with};
 
 const NOTIFICATIONS: opencode_i18n::Key = key!("settings.general.section.notifications");
 const SOUNDS: opencode_i18n::Key = key!("settings.general.section.sounds");
@@ -148,12 +150,12 @@ pub(crate) const NOTIFY_PREFERENCES: &[PreferenceRow] = &[
 ];
 
 pub(crate) const SOUND_PREFERENCES: &[PreferenceRow] = &[
-    sound_row("settings-sounds-agent", "settings-sounds-agent-select", key!("settings.general.sounds.agent.title"), key!("settings.general.sounds.agent.description"), agent_sound, |s, id, _| set_sound(s, |x| &mut x.agent, id), "sound audio agent"),
-    sound_row("settings-sounds-permissions", "settings-sounds-permissions-select", key!("settings.general.sounds.permissions.title"), key!("settings.general.sounds.permissions.description"), permissions_sound, |s, id, _| set_sound(s, |x| &mut x.permissions, id), "sound audio permissions"),
-    sound_row("settings-sounds-questions", "settings-sounds-questions-select", key!("settings.general.sounds.questions.title"), key!("settings.general.sounds.questions.description"), questions_sound, |s, id, _| set_sound(s, |x| &mut x.questions, id), "sound audio questions mcp elicitation input"),
-    sound_row("settings-sounds-errors", "settings-sounds-errors-select", key!("settings.general.sounds.errors.title"), key!("settings.general.sounds.errors.description"), errors_sound, |s, id, _| set_sound(s, |x| &mut x.errors, id), "sound audio errors"),
-    sound_row("settings-sounds-achievement", "settings-sounds-achievement-select", key!("rune.settings.sounds.achievement.title"), key!("rune.settings.sounds.achievement.description"), achievement_sound, |s, id, _| set_sound(s, |x| &mut x.achievement, id), "sound audio achievements trophy"),
-    sound_row("settings-sounds-finale", "settings-sounds-finale-select", key!("rune.settings.sounds.finale.title"), key!("rune.settings.sounds.finale.description"), finale_sound, |s, id, _| set_sound(s, |x| &mut x.finale, id), "sound audio achievements trophy category"),
+    sound_row("settings-sounds-agent", "settings-sounds-agent-select", key!("settings.general.sounds.agent.title"), key!("settings.general.sounds.agent.description"), agent_sound, |s, id, _| set_sound(s, |x| &mut x.agent, id), "sound audio agent custom browse file"),
+    sound_row("settings-sounds-permissions", "settings-sounds-permissions-select", key!("settings.general.sounds.permissions.title"), key!("settings.general.sounds.permissions.description"), permissions_sound, |s, id, _| set_sound(s, |x| &mut x.permissions, id), "sound audio permissions custom browse file"),
+    sound_row("settings-sounds-questions", "settings-sounds-questions-select", key!("settings.general.sounds.questions.title"), key!("settings.general.sounds.questions.description"), questions_sound, |s, id, _| set_sound(s, |x| &mut x.questions, id), "sound audio questions mcp elicitation input custom browse file"),
+    sound_row("settings-sounds-errors", "settings-sounds-errors-select", key!("settings.general.sounds.errors.title"), key!("settings.general.sounds.errors.description"), errors_sound, |s, id, _| set_sound(s, |x| &mut x.errors, id), "sound audio errors custom browse file"),
+    sound_row("settings-sounds-achievement", "settings-sounds-achievement-select", key!("rune.settings.sounds.achievement.title"), key!("rune.settings.sounds.achievement.description"), achievement_sound, |s, id, _| set_sound(s, |x| &mut x.achievement, id), "sound audio achievements trophy custom browse file"),
+    sound_row("settings-sounds-finale", "settings-sounds-finale-select", key!("rune.settings.sounds.finale.title"), key!("rune.settings.sounds.finale.description"), finale_sound, |s, id, _| set_sound(s, |x| &mut x.finale, id), "sound audio achievements trophy category custom browse file"),
     PreferenceRow::choice::<AchievementDisplay>(
         PreferencePage::Notifications,
         PreferenceKey::new("settings-achievement-display", "settings-achievement-display-select"),
@@ -178,7 +180,13 @@ pub(crate) const SOUND_PREFERENCES: &[PreferenceRow] = &[
 
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     let notify = preferences::render_rows(s, p, NOTIFY_PREFERENCES);
-    let mut sounds = preferences::render_rows(s, p, SOUND_PREFERENCES);
+    let mut sounds = SOUND_PREFERENCES.iter().filter(|row| row.is_visible(s)).map(|row| {
+        if let Some(event) = sound_event(row.key.target) {
+            (row.key.target, sound_effect_row(s, p, row, event))
+        } else {
+            preferences::render_row(s, p, row)
+        }
+    }).collect::<Vec<_>>();
     // After the achievements' two sounds, where their volume belongs.
     let at = sounds.iter().position(|(target, _)| *target == "settings-sounds-finale").map_or(sounds.len(), |i| i + 1);
     sounds.insert(at, ("settings-sounds-achievement-volume", volume_row(s, p)));
@@ -254,9 +262,116 @@ fn set_volume(s: &mut dyn SettingsHost, pct: u8) {
 
 /// Plays the achievements' usual sound at the volume just set.
 fn preview_volume(s: &mut dyn SettingsHost) {
-    if let Some(id) = s.settings().sounds.achievement.clone() {
+    if s.settings().sounds.has_custom("achievement") {
+        s.play_sound("custom:achievement");
+    } else if let Some(id) = s.settings().sounds.achievement.clone() {
         s.play_sound(&id);
     }
+}
+
+fn sound_event(target: &str) -> Option<&'static str> {
+    match target {
+        "settings-sounds-agent" => Some("agent"),
+        "settings-sounds-permissions" => Some("permissions"),
+        "settings-sounds-questions" => Some("questions"),
+        "settings-sounds-errors" => Some("errors"),
+        "settings-sounds-achievement" => Some("achievement"),
+        "settings-sounds-finale" => Some("finale"),
+        _ => None,
+    }
+}
+
+fn builtin_label(s: &dyn SettingsHost, event: &str) -> String {
+    match s.settings().sounds.builtin(event) {
+        None => t!("sound.option.none").to_owned(),
+        Some(id) => prefs::SOUNDS.iter().find(|(clip, _)| *clip == id).map(|(_, key)| opencode_i18n::I18N.text(*key).to_owned()).unwrap_or_else(|| id.to_owned()),
+    }
+}
+
+fn sound_effect_row<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, pref: &PreferenceRow, event: &'static str) -> El {
+    let title = pref.title_text();
+    let description = pref.description_text(s);
+    let PreferenceControl::Choice(ch) = pref.control else { return el() };
+    let select = select_choice(s, p, pref.key.control, title, &ch);
+    let mut controls = row().gap(8.0).center_y().child(select);
+    if s.custom_sounds_supported() {
+        controls = controls.child(
+            widgets::button(t!("rune.settings.sounds.browse"), ButtonVariant::Neutral)
+                .on_press(move |host: &mut H, tx: &mut Tx| browse_custom(host, event, tx))
+                .build(&kit(p))
+                .key(format!("{}-browse", pref.key.target)),
+        );
+        if s.settings().sounds.has_custom(event) {
+            controls = controls
+                .child(
+                    widgets::button(t!("rune.settings.sounds.listen"), ButtonVariant::Neutral)
+                        .on_press(move |host: &mut H, _tx: &mut Tx| host.play_sound(&prefs::Sounds::custom_id(event)))
+                        .build(&kit(p))
+                        .key(format!("{}-listen", pref.key.target)),
+                )
+                .child(
+                    widgets::button(t!("rune.settings.sounds.removeCustom"), ButtonVariant::Neutral)
+                        .on_press(move |host: &mut H, _tx: &mut Tx| remove_custom(host, event))
+                        .build(&kit(p))
+                        .key(format!("{}-remove", pref.key.target)),
+                );
+        }
+    }
+    let status = if let Some(file) = s.settings().sounds.custom_file(event) {
+        t!("rune.settings.sounds.custom", file = file)
+    } else {
+        t!("rune.settings.sounds.builtin", name = builtin_label(s, event))
+    };
+    let about = col().gap(4.0).child(text(description.as_ref()).font(BODY).color(p.muted).wrap()).child(text(status).font(BODY).color(p.muted).wrap());
+    setting_with(p, pref.key.target, title, about, controls, true)
+}
+
+fn browse_custom<H: SettingsHost + 'static>(s: &mut H, event: &'static str, tx: &mut Tx) {
+    let options = rune::FileDialogOptions { title: t!("rune.settings.sounds.pickerTitle").into(), ..Default::default() }
+        .filter(t!("rune.settings.sounds.filter"), CUSTOM_SOUND_EXTENSIONS);
+    tx.pick_file(options, move |host: &mut H, result, _tx: &mut Tx| match result {
+        Ok(None) => {}
+        Err(why) => host.toast_fail(t!("rune.settings.sounds.error.unreadable").into(), why.to_string()),
+        Ok(Some(handle)) => apply_custom(host, event, handle),
+    });
+    let _ = s;
+}
+
+fn apply_custom(s: &mut dyn SettingsHost, event: &str, handle: rune::FileHandle) {
+    let name = handle.name().to_owned();
+    if let Err(err) = prefs::validate_custom_sound(&name, handle.size()) {
+        toast_custom_error(s, err);
+        return;
+    }
+    let Ok(bytes) = handle.read_bytes() else {
+        toast_custom_error(s, CustomSoundError::Unreadable);
+        return;
+    };
+    if let Err(err) = prefs::validate_custom_sound(&name, Some(bytes.len() as u64)) {
+        toast_custom_error(s, err);
+        return;
+    }
+    if let Err(err) = s.import_custom_sound(event, &name, &bytes) {
+        toast_custom_error(s, err);
+        return;
+    }
+    change_settings(s, |x| x.sounds.set_custom(event, Some(name)));
+    s.play_sound(&prefs::Sounds::custom_id(event));
+}
+
+fn remove_custom(s: &mut dyn SettingsHost, event: &str) {
+    s.clear_custom_sound_file(event);
+    change_settings(s, |x| x.sounds.set_custom(event, None));
+}
+
+fn toast_custom_error(s: &mut dyn SettingsHost, err: CustomSoundError) {
+    let key = match err {
+        CustomSoundError::Format => t!("rune.settings.sounds.error.format"),
+        CustomSoundError::TooLarge => t!("rune.settings.sounds.error.tooLarge"),
+        CustomSoundError::Unreadable => t!("rune.settings.sounds.error.unreadable"),
+        CustomSoundError::Undecodable => t!("rune.settings.sounds.error.undecodable"),
+    };
+    s.toast_fail(key.into(), String::new());
 }
 
 fn drag_volume(s: &mut dyn SettingsHost, g: &Drag, tx: &mut Tx) {

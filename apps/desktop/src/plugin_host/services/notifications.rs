@@ -193,9 +193,9 @@ pub fn deliver(app: &mut App, plugin: &Rc<str>, req: NotifyRequest) {
     }
     if req.sound && app.persists() {
         let clip = if is_error {
-            app.settings.sounds.errors.as_deref()
+            crate::sounds::clip_for(&app.settings.sounds, "errors")
         } else {
-            app.settings.sounds.agent.as_deref()
+            crate::sounds::clip_for(&app.settings.sounds, "agent")
         };
         if let Some(clip) = clip {
             crate::sounds::play(clip);

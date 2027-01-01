@@ -312,7 +312,28 @@ impl SettingsHost for App {
     fn play_sound(&mut self, id: &str) {
         // The achievements' clips follow their own volume (Cengokill's fork).
         let percent = if crate::sounds::is_achievement(id) { self.settings.sounds.achievement_percent() } else { 100 };
+        if let Some(event) = crate::settings::Sounds::custom_id_event(id) {
+            if let Some(play) = crate::sounds::clip_for(&self.settings.sounds, event) {
+                let percent = if crate::sounds::is_achievement(play) { self.settings.sounds.achievement_percent() } else { percent };
+                crate::sounds::play_at(play, percent);
+            }
+            return;
+        }
         crate::sounds::play_at(id, percent);
+    }
+
+    fn custom_sounds_supported(&self) -> bool {
+        cfg!(not(target_arch = "wasm32"))
+    }
+
+    fn import_custom_sound(&mut self, event: &str, name: &str, bytes: &[u8]) -> Result<(), CustomSoundError> {
+        crate::sounds::import_bytes(event, name, bytes)?;
+        crate::achievements::report::did(self, "sonperso");
+        Ok(())
+    }
+
+    fn clear_custom_sound_file(&mut self, event: &str) {
+        crate::sounds::remove_file(event);
     }
 
     fn request_notification_permission(&mut self) {

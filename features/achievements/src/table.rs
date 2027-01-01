@@ -118,6 +118,7 @@ table! {
         "theme48" "theme10" Challenge open RAINBOW (reach(Meter::Themes, 48)) "rune.achievements.theme48.name" "rune.achievements.theme48.how"
         "cameleon" "theme" Task open SUN_MOON (Goal::Once) "rune.achievements.cameleon.name" "rune.achievements.cameleon.how"
         "dj" "reglages" Task open DISC_3 (Goal::Once) "rune.achievements.dj.name" "rune.achievements.dj.how"
+        "sonperso" "dj" Task open MUSIC (Goal::Once) "rune.achievements.sonperso.name" "rune.achievements.sonperso.how"
         "touche" "reglages" Objective open RULER (Goal::Once) "rune.achievements.touche.name" "rune.achievements.touche.how"
         "onglets10" "reglages" Objective open GALLERY_HORIZONTAL_END (reach(Meter::Tabs, 10)) "rune.achievements.onglets10.name" "rune.achievements.onglets10.how"
         "onglets30" "onglets10" Challenge open MEMORY_STICK (reach(Meter::Tabs, 30)) "rune.achievements.onglets30.name" "rune.achievements.onglets30.how"

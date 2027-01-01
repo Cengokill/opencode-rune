@@ -80,8 +80,12 @@ fn tell(s: &mut App, earned: &[usize], completes: impl Fn(usize) -> bool) -> boo
     }
     let sounds = &s.settings.sounds;
     let completed = earned.iter().copied().rfind(|&at| moment(at) == Moment::Last);
-    let sound = if completed.is_some() { &sounds.finale } else { &sounds.achievement };
-    if let Some(id) = sound {
+    let event = if completed.is_some() { "finale" } else { "achievement" };
+    if sounds.has_custom(event) && crate::sounds::clip_for(sounds, event) == crate::settings::Sounds::custom_static_id(event) {
+        if let Some(id) = crate::settings::Sounds::custom_static_id(event) {
+            crate::sounds::play_at(id, sounds.achievement_percent());
+        }
+    } else if let Some(id) = if completed.is_some() { sounds.finale.as_deref() } else { sounds.achievement.as_deref() } {
         crate::sounds::play_variant_at(id, all()[completed.unwrap_or(last)].branch.key(), sounds.achievement_percent());
     }
     true
