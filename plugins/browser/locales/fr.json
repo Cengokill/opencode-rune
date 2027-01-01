@@ -387,5 +387,7 @@
   "settings.sound.muteAgent.title": "Couper le son des pages ouvertes par l’agent",
   "settings.sound.muteAgent.description": "Rétablissez-le avec le haut-parleur de l’onglet",
   "settings.sound.muteHidden.title": "Couper le son des onglets non visibles",
-  "settings.sound.muteHidden.description": "Les pages continuent leur lecture, sans son, jusqu’à ce que vous affichiez leur onglet"
+  "settings.sound.muteHidden.description": "Les pages continuent leur lecture, sans son, jusqu’à ce que vous affichiez leur onglet",
+  "settings.description": "Liens, son, extensions et données de navigation",
+  "settings.behavior.title": "Comportement"
 }

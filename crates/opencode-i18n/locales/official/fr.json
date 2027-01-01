@@ -2085,5 +2085,14 @@
   "workspace.onboarding.title": "Isoler les sessions avec des espaces de travail",
   "workspace.status.checking": "Vérification des modifications non fusionnées…",
   "workspace.status.dirty": "Modifications non fusionnées détectées dans cet espace de travail.",
-  "workspace.status.error": "Impossible de vérifier l'état de Git."
+  "workspace.status.error": "Impossible de vérifier l'état de Git.",
+  "dialog.mcp.options": "Plus d’options pour {{name}}",
+  "dialog.mcp.signOut": "Se déconnecter",
+  "dialog.mcp.signOut.description": "{{name}} ne fonctionnera plus tant que vous ne vous serez pas reconnecté.",
+  "dialog.mcp.signOut.done": "Déconnecté de {{name}}",
+  "dialog.mcp.signOut.title": "Se déconnecter de {{name}} ?",
+  "session.queue.comments.one": "{{count}} commentaire",
+  "session.queue.comments.other": "{{count}} commentaires",
+  "session.queue.moreComments.one": "+{{count}} commentaire",
+  "session.queue.moreComments.other": "+{{count}} commentaires"
 }

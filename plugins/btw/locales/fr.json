@@ -15,5 +15,13 @@
   "error": "Impossible de répondre à cette question",
   "error.empty": "Le modèle a répondu sans aucun texte.",
   "retry": "Réessayer",
-  "copy": "Copier la réponse"
+  "copy": "Copier la réponse",
+  "thread.description": "Posez une question en aparté, ou ouvrez des fils secondaires avec /btw",
+  "thread.followUp": "Poser une question complémentaire…",
+  "thread.label": "/btw · Fil secondaire",
+  "thread.history": "Fils secondaires",
+  "thread.empty": "Aucun fil secondaire. Commencez-en un avec /btw suivi d’une question.",
+  "thread.delete": "Supprimer le fil secondaire",
+  "thread.tip": "Demandez à ce fil de dire à l’agent principal ce qu’il faut changer. Vous approuverez d’abord le message.",
+  "thread.dismiss": "Fermer l’astuce"
 }
