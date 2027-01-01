@@ -86,9 +86,10 @@ pwsh scripts/dev-fast.ps1
 
 On macOS or Linux, run `scripts/dev-fast.sh`. For a plain run, use `cargo run -p opencode-desktop -- --live`. To try the interface without a real model, see [`scripts/fake-model`](scripts/fake-model/README.md). Profiles and linkers are covered in [docs/fast-builds.md](docs/fast-builds.md).
 
-The screenshots above are rendered offscreen by the app itself, from its built-in sample data:
+The screenshots above are rendered offscreen by the app itself, from its built-in sample data. Named scenes such as `achievements-toast` need the `stories` feature, which `scripts/dev-fast.ps1` and `scripts/dev-fast.sh` leave out:
 
 ```powershell
+cargo build --profile dev-fast -p opencode-desktop --features stories
 target\dev-fast\opencode-desktop.exe --scene achievements-toast --size 1440x900 --scale 2 --theme light --language en --at 1.5 --snap achievements.png
 ```
 
