@@ -7,7 +7,7 @@ use std::rc::Rc;
 use opencode_kit::model::{ModelRef, capitalize, effort_label, is_default_effort};
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::Pal;
-use opencode_ui::popover::{self as pop, MENU, Opt};
+use opencode_ui::popover::{self as pop, Opt};
 use opencode_ui::style::UI;
 use opencode_ui::virtual_key::with_stack_key_parts;
 use rune::{Align, Color, El, Side, Spring, Tx, col, el, icon, row, text};
@@ -599,6 +599,7 @@ struct PickerWidthKey {
     system_fonts: bool,
     scale_bits: u32,
     readability: u16,
+    glass: bool,
 }
 
 #[inline(never)]
@@ -625,6 +626,7 @@ fn picker_menu_width(kind: Kind, items: &[Item]) -> f32 {
         system_fonts: rune::text::system_fonts_enabled(),
         scale_bits: if scale.is_finite() && scale > 0.0 { scale.to_bits() } else { 0 },
         readability: opencode_ui::readability::stamp(),
+        glass: opencode_ui::popup::menus_are_glass(),
     };
     if let Some((cached_key, width)) = CACHE.get()
         && cached_key == key
@@ -637,7 +639,7 @@ fn picker_menu_width(kind: Kind, items: &[Item]) -> f32 {
             .iter()
             .map(|i| rune::text::measure(&i.label, &[], opencode_ui::style::UI, None).0)
             .fold(0.0, f32::max);
-        label + gap + pop::SLOT + MENU.pad_l + MENU.pad_r + 2.0 * MENU.inset
+        label + gap + pop::SLOT + opencode_ui::popup::menu_look().pad_l + opencode_ui::popup::menu_look().pad_r + 2.0 * opencode_ui::popup::menu_look().inset
     };
     let width = match kind {
         Kind::Project => 240.0,
@@ -645,7 +647,7 @@ fn picker_menu_width(kind: Kind, items: &[Item]) -> f32 {
         // agent menu is as wide as its longest option, with 24 pt before the check.
         Kind::Agent => hug(24.0),
         // `min-width: 160px` (`packages/ui/src/navigation/menu/menu.css`), wider for a longer option.
-        Kind::Effort | Kind::Speed | Kind::Model => hug(MENU.gap).max(160.0),
+        Kind::Effort | Kind::Speed | Kind::Model => hug(opencode_ui::popup::menu_look().gap).max(160.0),
     };
     CACHE.set(Some((key, width)));
     width
@@ -716,7 +718,7 @@ fn finish_picker_menu(
             col()
                 .key("picker-footer")
                 .w_full()
-                .padding(MENU.inset)
+                .padding(opencode_ui::popup::menu_look().inset)
                 .child(add_row),
         );
     }
@@ -734,7 +736,7 @@ fn picker_inner(s: &dyn picker_ops::PickerOps, p: &Pal) -> El {
     let search = s.search_field(p);
     let width = if search.is_some() { search::WIDTH } else { picker_menu_width(kind, &items) };
     let mut menu = s.surface(p, kind).w(width).focusable(true).tab_index(-1).no_focus_ring();
-    let (mut list, mut footer, mut group) = (pop::List::new("picker-options", MENU), None, "");
+    let (mut list, mut footer, mut group) = (pop::List::new("picker-options", opencode_ui::popup::menu_look()), None, "");
     if let Some(field) = search {
         menu = menu.child(field);
         if items.is_empty() {

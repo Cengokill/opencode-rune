@@ -363,7 +363,7 @@ fn layer_inner(
             opencode_ui::scroller::device_scale().to_bits(),
             KeyPlatform::current(),
         ),
-        (menu_w.to_bits(), scroll_max_h.to_bits()),
+        (menu_w.to_bits(), scroll_max_h.to_bits(), opencode_ui::popup::menu_radius(8.0).to_bits()),
         (&sel.agent, &sel.model, sel.effort as u8),
         ops.number_hints(),
     );
@@ -413,7 +413,7 @@ fn layer_inner(
             .w_full()
             .shrink()
             .min_h(0.0)
-            .clip_rounded(8.0)
+            .clip_rounded(opencode_ui::popup::menu_radius(8.0))
             .child(search_bar)
             .child(list_body)
             .children(tune)
@@ -426,11 +426,12 @@ fn layer_inner(
         .label_static(opencode_i18n::t!("model.presets.label"))
         .w(menu_w)
         .radius(8.0);
-    let shell = if opencode_ui::glass::is_active() {
+    // Cengokill's fork: liquid glass.
+    let shell = opencode_ui::popup::menu_material(shell, p, 16.0, |shell| if opencode_ui::glass::is_active() {
         opencode_ui::glass::apply_menu(shell)
     } else {
         shell.fill(p.layer1).elevate(p.floating)
-    };
+    });
     let surface = ops
         .wire_surface(
             shell

@@ -495,7 +495,8 @@ pub(crate) fn home_projects_popover(s: &App, p: &Pal) -> Option<[El; 2]> {
         let window_h = rune::memo::layout_with("window", |r| r[3]).unwrap_or(800.0);
         (None, scroll(viewport.max_h(0.6 * window_h - 12.0), super::servers::groups(s, p, true, row_w)), None)
     } else {
-        let mut all = nav_row(p, "hpm-all", &ic::FOLDER, t!("home.projects.all")).w_full().mb(4.0).on_press(|s: &mut App, tx: &mut Tx| {
+        let row_radius = if opencode_ui::popup::menus_are_glass() { opencode_ui::popup::menu_look().row_radius } else { opencode_ui::style::r(6.0) };
+        let mut all = nav_row(p, "hpm-all", &ic::FOLDER, t!("home.projects.all")).w_full().mb(4.0).radius(row_radius).on_press(|s: &mut App, tx: &mut Tx| {
             s.clear_home_project(tx);
             super::picked(s, tx);
         });
@@ -505,9 +506,9 @@ pub(crate) fn home_projects_popover(s: &App, p: &Pal) -> Option<[El; 2]> {
         let mut list = col().key("home-projects-options").w_full().gap(4.0);
         for proj in s.used_projects() {
             let active = selected_dir.as_deref() == Some(opencode_servers::home::same_directory_key(&proj.directory).as_str());
-            list = list.child(project_row_inner(s, p, server, proj, active, failed, row_w));
+            list = list.child(project_row_inner(s, p, server, proj, active, failed, row_w).radius(row_radius));
         }
-        let add = nav_row(p, "hpm-add", &ic::FOLDER_ADD_LEFT, t!("home.project.add")).w_full().mt(4.0);
+        let add = nav_row(p, "hpm-add", &ic::FOLDER_ADD_LEFT, t!("home.project.add")).w_full().mt(4.0).radius(row_radius);
         let add = if failed {
             add.opacity(0.6).disabled(true)
         } else {
@@ -522,9 +523,8 @@ pub(crate) fn home_projects_popover(s: &App, p: &Pal) -> Option<[El; 2]> {
         .anchored("home-projects-trigger", Side::Bottom, if scope { Align::End } else { Align::Start }, if scope { 8.0 } else { 6.0 })
         .w(width)
         .padding(6.0)
-        .radius(opencode_ui::style::r(10.0))
-        .fill(p.bg_base)
-        .elevate(p.floating)
+        .radius(opencode_ui::style::r(10.0));
+    let menu = opencode_ui::popup::menu_material(menu, p, 16.0, |m| m.fill(p.bg_base).elevate(p.floating))
         .transition(rune::Transition::none())
         .motion(Spring::NONE)
         .on_press(|_: &mut App| {})

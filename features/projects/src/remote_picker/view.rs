@@ -176,7 +176,9 @@ fn view_inner(host: &dyn ProjectsHost, p: &Pal, ops: &dyn RemotePickerOps) -> Ve
         body = body.child(chips);
         if let Suggest::MoreProjects { active } = o.suggest {
             let menu = col().key("directory-picker-more-menu").role("menu").label_static(t!("dialog.directory.moreProjects"));
-            let mut menu = menu.padding(MENU.inset).radius(MENU.radius()).fill(p.layer1).elevate(p.floating);
+            let look = opencode_ui::popup::menu_look();
+            let menu = menu.padding(look.inset);
+            let mut menu = opencode_ui::popup::menu_material(menu.radius(look.radius()), p, look.radius(), |m| m.fill(p.layer1).elevate(p.floating));
             let mut key_buf = [0u8; 32];
             for (i, project) in o.recent.iter().skip(3).enumerate() {
                 let dir = project.directory.clone();
@@ -187,7 +189,7 @@ fn view_inner(host: &dyn ProjectsHost, p: &Pal, ops: &dyn RemotePickerOps) -> Ve
                     .label(project.name.clone())
                     .help(dir.clone())
                     .focusable(true);
-                let item = item.w_full().h(MENU.row_h).px(8.0).center_y().radius(MENU.row_radius).fill(if lit { p.row_active } else { Color::TRANSPARENT });
+                let item = item.w_full().h(MENU.row_h).px(8.0).center_y().radius(look.row_radius).fill(if lit { p.row_active } else { Color::TRANSPARENT });
                 let item = ops.wire_nav_el(item.hover(p.row_active).press(p.pressed).focus_inset(p), dir);
                 menu = menu.child(item.child(text(project.name.clone()).font(UI).color(p.text).truncate()));
             }

@@ -423,27 +423,27 @@ impl Menu {
     }
 
     pub(super) fn list_look(&self) -> crate::popover::Look {
-        if self.card { super::CARD } else if self.select { super::SELECT } else { MENU }
+        super::liquid::fit(if self.card { super::CARD } else if self.select { super::SELECT } else { MENU })
     }
 
     pub(super) fn item_look(&self) -> crate::popover::Look {
-        if self.card {
+        super::liquid::fit(if self.card {
             super::CARD
         } else if self.select {
             super::SELECT
         } else {
             crate::popover::Look { pad_l: self.item_inset.unwrap_or(MENU.pad_l), pad_r: self.item_end.unwrap_or(MENU.pad_r), ..MENU }
-        }
+        })
     }
 
     pub(super) fn sub_look(&self) -> crate::popover::Look {
-        if self.card {
+        super::liquid::fit(if self.card {
             super::CARD
         } else if self.select {
             super::SELECT
         } else {
             crate::popover::Look { pad_r: self.item_end.unwrap_or(MENU.pad_r), ..MENU }
-        }
+        })
     }
 
     /// Attaches an opaque host tag read by [`PopupHost::menu_footer`].

@@ -31,7 +31,11 @@ pub(super) fn groups(s: &App, p: &Pal, dropdown: bool, width: f32) -> El {
     for v in &s.kernel.slots.get(&crate::projects::HOME_STATE).servers {
         let collapsed = home_state::collapsed(&v.key);
         let selected = sel.server.as_ref() == Some(&v.key) && sel.directory.is_none();
-        let mut group = col().key(["home-server-", v.key.as_str()].concat()).w_full().gap(4.0).child(server_row(s, p, v, selected, collapsed));
+        let mut server = server_row(s, p, v, selected, collapsed);
+        if dropdown && opencode_ui::popup::menus_are_glass() {
+            server = server.radius(opencode_ui::popup::menu_look().row_radius);
+        }
+        let mut group = col().key(["home-server-", v.key.as_str()].concat()).w_full().gap(4.0).child(server);
         let signing = v.sign_in_required() || v.connecting();
         let projects = projects_of(s, v);
         if signing {
@@ -40,7 +44,11 @@ pub(super) fn groups(s: &App, p: &Pal, dropdown: bool, width: f32) -> El {
             let mut rows = col().key("projects").w_full().gap(4.0);
             for proj in &projects {
                 let active = sel.server.as_ref() == Some(&v.key) && sel.directory.as_deref().is_some_and(|d| same_dir(d, &proj.directory));
-                rows = rows.child(super::projects::project_row(s, p, &v.key, proj, active, width));
+                let mut project = super::projects::project_row(s, p, &v.key, proj, active, width);
+                if dropdown && opencode_ui::popup::menus_are_glass() {
+                    project = project.radius(opencode_ui::popup::menu_look().row_radius);
+                }
+                rows = rows.child(project);
             }
             group = group.child(hairline(p)).child(rows);
         }

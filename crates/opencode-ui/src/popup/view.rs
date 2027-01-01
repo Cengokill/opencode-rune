@@ -5,7 +5,7 @@
 mod inner;
 
 use crate::palette::Pal;
-use crate::popover::{self, MENU, Opt};
+use crate::popover::{self, Opt};
 use crate::virtual_key::with_prefixed_key;
 use rune::{Align, El, Side, Tx};
 
@@ -326,7 +326,7 @@ fn make_surface<S: PopupHost + 'static>(
     takes_keys: bool,
     watch_leave: bool,
 ) -> El {
-    let surface = popover::surface::<S>(p, MENU, name, label).on_pointer_move_local(
+    let surface = super::menu_surface::<S>(p, name, label).on_pointer_move_local(
         |s: &mut S, e: rune::PointerEvent, tx: &mut Tx| {
             moved(s, [e.window_x, e.window_y], tx);
         },

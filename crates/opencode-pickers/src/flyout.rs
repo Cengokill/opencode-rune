@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use opencode_kit::model::{effort_label, is_default_effort};
 use opencode_ui::palette::Pal;
-use opencode_ui::popover::{self as pop, MENU};
+use opencode_ui::popover::{self as pop};
 use opencode_ui::style::UI;
 use opencode_ui::virtual_key::with_prefixed_key;
 use rune::{Align, Color, El, Key, KeyEvent, KeyPlatform, Side, TextStyle, Transition, Tx, col, el, icon, row, text, text_static};
@@ -56,7 +56,7 @@ impl<S: PickerHost + 'static> EffortFlyout for S {}
 /// the row.
 pub fn anchor<S: PickerHost>(s: &S, key: &str) -> Option<El> {
     (s.pickers().hover.flyout_model() == Some(key) && s.pickers().open() == Some(Kind::Model)).then_some(())?;
-    Some(el().key("effort-anchor").pin(Some(0.0), Some(-MENU.inset), Some(0.0), None).h(0.0).transition(Transition::none()))
+    Some(el().key("effort-anchor").pin(Some(0.0), Some(-opencode_ui::popup::menu_look().inset), Some(0.0), None).h(0.0).transition(Transition::none()))
 }
 
 #[inline(never)]
@@ -83,7 +83,6 @@ mod flyout_ops {
     use std::rc::Rc;
 
     use opencode_ui::palette::Pal;
-    use opencode_ui::popover::{self as pop, MENU};
     use rune::{El, Tx};
 
     use super::super::hover::{self, ModelHover};
@@ -135,7 +134,7 @@ mod flyout_ops {
                 }
             })
         }
-        fn surface(&self, p: &Pal, label: &'static str) -> El { pop::surface::<S>(p, MENU, "effort-flyout", label) }
+        fn surface(&self, p: &Pal, label: &'static str) -> El { opencode_ui::popup::menu_surface::<S>(p, "effort-flyout", label) }
         fn wire_menu(&self, menu: El) -> El {
             menu.on_focus_change(|s: &mut S, focused: bool, tx: &mut Tx| {
                 if !focused && <S as PickerHost>::pickers(s).hover.option().is_some() {
@@ -174,6 +173,7 @@ fn flyout_hash(host_type: TypeId, p: &Pal, stamp: (u64, u64), inputs: &FlyoutInp
         p.readable,
         opencode_ui::readability::stamp(),
         opencode_ui::glass::stamp(),
+        opencode_ui::popup::menus_are_glass(),
         opencode_ui::style::settled_software(),
     )
         .hash(&mut h);
@@ -199,12 +199,12 @@ fn flyout_hash(host_type: TypeId, p: &Pal, stamp: (u64, u64), inputs: &FlyoutInp
 fn build_flyout(s: &dyn flyout_ops::FlyoutOps, p: &Pal, inputs: FlyoutInputs<'_>) -> El {
     let FlyoutInputs { flyout, model, keyed, hover_lit, now, budget, is_favorite, context } = inputs;
     let lit = keyed.as_deref().or(hover_lit);
-    let mut list = col().key("effort-options").w_full().py(MENU.inset);
+    let mut list = col().key("effort-options").w_full().py(opencode_ui::popup::menu_look().inset);
     if let Some((label, reached)) = budget {
         list = list.child(text(label).font(UI).color(if reached { p.v2.danger.fg } else { p.muted }).padding(8.0)).child(separator(p, "budget-rule"));
     }
     let measure = |text: &str, style| rune::text::measure(text, &[], style, None).0;
-    let row_chrome = 2.0 * MENU.inset + MENU.pad_l + MENU.pad_r + 8.0;
+    let row_chrome = 2.0 * opencode_ui::popup::menu_look().inset + opencode_ui::popup::menu_look().pad_l + opencode_ui::popup::menu_look().pad_r + 8.0;
     let mut flyout_w = W;
     let flyout_key: Rc<str> = Rc::from(flyout);
     // A model without efforts still lists Default, its only option.
@@ -227,7 +227,7 @@ fn build_flyout(s: &dyn flyout_ops::FlyoutOps, p: &Pal, inputs: FlyoutInputs<'_>
     list = list.child(s.item(p, fav_spec, flyout_ops::ItemAction::ToggleFavorite { key: flyout_key }));
     list = list.child(separator(p, "details-separator"));
     let summary = opencode_i18n::t!("model.details.summary", provider = &*model.group, context = compact(context));
-    flyout_w = flyout_w.max(2.0 * (12.0 + MENU.inset) + measure(&summary, STATS));
+    flyout_w = flyout_w.max(2.0 * (12.0 + opencode_ui::popup::menu_look().inset) + measure(&summary, STATS));
     let max_w = rune::memo::layout("picker-model-scrim")
         .filter(|r| r[2] > 0.0)
         .map_or(MAX_W, |r| MAX_W.min((r[2] - 2.0 * MARGIN).max(0.0)));
@@ -363,7 +363,7 @@ fn item<S: PickerHost>(
             (base.label(l), t)
         }
     };
-    let mut r = base.h(MENU.row_h).w_full().pl(MENU.pad_l).pr(MENU.pad_r).gap(8.0).center_y().radius(MENU.row_radius)
+    let mut r = base.h(opencode_ui::popup::menu_look().row_h).w_full().pl(opencode_ui::popup::menu_look().pad_l).pr(opencode_ui::popup::menu_look().pad_r).gap(8.0).center_y().radius(opencode_ui::popup::menu_look().row_radius)
         .fill(if lit { p.hover } else { Color::TRANSPARENT })
         .transition(Transition::none())
         .on_hover_change(move |s: &mut S, inside, tx: &mut Tx| {
@@ -380,7 +380,7 @@ fn item<S: PickerHost>(
     if let Some(c) = checked {
         r = r.checked(c);
     }
-    inset.w_full().px(MENU.inset).child(r)
+    inset.w_full().px(opencode_ui::popup::menu_look().inset).child(r)
 }
 
 /// Full-width single-device-pixel hairline with 4 pt breathing room above and below so an
@@ -406,7 +406,7 @@ fn details(p: &Pal, model: &super::Model, summary: String) -> El {
         _ => opencode_i18n::t!("model.details.input.video"),
     }).chain(model.tools().then(|| opencode_i18n::t!("model.details.tools"))).collect();
     // `select-dialog.css:229-231` (`padding: 2px` on `[data-scrollable]`) + `details.tsx:151` (`px-3 py-2`).
-    col().key("effort-details").w_full().px(12.0 + MENU.inset).py(8.0)
+    col().key("effort-details").w_full().px(12.0 + opencode_ui::popup::menu_look().inset).py(8.0)
         .child(text(summary).key("summary").font(STATS).color(p.muted).wrap())
         .children((!abilities.is_empty()).then(|| text(abilities.join(", ")).key("abilities").font(STATS).color(p.muted).wrap()))
 }

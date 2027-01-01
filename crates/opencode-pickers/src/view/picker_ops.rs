@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use opencode_ui::palette::Pal;
-use opencode_ui::popover::{self as pop, MENU, Opt};
+use opencode_ui::popover::{self as pop, Opt};
 use rune::{El, Tx};
 use rune_knobs::Knobs;
 use super::super::{Kind, PickerHost, PickerItems, Pickers};
@@ -33,7 +33,7 @@ impl<S: PickerHost> PickerOps for S {
     fn picker_items(&self) -> PickerItems { <S as PickerHost>::picker_items(self) }
     fn project_lead(&self, p: &Pal, key: &str, label: &str) -> Option<El> { self.picker_project_lead(p, key, label) }
     fn surface(&self, p: &Pal, kind: Kind) -> El {
-        let surface = pop::surface::<S>(p, MENU, ["picker-", kind.key()].concat(), kind.choose_label());
+        let surface = opencode_ui::popup::menu_surface::<S>(p, &["picker-", kind.key()].concat(), kind.choose_label());
         // A searchable menu's keys go through its field, where a space is typed.
         if search::searchable(<S as PickerHost>::pickers(self)) {
             surface
@@ -46,6 +46,6 @@ impl<S: PickerHost> PickerOps for S {
     }
     fn option(&self, p: &Pal, opt: Opt, key: Rc<str>) -> El {
         let hover_key = Rc::clone(&key);
-        pop::option_tx(p, MENU, opt, move |s: &mut S, tx: &mut Tx| s.hover_picker_option(String::from(&*hover_key), tx), move |s: &mut S, tx: &mut Tx| s.choose_picker_tx(&key, tx))
+        pop::option_tx(p, opencode_ui::popup::menu_look(), opt, move |s: &mut S, tx: &mut Tx| s.hover_picker_option(String::from(&*hover_key), tx), move |s: &mut S, tx: &mut Tx| s.choose_picker_tx(&key, tx))
     }
 }

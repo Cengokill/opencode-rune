@@ -117,7 +117,8 @@ fn surface_shell(p: &Pal, key: &str, menu: &Menu, hair: f32) -> El {
         .label(menu.label.as_str())
         .padding(PAD + hair)
         .radius(RADIUS);
-    let shell = if crate::glass::is_active() {
+    // Cengokill's fork: liquid glass, its corners concentric with the rows' 4 pt padding.
+    let shell = super::menu_material(base, p, 12.0, |base| if crate::glass::is_active() {
         crate::glass::apply(base, crate::glass::GlassTier::Menu)
     } else {
         let shadow = |y, blur, spread, light, dark| Shadow {
@@ -135,7 +136,7 @@ fn surface_shell(p: &Pal, key: &str, menu: &Menu, hair: f32) -> El {
             .box_shadow(shadow(6.0, 12.0, -2.0, 0.075, 0.1))
             .box_shadow(shadow(4.0, 8.0, -2.0, 0.075, 0.15))
             .box_shadow(shadow(1.0, 2.0, 0.0, 0.1, 0.15))
-    };
+    });
     shell
         .transition(rune::Transition::none())
         .motion(rune::Spring::NONE)
@@ -160,7 +161,7 @@ fn item(p: &Pal, key: &str, title: &str, keycaps: &[String], enabled: bool, lit:
         .px(ROW_X)
         .gap(GAP)
         .center_y()
-        .radius(ROW_RADIUS)
+        .radius(ROW_RADIUS.max(super::menu_look().row_radius - 2.0))
         .fill(if lit && enabled { p.standard.hover } else { rune::Color::TRANSPARENT })
         .child(text(title).key("label").font(LABEL).color(if enabled { p.standard.text } else { p.standard.weak }).grow(1.0))
         .children((!keycaps.is_empty()).then(|| crate::keycap::chord(p, keycaps, crate::keycap::Size::Md, tone).key("shortcut")));

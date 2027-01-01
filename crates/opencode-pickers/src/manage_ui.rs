@@ -6,7 +6,7 @@ use std::hash::{Hash, Hasher};
 
 use opencode_ui::model_paint::Event as PaintEvent;
 use opencode_ui::palette::{Elevate as _, Pal};
-use opencode_ui::popover::{self as pop, MENU};
+use opencode_ui::popover::{self as pop};
 use opencode_ui::style::{UI, UI_MED};
 use opencode_ui::virtual_key::{format_index_key, with_prefixed_key, with_stack_key_parts};
 use rune::{
@@ -542,7 +542,7 @@ pub(super) fn finish_provider_menu(
         .child(
             col()
                 .w_full()
-                .padding(MENU.inset)
+                .padding(opencode_ui::popup::menu_look().inset)
                 .gap(2.0)
                 .child(opt0)
                 .child(opt1),

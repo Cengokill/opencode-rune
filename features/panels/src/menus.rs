@@ -406,12 +406,12 @@ impl<H: PanelsHost + 'static> ContextMenuOps for H {
     }
     fn add_row(&self, p: &Pal, opt: Opt, meta: AddRowMeta) -> El {
         popover::option_tx::<H>(
-            p, MENU, opt,
+            p, opencode_ui::popup::menu_look(), opt,
             move |s: &mut H, tx: &mut Tx| on_add_menu_hover(s, meta.pane, meta.idx, meta.launch, meta.id, tx),
             move |s: &mut H, tx: &mut Tx| on_add_menu_pick(s, meta.launch, meta.id, meta.pane, tx),
         )
     }
-    fn surface(&self, p: &Pal, key: &'static str, label: &'static str) -> El { popover::surface::<H>(p, MENU, key, label) }
+    fn surface(&self, p: &Pal, key: &'static str, label: &'static str) -> El { opencode_ui::popup::menu_surface::<H>(p, key, label) }
     fn finish_tab(&self, menu: El, rows: El, pos: (f32, f32)) -> Vec<El> {
         layer(self, pos, menu.on_drawn_layout_tx(|s: &mut H, r, tx: &mut Tx| note_menu_drawn(s, r, tx)).child(rows), clear_menu)
     }
@@ -475,7 +475,7 @@ fn context_menus_inner(host: &dyn PanelsHost, ops: &dyn ContextMenuOps, p: &Pal)
             let (tk, x, y) = (target_key.clone(), *x, *y);
             let meta = tab_menu_meta(host, target_key);
             let (has_others, has_after) = (!meta.others.is_empty(), !meta.after.is_empty());
-            let mut rows = col().key("side-tab-menu-rows").w_full().padding(MENU.inset);
+            let mut rows = col().key("side-tab-menu-rows").w_full().padding(opencode_ui::popup::menu_look().inset);
             // A browser tab's page: open it in the default browser, or copy its address.
             if let Some((id, url)) = meta.browser {
                 let has_url = url.is_some();
@@ -497,7 +497,7 @@ fn context_menus_inner(host: &dyn PanelsHost, ops: &dyn ContextMenuOps, p: &Pal)
             let entries = add_menu_entries(&reg);
             if entries.is_empty() { return Vec::new(); }
             let active = active.filter(|&i| i < entries.len());
-            let mut rows = col().key("side-add-menu-rows").w_full().padding(MENU.inset);
+            let mut rows = col().key("side-add-menu-rows").w_full().padding(opencode_ui::popup::menu_look().inset);
             let mut active_key = None;
             for (idx, (pl, desc, launch)) in entries.into_iter().enumerate() {
                 let key = format!("side-add-menu-{pl}-{}", desc.id);

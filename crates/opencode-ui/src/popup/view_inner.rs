@@ -324,7 +324,7 @@ fn build_item_opt(
 }
 
 #[inline(never)]
-fn build_separator(p: &Pal, card: bool, n: usize) -> (El, f32) {
+fn build_separator(p: &Pal, card: bool, n: usize, inset: f32) -> (El, f32) {
     // A 1 pt rule across the whole surface, 2 above and below (`menu.css:163-169`):
     // stretched past the inset on both sides, as `width: calc(100% + 4px)` is.
     // In the location card the rows' own 2 pt gaps are that room (rows 33 apart across
@@ -334,14 +334,14 @@ fn build_separator(p: &Pal, card: bool, n: usize) -> (El, f32) {
     let line = if card {
         // `session-identity-header.css:19-25` (`4d4a95a3239c`): `width: calc(100% + 4px);
         // margin: 0 -2px; background: var(--v2-border-border-base); transform: scaleY(0.5);`
-        rune::hairline(p.border).key(key).mx(-MENU.inset)
+        rune::hairline(p.border).key(key).mx(-inset)
     } else {
         // Single-device-pixel hairline with 4 pt breathing room so an adjacent hovered
         // row's pill never visually doubles against a thick 1 pt bar.
         rune::hairline(p.border_muted)
             .key(key)
             .my(4.0)
-            .mx(-MENU.inset)
+            .mx(-inset)
     };
     (line, if card { 1.0 } else { 9.0 })
 }
@@ -433,15 +433,15 @@ fn finish_surface(
         let mut foot = col()
             .key("popup-menu-footer")
             .w_full()
-            .px(MENU.inset)
-            .pb(MENU.inset)
+            .px(menu.list_look().inset)
+            .pb(menu.list_look().inset)
             .gap(MENU.row_gap);
         if !menu.entries.is_empty() {
             foot = foot.child(
                 rune::hairline(p.border_muted)
                     .key("popup-sep-footer")
                     .my(4.0)
-                    .mx(-MENU.inset),
+                    .mx(-menu.list_look().inset),
             );
         }
         for (idx, item) in footer.into_iter().enumerate() {
@@ -562,7 +562,7 @@ pub(super) fn build_inner(p: &Pal, menu: &Menu, params: BuildParams, hooks: &Bui
                 list.row(if !i.enabled { row } else if params.keeps_focus { row.preserve_focus_on_press(true) } else { takes_focus(row) });
             }
             Entry::Separator => {
-                let (line, h) = build_separator(p, menu.card, n);
+                let (line, h) = build_separator(p, menu.card, n, menu.list_look().inset);
                 list.other(line, h);
             }
             Entry::Group(title) => list.other(build_group_label(p, title, n), GROUP_H),

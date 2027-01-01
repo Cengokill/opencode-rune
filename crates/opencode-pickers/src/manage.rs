@@ -10,7 +10,7 @@ use std::rc::Rc;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::model_paint::{Event as PaintEvent, PaintTracker};
 use opencode_ui::palette::Pal;
-use opencode_ui::popover::{self as pop, MENU, Opt};
+use opencode_ui::popover::{self as pop, Opt};
 use opencode_ui::style::UI_MED;
 use opencode_ui::virtual_key::with_prefixed_key;
 use rune::{Cursor, DragHandler, El, EscapeBand, TextEdit, Tx, col, row, text};
@@ -449,7 +449,7 @@ fn provider_menu<S: ManageHost>(
         let pick_keys = keys.clone();
         pop::option_tx(
             p,
-            MENU,
+            opencode_ui::popup::menu_look(),
             Opt::new(key, label)
                 .role("menuitem")
                 .active(active == Some(idx)),
@@ -470,10 +470,9 @@ fn provider_menu<S: ManageHost>(
             }
         })
     };
-    let surface = pop::surface::<S>(
+    let surface = opencode_ui::popup::menu_surface::<S>(
         p,
-        MENU,
-        ui::menu_surface_key(provider),
+        &ui::menu_surface_key(provider),
         opencode_i18n::t!("common.moreOptions"),
     )
     .on_key(move |s: &mut S, ev, tx: &mut Tx| {
