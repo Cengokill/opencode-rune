@@ -270,11 +270,12 @@ fn speed_submenu_surface_face(p: &Pal, width: f32) -> El {
         .w(width)
         .padding(4.0)
         .radius(8.0);
-    let shell = if opencode_ui::glass::is_active() {
+    // Cengokill's fork: liquid glass.
+    let shell = opencode_ui::popup::menu_material(shell, p, 12.0, |shell| if opencode_ui::glass::is_active() {
         opencode_ui::glass::apply_menu(shell)
     } else {
         shell.fill(p.layer2).elevate(p.floating)
-    };
+    });
     shell
         .transition(Transition::none())
         .motion(Spring::NONE)

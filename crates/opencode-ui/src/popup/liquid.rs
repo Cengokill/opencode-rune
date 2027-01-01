@@ -11,13 +11,13 @@ const LOOK: popover::Look = popover::Look { inset: 6.0, row_radius: 10.0, ..MENU
 
 /// Whether menus are glass this frame: never while the setting is off (which also covers reduced
 /// transparency, contrast themes and the CPU canvas) or inside Focus Mode's own glass.
-fn wears() -> bool {
+pub fn menus_are_glass() -> bool {
     crate::style::glass() && !crate::glass::is_active()
 }
 
 /// `look` with the glass's rounder insets while menus are glass.
 pub(super) fn fit(look: popover::Look) -> popover::Look {
-    if wears() { popover::Look { inset: LOOK.inset, row_radius: LOOK.row_radius, ..look } } else { look }
+    if menus_are_glass() { popover::Look { inset: LOOK.inset, row_radius: LOOK.row_radius, ..look } } else { look }
 }
 
 /// The metrics a menu built by hand lays its rows out with.
@@ -25,15 +25,20 @@ pub fn menu_look() -> popover::Look {
     fit(MENU)
 }
 
+/// The corners of what a hand-built menu clips inside itself: the glass's, or `solid`.
+pub fn menu_radius(solid: f32) -> f32 {
+    if menus_are_glass() { LOOK.radius() } else { solid }
+}
+
 /// A menu surface built by hand: `el` in glass with `radius` corners, or `solid(el)` without.
 pub fn menu_material(el: El, p: &Pal, radius: f32, solid: impl FnOnce(El) -> El) -> El {
-    if wears() { material(el.radius(radius), p) } else { solid(el) }
+    if menus_are_glass() { material(el.radius(radius), p) } else { solid(el) }
 }
 
 /// [`popover::surface`] with [`MENU`]'s look, in glass while it's on. It takes presses on its own
 /// empty space, so they don't reach the dismiss layer under it.
 pub fn menu_surface<S: 'static>(p: &Pal, key: &str, label: &str) -> El {
-    if !wears() {
+    if !menus_are_glass() {
         return popover::surface::<S>(p, MENU, key, label);
     }
     let shell = col()

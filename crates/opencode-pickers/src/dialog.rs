@@ -209,11 +209,12 @@ fn dialog_inner(s: &dyn dialog_ops::DialogOps, p: &Pal, has_flyout: bool) -> El 
         .shrink()
         .min_h(0.0)
         .radius(LIST.radius());
-    let dlg = if opencode_ui::glass::is_active() {
+    // Cengokill's fork: liquid glass.
+    let dlg = opencode_ui::popup::menu_material(dlg, p, 16.0, |dlg| if opencode_ui::glass::is_active() {
         opencode_ui::glass::apply_menu(dlg)
     } else {
         dlg.fill(p.bg_base).elevate(p.overlay)
-    };
+    });
     s.wire_dialog(
         dlg.transition(Transition::none())
             .motion(Spring::NONE)

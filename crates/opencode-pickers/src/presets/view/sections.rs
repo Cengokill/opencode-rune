@@ -100,7 +100,8 @@ fn list_section_inner(
                     // The section bounds push the pinned heading out as the next one arrives.
                     // Keep the scroll anchor on the section's unpinned origin when starring.
                     let heading_row = row().key("heading").sticky_top(0.0);
-                    let heading_row = if opencode_ui::glass::is_active() {
+                    // Cengokill's fork: under liquid glass too, so the headings aren't opaque bands.
+                    let heading_row = if opencode_ui::glass::is_active() || opencode_ui::popup::menus_are_glass() {
                         heading_row
                             .fill(rune::Color::TRANSPARENT)
                             .stuck_shadow(rune::Shadow { inset: true, spread: 1.0e4, color: p.layer1.alpha(0.96), ..Default::default() })
