@@ -733,7 +733,8 @@ fn open_group_menu(s: &mut App, group_id: &str, at: rune::PopupAnchor, align: ru
     };
     let rows = move |s: &App| {
         let current = pins::state(s).doc.groups().find(|g| g.id == rows_id).map(|g| g.color);
-        let menu = Menu::new(t!("tabs.groups.color")).width(192.0).align(align).separator();
+        // 200, not 192: the glass's deeper inset would squeeze the colour swatches.
+        let menu = Menu::new(t!("tabs.groups.color")).width(200.0).align(align).separator();
         pins::AUTO_COLORS
             .into_iter()
             .fold(menu, |m, c| {
@@ -743,6 +744,7 @@ fn open_group_menu(s: &mut App, group_id: &str, at: rune::PopupAnchor, align: ru
             .separator()
             .item(Item::new("ungroup", t!("tabs.groups.ungroup")))
             .item(Item::new("unpin-group", t!("navigation.group.unpin")))
+            .liquid()
     };
     tx.instant();
     popup::open_with_field(s, t!("tabs.groups.name.placeholder"), &g.name, lead, rename, recolor, rows, at, tx, move |s: &mut App, picked, tx| {

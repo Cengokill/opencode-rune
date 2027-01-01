@@ -17,6 +17,7 @@ use crate::popover::{self, MENU};
 
 pub mod focus;
 mod keys;
+mod liquid;
 mod menu;
 pub mod native;
 mod rows;

@@ -355,6 +355,8 @@ pub struct Menu {
     /// actions) and clamp to viewport bounds.
     pub(super) max_h: MaxHeight,
     pub(super) look: Look,
+    /// Marked for liquid glass ([`Menu::liquid`]).
+    pub(super) liquid: bool,
     /// Which side of an element it opens on, flipping when it doesn't fit.
     pub(super) side: Side,
     /// Remembers the field focused as it opens, for its Edit items (`windows-menu.tsx`).
@@ -408,6 +410,7 @@ impl Menu {
             width: None,
             max_h: MaxHeight::Unbounded,
             look: Look::Menu,
+            liquid: false,
             side: Side::Bottom,
             remembers_focus: false,
             keep_focus: false,
@@ -423,7 +426,7 @@ impl Menu {
     }
 
     pub(super) fn list_look(&self) -> crate::popover::Look {
-        if self.card { super::CARD } else if self.select { super::SELECT } else { MENU }
+        if self.card { super::CARD } else if self.select { super::SELECT } else { self.base_look() }
     }
 
     pub(super) fn item_look(&self) -> crate::popover::Look {
@@ -432,7 +435,7 @@ impl Menu {
         } else if self.select {
             super::SELECT
         } else {
-            crate::popover::Look { pad_l: self.item_inset.unwrap_or(MENU.pad_l), pad_r: self.item_end.unwrap_or(MENU.pad_r), ..MENU }
+            crate::popover::Look { pad_l: self.item_inset.unwrap_or(MENU.pad_l), pad_r: self.item_end.unwrap_or(MENU.pad_r), ..self.base_look() }
         }
     }
 
@@ -442,7 +445,7 @@ impl Menu {
         } else if self.select {
             super::SELECT
         } else {
-            crate::popover::Look { pad_r: self.item_end.unwrap_or(MENU.pad_r), ..MENU }
+            crate::popover::Look { pad_r: self.item_end.unwrap_or(MENU.pad_r), ..self.base_look() }
         }
     }
 

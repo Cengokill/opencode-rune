@@ -111,7 +111,7 @@ mod ops {
     }
 }
 
-type MakeSurfaceFn = fn(&Pal, &str, &str, bool, bool) -> El;
+type MakeSurfaceFn = fn(&Pal, &str, &str, bool, bool, bool) -> El;
 type RowFn = fn(&Pal, popover::Look, Opt, usize, usize) -> El;
 type SwatchFn = fn(El, usize, usize) -> El;
 type StandardRootFn = fn(&Pal, &Menu, Option<usize>, Option<SubOpen>, f32) -> El;
@@ -325,8 +325,10 @@ fn make_surface<S: PopupHost + 'static>(
     label: &str,
     takes_keys: bool,
     watch_leave: bool,
+    liquid: bool,
 ) -> El {
-    let surface = popover::surface::<S>(p, MENU, name, label).on_pointer_move_local(
+    let shell = if liquid { super::liquid::surface::<S>(p, name, label) } else { popover::surface::<S>(p, MENU, name, label) };
+    let surface = shell.on_pointer_move_local(
         |s: &mut S, e: rune::PointerEvent, tx: &mut Tx| {
             moved(s, [e.window_x, e.window_y], tx);
         },
@@ -414,6 +416,7 @@ fn build_ops(
         menu.label.as_str(),
         takes_keys,
         watch_leave,
+        menu.wears_liquid(),
     );
     let footer = if !nested && let Some(host) = s {
         host.menu_footer(p, menu)

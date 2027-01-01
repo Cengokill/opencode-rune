@@ -97,7 +97,7 @@ pub(crate) fn open_menu(s: &mut App, g: Group, at: PopupAnchor, tx: &mut Tx) {
         menu = group_colors::swatches(menu.separator(), group_colors::color(s, &pr.id, &pr.directory));
     }
     tx.instant();
-    popup::open(s, menu, at, tx, move |s: &mut App, picked, tx| {
+    popup::open(s, menu.liquid(), at, tx, move |s: &mut App, picked, tx| {
         let Some(picked) = picked else { return };
         tx.instant();
         let before = (*s.route).clone();
