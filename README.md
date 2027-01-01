@@ -8,10 +8,7 @@ This repository is a fork of [anomalyco/opencode-rune](https://github.com/anomal
 
 It is open source, so take what is useful to you.
 
-<picture>
-  <source srcset="docs/assets/readme/session-dark.png" media="(prefers-color-scheme: dark)">
-  <img src="docs/assets/readme/session-light.png" alt="A session with vertical tabs grouped by project, a code block, the response time, the width slider and the context gauge">
-</picture>
+![A session with vertical tabs grouped by project, a code block, the response time, the width slider and the context gauge](docs/assets/readme/session-light.png)
 
 ## Installation
 
@@ -51,12 +48,12 @@ powershell -ExecutionPolicy Bypass -File scripts\offline.ps1
 - Long prompts fold from the top
 - Seasonal activity indicators on a few dates of the year, which can be turned off
 
-![Appearance settings with the Compositor theme, liquid glass and event animations](docs/assets/readme/appearance.png)
+![Appearance settings with the light Compositor theme and liquid glass](docs/assets/readme/appearance.png)
 
 ![Sidebar showing the seasonal activity indicator on running sessions](docs/assets/readme/seasonal.png)
 
 ### Achievements
-- 138 achievements in a progress tree, with ranks and points, counted on your computer only
+- 140 achievements in a progress tree, with ranks and points, counted on your computer only
 - Animated, clickable notification when you unlock one, with a choice of sounds
 
 ![Achievement tree with the notification of a newly unlocked achievement](docs/assets/readme/achievements.png)
@@ -92,7 +89,7 @@ On macOS or Linux, run `scripts/dev-fast.sh`. For a plain run, use `cargo run -p
 The screenshots above are rendered offscreen by the app itself, from its built-in sample data:
 
 ```powershell
-target\dev-fast\opencode-desktop.exe --scene achievements --size 1440x900 --scale 2 --theme dark --language en --snap achievements.png
+target\dev-fast\opencode-desktop.exe --scene achievements-toast --size 1440x900 --scale 2 --theme light --language en --at 1.5 --snap achievements.png
 ```
 
 ## Contributing
