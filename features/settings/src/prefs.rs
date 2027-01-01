@@ -416,6 +416,18 @@ impl Sounds {
         }
     }
 
+    /// `event` plays its default sound: no custom one, and the built-in of a fresh install.
+    pub fn is_default_sound(&self, event: &str) -> bool {
+        self.custom_file(event).is_none() && self.builtin(event) == Sounds::default().builtin(event)
+    }
+
+    /// Puts `event` back on its default sound, dropping its custom one.
+    pub fn reset_sound(&mut self, event: &str) {
+        let Some((_, of)) = SOUND_EVENTS.iter().find(|(name, _)| *name == event) else { return };
+        *of(self) = of(&mut Sounds::default()).take();
+        self.set_custom(event, None);
+    }
+
     /// The built-in sound id currently chosen for `event`, if any (the dropdown's value).
     pub fn builtin(&self, event: &str) -> Option<&str> {
         match event {
@@ -450,6 +462,53 @@ impl Sounds {
     /// The event named by a `custom:<event>` playback id, if it is one of the six.
     pub fn custom_id_event(id: &str) -> Option<&str> {
         id.strip_prefix("custom:").filter(|event| Self::custom_index(event).is_some())
+    }
+
+    /// The id the dropdown shows for `event`: its custom sound while one is set, else its
+    /// built-in sound (or `None`).
+    pub fn display_id(&self, event: &str) -> Option<&str> {
+        if self.custom_file(event).is_some() {
+            Self::custom_static_id(event)
+        } else {
+            self.builtin(event)
+        }
+    }
+
+    /// Whether `id` is a valid dropdown pick for `event`: a built-in sound, `none`, or the
+    /// event's own custom sound (never another event's).
+    pub fn is_sound_choice(event: &str, id: &str) -> bool {
+        id == "none" || SOUNDS.iter().any(|(clip, _)| *clip == id) || Self::custom_static_id(event) == Some(id)
+    }
+
+    /// Applies a dropdown pick for `event`. A custom pick keeps the custom sound (and the
+    /// built-in underneath); any other pick replaces the custom sound with the built-in chosen
+    /// (or none), so the dropdown always shows what plays. Unknown ids change nothing.
+    /// Returns whether the pick was applied.
+    pub fn apply_sound_choice(&mut self, event: &str, id: &str) -> bool {
+        if Some(id) == Self::custom_static_id(event) {
+            return self.custom_file(event).is_some();
+        }
+        if !Self::is_sound_choice(event, id) {
+            return false;
+        }
+        let Some((_, of)) = SOUND_EVENTS.iter().find(|(name, _)| *name == event) else {
+            return false;
+        };
+        *of(self) = (id != "none").then(|| id.to_owned());
+        self.set_custom(event, None);
+        true
+    }
+
+    /// The dropdown's options for `event`: its custom sound first (labelled by file name)
+    /// while one is set, then `none`, then every built-in sound.
+    pub fn sound_options(sounds: &Sounds, event: &str) -> Vec<(String, String)> {
+        let mut options = Vec::with_capacity(SOUNDS.len() + 2);
+        if let (Some(id), Some(file)) = (Self::custom_static_id(event), sounds.custom_file(event)) {
+            options.push((id.to_owned(), short_file_name(file)));
+        }
+        options.push(("none".to_owned(), opencode_i18n::I18N.text(opencode_i18n::key!("sound.option.none")).to_owned()));
+        options.extend(SOUNDS.iter().map(|(id, label)| ((*id).to_owned(), opencode_i18n::I18N.text(*label).to_owned())));
+        options
     }
 
     /// The volume an achievement's sound plays at: the slider's, or the discreet display's own.
@@ -520,6 +579,21 @@ impl Sounds {
         let (mut now, mut usual) = (self.clone(), Sounds::default());
         SOUND_EVENTS.iter().any(|(_, of)| of(&mut now).is_some() && of(&mut now) != of(&mut usual))
     }
+}
+
+/// The longest file name the sounds' dropdown shows, in characters.
+const SHOWN_NAME_CHARS: usize = 40;
+
+/// `name` with its middle cut out when it is too long for the dropdown; its end, and so its
+/// extension, stays.
+fn short_file_name(name: &str) -> String {
+    let len = name.chars().count();
+    if len <= SHOWN_NAME_CHARS {
+        return name.to_owned();
+    }
+    const TAIL: usize = 12;
+    let head = name.chars().take(SHOWN_NAME_CHARS - TAIL - 1);
+    head.chain(std::iter::once('…')).chain(name.chars().skip(len - TAIL)).collect()
 }
 
 #[cfg(test)]

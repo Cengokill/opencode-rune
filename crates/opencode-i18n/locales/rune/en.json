@@ -602,6 +602,7 @@
   "rune.settings.sounds.browse": "Browse…",
   "rune.settings.sounds.listen": "Listen",
   "rune.settings.sounds.removeCustom": "Remove custom sound",
+  "rune.settings.sounds.reset": "Reset to default",
   "rune.settings.sounds.builtin": "Built-in sound: {{name}}",
   "rune.settings.sounds.custom": "Custom sound: {{file}}",
   "rune.settings.sounds.pickerTitle": "Choose a sound file",
