@@ -14,10 +14,12 @@ mod win {
     const SND_ASYNC: u32 = 0x0001;
     const SND_NODEFAULT: u32 = 0x0002;
     const SND_MEMORY: u32 = 0x0004;
-    /// Longest clip (the fork's `finale-02.wav`, 194,084 B) is 2.2 s at 44.1 kHz mono.
+    /// Packed clips finish well before this. Custom clips keep the buffer until their WAV ends.
     const SOFT_TRIM_AFTER: Duration = Duration::from_secs(5);
+    /// Extra time after the parsed duration so `PlaySoundW` can finish the last samples.
+    const TRIM_SLACK: Duration = Duration::from_millis(250);
 
-    type ActiveSound = (Box<[u8]>, Instant);
+    type ActiveSound = (Box<[u8]>, Instant, Duration);
 
     static ACTIVE: Mutex<Option<ActiveSound>> = Mutex::new(None);
     static ACTIVE_BYTES: AtomicUsize = AtomicUsize::new(0);
@@ -40,13 +42,14 @@ mod win {
         play_wav(bytes, percent);
     }
 
-    /// Plays a 16-bit PCM WAV already in memory.
-    pub fn play_wav(bytes: Box<[u8]>, percent: u8) {
+    /// Plays a 16-bit PCM WAV already in memory. `false` when `PlaySoundW` refuses the buffer.
+    pub fn play_wav(bytes: Box<[u8]>, percent: u8) -> bool {
         let bytes = super::super::fork::scaled(&bytes, percent).map_or(bytes, Vec::into_boxed_slice);
         let len = bytes.len();
         let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
-        let prev = active.replace((bytes, Instant::now()));
-        let ptr: *const u16 = active.as_ref().map_or(std::ptr::null(), |(buf, _)| buf.as_ptr().cast());
+        let duration = wav_duration(&bytes).unwrap_or(SOFT_TRIM_AFTER);
+        let prev = active.replace((bytes, Instant::now(), duration));
+        let ptr: *const u16 = active.as_ref().map_or(std::ptr::null(), |(buf, _, _)| buf.as_ptr().cast());
         // SAFETY: `ptr` borrows the non-empty heap WAV already moved into `ACTIVE`, `prev` stays
         // alive until `PlaySoundW` succeeds or `stop_sound()` returns `true` (else restored), and
         // `ACTIVE` stays locked until the call completes. Null module is valid for `SND_MEMORY`.
@@ -69,13 +72,21 @@ mod win {
         drop(active);
         drop(drop_prev);
         drop(rejected);
+        ok
     }
 
     /// Evicts the retained buffer only after `PlaySoundW` stops playback (`!= 0`).
     pub fn trim(force: bool) {
         if ACTIVE_BYTES.load(Ordering::Acquire) == 0 { return; }
         let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
-        if !active.as_ref().is_some_and(|(_, at)| force || at.elapsed() >= SOFT_TRIM_AFTER) { return; }
+        if !active.as_ref().is_some_and(|(_, at, duration)| {
+            let finished = at.elapsed() >= *duration + TRIM_SLACK;
+            // Never cut a clip that is still playing. Rest (`force`) may evict as soon as it
+            // ends; the active sweep still waits out `SOFT_TRIM_AFTER` for packed clips.
+            finished && (force || at.elapsed() >= SOFT_TRIM_AFTER)
+        }) {
+            return;
+        }
         if !stop_sound() { return; }
         ACTIVE_BYTES.store(0, Ordering::Release);
         let prev = active.take();
@@ -85,6 +96,24 @@ mod win {
 
     #[cfg(feature = "perf-monitor")]
     pub fn estimated_bytes() -> usize { ACTIVE_BYTES.load(Ordering::Relaxed) }
+
+    /// Duration of a canonical 16-bit PCM WAV, ignoring any silence tail after the `data` chunk.
+    fn wav_duration(wav: &[u8]) -> Option<Duration> {
+        let channels = u16::from_le_bytes(wav.get(22..24)?.try_into().ok()?);
+        let sample_rate = u32::from_le_bytes(wav.get(24..28)?.try_into().ok()?);
+        let bits = u16::from_le_bytes(wav.get(34..36)?.try_into().ok()?);
+        let data_len = u32::from_le_bytes(wav.get(40..44)?.try_into().ok()?) as usize;
+        if wav.get(0..4)? != b"RIFF" || wav.get(8..12)? != b"WAVE" || wav.get(36..40)? != b"data" {
+            return None;
+        }
+        if channels == 0 || sample_rate == 0 || bits != 16 || data_len == 0 {
+            return None;
+        }
+        let frame_bytes = usize::from(channels).checked_mul(2)?;
+        let frames = data_len / frame_bytes;
+        let nanos = (frames as u128).saturating_mul(1_000_000_000) / u128::from(sample_rate);
+        Some(Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX)))
+    }
 }
 
 /// The page's own audio, from the clip served beside it.
@@ -115,10 +144,6 @@ mod web {
         }
     }
 
-    /// Custom sounds are a native desktop feature.
-    pub fn play_wav(_: Box<[u8]>, _: u8) {}
-    /// Custom sounds are a native desktop feature.
-    pub fn play_file(_: &std::path::Path, _: u8) {}
 }
 
 #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
@@ -296,7 +321,7 @@ mod unix {
     }
 
     /// Custom WAV bytes are written to disk first; this host plays files.
-    pub fn play_wav(_: Box<[u8]>, _: u8) {}
+    pub fn play_wav(_: Box<[u8]>, _: u8) -> bool { false }
 
     /// Decodes clip `idx` transiently and writes it to `path` atomically via a sibling temp file
     /// and `rename`, retaining zero persistent heap bytes once written (or when already cached).
@@ -507,6 +532,6 @@ pub use win::{play, play_wav, trim};
 #[cfg(all(target_os = "windows", feature = "perf-monitor"))]
 pub use win::estimated_bytes;
 #[cfg(target_arch = "wasm32")]
-pub use web::{play, play_file, play_wav};
+pub use web::play;
 #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
 pub use unix::{play, play_file, play_wav};

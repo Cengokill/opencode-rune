@@ -13,7 +13,7 @@ pub fn play_at(id: &str, percent: u8) {
         return;
     }
     if let Some(event) = crate::settings::Sounds::custom_id_event(id) {
-        super::custom::play(event, percent.min(100));
+        let _ = super::custom::play(event, percent.min(100), None);
         return;
     }
     let Some(idx) = clip_ids().position(|clip| clip == id) else { return };

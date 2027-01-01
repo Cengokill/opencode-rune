@@ -313,9 +313,7 @@ impl SettingsHost for App {
         // Each event's sound follows its own volume (Cengokill's fork).
         let percent = self.settings.sounds.percent(event);
         if crate::settings::Sounds::custom_id_event(id).is_some() {
-            if let Some(play) = crate::sounds::clip_for(&self.settings.sounds, event) {
-                crate::sounds::play_at(play, percent);
-            }
+            crate::sounds::play_event(&self.settings.sounds, event);
             return;
         }
         crate::sounds::play_at(id, percent);
@@ -329,6 +327,19 @@ impl SettingsHost for App {
         crate::sounds::import_bytes(event, name, bytes)?;
         crate::achievements::report::did(self, "sonperso");
         Ok(())
+    }
+
+    fn begin_custom_sound_import(&mut self, event: &str, name: &str, bytes: Vec<u8>) -> Result<(), CustomSoundError> {
+        let waker = (*self.waker).clone();
+        crate::sounds::start_import(event, name, bytes, waker)
+    }
+
+    fn take_custom_sound_import(&mut self) -> Option<(String, String, Result<(), CustomSoundError>)> {
+        let done = crate::sounds::take_import()?;
+        if done.result.is_ok() {
+            crate::achievements::report::did(self, "sonperso");
+        }
+        Some((done.event, done.name, done.result))
     }
 
     fn clear_custom_sound_file(&mut self, event: &str) {

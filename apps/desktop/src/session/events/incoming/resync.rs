@@ -488,7 +488,7 @@ fn execute_effects(s: &mut App, mut tx: Option<&mut Tx>, effects: Vec<Effect<Gap
             Effect::ReconcileAlerts { server, baseline, pending_min_epoch } => {
                 reconcile_alerts(s, &server, baseline, pending_min_epoch);
             }
-            Effect::PlaySound((clip, percent)) => crate::sounds::play_at(&clip, percent),
+            Effect::PlaySound((clip, percent)) => crate::sounds::play_alert_clip(&s.settings.sounds, &clip, percent),
             Effect::ArmTimeoutWake { delay } => {
                 if let Some(tx) = tx.as_deref_mut() {
                     tx.wake_after_key(RESYNC_TIMEOUT_WAKE_KEY, delay);

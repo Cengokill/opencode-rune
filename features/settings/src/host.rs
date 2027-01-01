@@ -242,6 +242,14 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn import_custom_sound(&mut self, _event: &str, _name: &str, _bytes: &[u8]) -> Result<(), crate::prefs::CustomSoundError> {
         Err(crate::prefs::CustomSoundError::Unreadable)
     }
+    /// Starts a custom-sound import. Desktop hosts decode off the UI thread and finish later.
+    fn begin_custom_sound_import(&mut self, event: &str, name: &str, bytes: Vec<u8>) -> Result<(), crate::prefs::CustomSoundError> {
+        self.import_custom_sound(event, name, &bytes)
+    }
+    /// A finished background import: event, original file name, and the write result.
+    fn take_custom_sound_import(&mut self) -> Option<(String, String, Result<(), crate::prefs::CustomSoundError>)> {
+        None
+    }
     /// Removes the cached custom sound file of `event`, if any.
     fn clear_custom_sound_file(&mut self, _event: &str) {}
     /// Requests browser notification permission from an explicit user gesture when a notification

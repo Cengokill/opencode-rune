@@ -193,9 +193,7 @@ pub fn deliver(app: &mut App, plugin: &Rc<str>, req: NotifyRequest) {
     }
     if req.sound && app.persists() {
         let event = if is_error { "errors" } else { "agent" };
-        if let Some((clip, percent)) = crate::sounds::alert(&app.settings.sounds, event) {
-            crate::sounds::play_at(clip, percent);
-        }
+        crate::sounds::play_event(&app.settings.sounds, event);
     }
     #[cfg(not(target_arch = "wasm32"))]
     {

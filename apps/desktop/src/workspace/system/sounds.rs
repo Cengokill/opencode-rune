@@ -30,7 +30,8 @@ pub fn alert<'a>(sounds: &'a crate::settings::Sounds, event: &str) -> Option<Ale
     Some((clip_for(sounds, event)?, sounds.percent(event)))
 }
 
-/// Evicts the single retained decoded Windows playback buffer (`<= 163,884 B`).
+/// Evicts the single retained decoded Windows playback buffer (packed clips, or a custom WAV of
+/// at most `custom::MAX_CUSTOM_WAV_BYTES` plus the 128 KiB silence tail).
 #[cfg(target_os = "windows")]
 pub(crate) fn trim_decoded(force: bool) { platform::trim(force); }
 
@@ -104,7 +105,11 @@ pub fn event(app: &App, e: &crate::events::StreamEvent, sid: &str) {
     if !fresh_exec || !fresh_turn || crate::windows::focused_window_shows_session(app, &alert_session) {
         return;
     }
-    play_at(id.0, id.1);
+    if let Some(event) = crate::settings::Sounds::custom_id_event(id.0) {
+        play_event(&app.settings.sounds, event);
+    } else {
+        play_at(id.0, id.1);
+    }
 }
 
 /// Priority ordering when settling multiple alerts after a sleep/unfocus resync
@@ -321,4 +326,33 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
 
 mod custom;
 mod platform;
-pub use custom::{clip_for, import_bytes, remove_file};
+pub use custom::{clip_for, import_bytes, remove_file, start_import, take_import};
+
+/// Plays `event`'s cached custom clip. `false` when it cannot be played.
+pub fn play_custom(event: &str, percent: u8, fallback: Option<&str>) -> bool {
+    custom::play(event, percent, fallback)
+}
+
+/// Plays `event`'s custom cache when it is ready, and the dropdown clip when that play fails.
+pub fn play_event(sounds: &crate::settings::Sounds, event: &str) {
+    let percent = sounds.percent(event);
+    let Some(id) = clip_for(sounds, event) else { return };
+    if crate::settings::Sounds::custom_id_event(id).is_some() {
+        if !custom::play(event, percent, sounds.builtin(event))
+            && let Some(builtin) = sounds.builtin(event)
+        {
+            play_at(builtin, percent);
+        }
+        return;
+    }
+    play_at(id, percent);
+}
+
+/// Plays a resync clip, falling back to the dropdown sound when a custom cache fails.
+pub fn play_alert_clip(sounds: &crate::settings::Sounds, clip: &str, percent: u8) {
+    if let Some(event) = crate::settings::Sounds::custom_id_event(clip) {
+        play_event(sounds, event);
+    } else {
+        play_at(clip, percent);
+    }
+}

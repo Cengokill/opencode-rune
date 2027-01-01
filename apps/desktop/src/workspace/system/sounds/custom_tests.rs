@@ -43,3 +43,28 @@ fn import_rejects_bad_format_and_oversize_before_writing() {
 fn undecodable_bytes_are_refused() {
     assert_eq!(import_bytes("agent", "clip.mp3", b"not audio"), Err(CustomSoundError::Undecodable));
 }
+
+#[test]
+fn six_channel_frames_downmix_to_stereo() {
+    let samples = [0.2, -0.2, 0.4, 0.0, 0.1, -0.1];
+    let mixed = downmix_stereo(&samples, 6);
+    assert_eq!(mixed.len(), 2);
+    assert!(mixed[0] > mixed[1]);
+}
+
+#[test]
+fn a_size_only_cache_file_is_not_ready() {
+    let path = std::env::temp_dir().join("opencode-custom-sound-not-wav.bin");
+    std::fs::write(&path, [0u8; 64]).unwrap();
+    assert!(!readable_wav(&path));
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn a_canonical_stereo_wav_header_is_ready() {
+    let wav = pcm16_wav(44_100, 2, &[0.0, 0.0, 0.1, -0.1]).unwrap();
+    let path = std::env::temp_dir().join("opencode-custom-sound-ready.wav");
+    std::fs::write(&path, wav).unwrap();
+    assert!(readable_wav(&path));
+    std::fs::remove_file(&path).ok();
+}

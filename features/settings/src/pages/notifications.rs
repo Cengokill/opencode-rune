@@ -66,9 +66,13 @@ fn set_sound(s: &mut dyn SettingsHost, event: &'static str, id: &str) {
     if !prefs::Sounds::is_sound_choice(event, id) {
         return;
     }
+    let replacing_custom = s.settings().sounds.has_custom(event) && prefs::Sounds::custom_static_id(event) != Some(id);
     change_settings(s, |x| {
         x.sounds.apply_sound_choice(event, id);
     });
+    if replacing_custom {
+        s.clear_custom_sound_file(event);
+    }
     if s.settings().sounds.display_id(event) == Some(id) {
         s.play_sound(event, id);
     }
@@ -396,12 +400,22 @@ fn apply_custom(s: &mut dyn SettingsHost, event: &str, handle: rune::FileHandle)
         toast_custom_error(s, err);
         return;
     }
-    if let Err(err) = s.import_custom_sound(event, &name, &bytes) {
+    if let Err(err) = s.begin_custom_sound_import(event, &name, bytes) {
         toast_custom_error(s, err);
-        return;
     }
-    change_settings(s, |x| x.sounds.set_custom(event, Some(name)));
-    s.play_sound(event, &prefs::Sounds::custom_id(event));
+}
+
+/// Applies a finished background import: persist the custom name, or toast the refusal.
+pub fn poll_custom_import(s: &mut dyn SettingsHost) -> bool {
+    let Some((event, name, result)) = s.take_custom_sound_import() else { return false };
+    match result {
+        Ok(()) => {
+            change_settings(s, |x| x.sounds.set_custom(&event, Some(name)));
+            s.play_sound(&event, &prefs::Sounds::custom_id(&event));
+        }
+        Err(err) => toast_custom_error(s, err),
+    }
+    true
 }
 
 fn remove_custom(s: &mut dyn SettingsHost, event: &str) {
