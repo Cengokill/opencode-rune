@@ -106,7 +106,6 @@ struct SystemHost {
 
 impl sys_binding::Service for SystemHost {
     fn copy_text(&self, _ctx: &mut HostCtx<'_>, text: String) -> JsResult<()> {
-        super::require_active_server(self.half.server.as_deref(), "System.CopyText")?;
         cx::ask(&self.half.id, Request::CopyText(text));
         Ok(())
     }
@@ -116,8 +115,6 @@ impl sys_binding::Service for SystemHost {
         _ctx: &mut HostCtx<'_>,
         done: TypedCompleter<Data>,
     ) -> JsResult<()> {
-        super::require_active_server(self.half.server.as_deref(), "System.ClipboardImageAsync")?;
-        self.half.require(spec::Capability::ClipboardRead, "System.ClipboardImageAsync")?;
         if cx::with_app(|_| ()).is_none() {
             return Err(JsError::runtime("System.ClipboardImageAsync needs a window"));
         }
@@ -130,8 +127,6 @@ impl sys_binding::Service for SystemHost {
         _ctx: &mut HostCtx<'_>,
         done: TypedCompleter<Option<String>>,
     ) -> JsResult<()> {
-        super::require_active_server(self.half.server.as_deref(), "System.ClipboardTextAsync")?;
-        self.half.require(spec::Capability::ClipboardRead, "System.ClipboardTextAsync")?;
         if cx::with_app(|_| ()).is_none() {
             return Err(JsError::runtime("System.ClipboardTextAsync needs a window"));
         }
@@ -140,15 +135,11 @@ impl sys_binding::Service for SystemHost {
     }
 
     fn open_external(&self, _ctx: &mut HostCtx<'_>, url: String) -> JsResult<()> {
-        super::require_active_server(self.half.server.as_deref(), "System.OpenExternal")?;
         cx::ask(&self.half.id, Request::OpenExternal(url));
         Ok(())
     }
 
     fn reveal(&self, _ctx: &mut HostCtx<'_>, path: String) -> JsResult<()> {
-        if !super::can_reveal_for_origin(self.half.server.as_deref()) {
-            return Err(JsError::runtime("System.Reveal: remote plugins cannot reveal local paths"));
-        }
         cx::ask(&self.half.id, Request::Reveal(path));
         Ok(())
     }
@@ -174,11 +165,11 @@ impl sys_binding::Service for SystemHost {
     }
 
     fn open_path(&self, _ctx: &mut HostCtx<'_>, path: String) -> JsResult<bool> {
-        if self.half.server.is_some() {
-            return Err(JsError::runtime("System.OpenPath: remote plugins cannot open local paths"));
-        }
-        self.half.require(spec::Capability::WorkspaceWrite, "System.OpenPath")?;
-        Ok(open_confined_path(&self.half.id, &path))
+        let owner = opencode_plugin_runtime::sources::secret_owner(
+            &self.half.id,
+            self.half.server.as_deref(),
+        );
+        Ok(open_confined_path(&owner, &path))
     }
 }
 
@@ -203,17 +194,14 @@ impl app_binding::Service for AppHost {
     }
 
     fn arg(&self, _ctx: &mut HostCtx<'_>, name: String) -> JsResult<Option<String>> {
-        if self.vmx.half.server.is_some() { return Ok(None); }
         Ok(crate::arg(&format!("--{name}")))
     }
 
     fn logs_dir(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Option<String>> {
-        if self.vmx.half.server.is_some() { return Ok(None); }
         Ok(crate::dirs::data().map(|d| d.join("logs").display().to_string()))
     }
 
     fn downloads_dir(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Option<String>> {
-        if self.vmx.half.server.is_some() { return Ok(None); }
         Ok(crate::dirs::downloads().map(|d| d.display().to_string()))
     }
 
@@ -224,7 +212,6 @@ impl app_binding::Service for AppHost {
     }
 
     fn cli_command(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Encoded<Option<spec::CliCommand>>> {
-        if self.vmx.half.server.is_some() { return Ok(Encoded::Value(None)); }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(mut argv) = crate::servers::sidecar::cached_cli_command() else {
@@ -295,16 +282,7 @@ impl app_binding::Service for AppHost {
 
     fn route(&self, _ctx: &mut HostCtx<'_>) -> JsResult<Encoded<spec::RouteInfo>> {
         cx::read(cx::Dep::Route);
-        let origin = self.vmx.half.server.as_deref();
-        super::with_app("App.Route", |app| {
-            let mut info = current_route_info(app);
-            if let Some(orig) = origin
-                && info.server.as_deref().is_some_and(|s| !super::session_peer::origin_matches_key(orig, &super::session_peer::resolve_server_key(s)))
-            {
-                info = spec::RouteInfo { kind: "home".to_owned(), server: None, session_id: None, directory: None, settings_page: None };
-            }
-            Ok(info.into())
-        })
+        super::with_app("App.Route", |app| Ok(current_route_info(app).into()))
     }
 
     fn set_badge(&self, _ctx: &mut HostCtx<'_>, count: Option<i64>) -> JsResult<()> {

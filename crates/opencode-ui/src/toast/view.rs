@@ -1,13 +1,16 @@
 //! Rendering for the toast notification stack (`Toast.Region` / `.toast-v2`), composer/dock
 //! clearance placement, card chrome, and action buttons.
 
+use std::borrow::Cow;
+
 use crate::focus::FocusExt as _;
 use crate::palette::{Elevate as _, Pal};
+use crate::virtual_key::format_index_key;
 use rune::{
     Anim, Color, Edge, El, Icon, Shadow, Spring, SpringPair, TextStyle, Transition, Tx, col, el,
     icon, row, spacer, text,
 };
-use super::state::dismiss_id;
+use super::state::{dismiss_id, sync_wake};
 use super::{
     CONTENT_FADE, ComposerClearance, Entry, FADE, MOVE, STACK, ToastAction, ToastButton, ToastHost,
 };
@@ -47,7 +50,7 @@ fn stack_shell(w: f32) -> El {
         // When the last toast leaves, its parent carries the exit instead of the card.
         .transition(presence_transition())
         .role("region")
-        .label("Notifications alt+T")
+        .label_static("Notifications alt+T")
         .w(w)
         .focusable(true)
         .tab_index(-1)
@@ -115,17 +118,21 @@ fn place_toast_card(
 fn finish_toast_stack(
     stack: El,
     narrow: bool,
+    width: f32,
     w: f32,
     reach: f32,
     clearance: ComposerClearance,
 ) -> El {
+    let rtl = opencode_i18n::direction() == opencode_i18n::Direction::Rtl;
     let bottom = if narrow {
-        narrow_bottom(clearance, w, reach)
+        clearance_bottom(clearance, 16.0, 16.0, w, reach)
+    } else if width > 600.0 && crate::glass::is_active() {
+        let left = if rtl { 32.0 } else { width - 32.0 - w };
+        clearance_bottom(clearance, 32.0, left, w, reach)
     } else {
-        48.0
+        32.0
     };
     let stack = stack.h(reach.max(1.0));
-    let rtl = opencode_i18n::direction() == opencode_i18n::Direction::Rtl;
     let pinned = if narrow {
         stack.pin(Some(16.0), None, None, Some(bottom))
     } else if rtl {
@@ -300,6 +307,7 @@ fn view_ops(s: &dyn ops::ViewOps, p: &Pal) -> Option<El> {
     Some(finish_toast_stack(
         stack,
         narrow,
+        width,
         w,
         reach,
         s.composer_clearance(),
@@ -310,6 +318,16 @@ fn view_ops(s: &dyn ops::ViewOps, p: &Pal) -> Option<El> {
 /// At 600 pt or narrower the stack spans the window with 16 pt margins. Only there do we
 /// lift it above the composer so the full-width toast doesn't block Send.
 pub fn view<S: ToastHost>(s: &S, p: &Pal) -> Option<El> {
+    #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
+    {
+        view_ops(s, p)
+    }
+    #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+    super::split::view(s, p)
+}
+
+#[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+pub(super) fn view_ready<S: ToastHost>(s: &S, p: &Pal) -> Option<El> {
     view_ops(s, p)
 }
 
@@ -322,8 +340,7 @@ fn rect_top(r: [f32; 4]) -> f32 {
 }
 
 #[inline(never)]
-fn narrow_bottom(clearance: ComposerClearance, w: f32, reach: f32) -> f32 {
-    let base = 16.0;
+fn clearance_bottom(clearance: ComposerClearance, base: f32, left_offset: f32, w: f32, reach: f32) -> f32 {
     if clearance == ComposerClearance::None {
         return base;
     }
@@ -333,7 +350,7 @@ fn narrow_bottom(clearance: ComposerClearance, w: f32, reach: f32) -> f32 {
     let Some([cx, cy, cw, ch]) = rune::memo::layout_with("composer", rect_identity) else {
         return base;
     };
-    let left = wx + 16.0;
+    let left = wx + left_offset;
     if left >= cx + cw || left + w <= cx {
         return base;
     }
@@ -366,6 +383,9 @@ fn close_button_face(p: &Pal) -> El {
         .hover(p.hover)
         .press(p.pressed)
         .focus_inset(p)
+        // A click leaves focus where it was (the composer): the button leaves with its toast,
+        // and focus taken by it, or by the stack around it, would fall to an unrelated control.
+        .preserve_focus_on_press(true)
         .hover_group()
         // `icon-muted` at rest, `icon-base` under the pointer.
         .child(icon(&CLOSE, 16.0).color(p.icon_muted))
@@ -383,7 +403,7 @@ fn card_lead_el(p: &Pal, loading: bool, glyph: Option<&'static Icon>) -> Option<
     if loading {
         Some(
             el().key("toast-icon").w(16.0).h(20.0).center().child(
-                rune_kit::Loader::new()
+                crate::widgets::loader()
                     .size(14.0)
                     .build(&crate::palette::kit(p)),
             ),
@@ -408,11 +428,11 @@ fn assemble_one_line_body(
     action_btn: El,
     close: El,
 ) -> El {
-    let title = text(title.to_owned())
+    let title = text(title)
         .key("toast-title")
         .font(TITLE)
         .color(p.text)
-        .help_when_truncated(title.to_owned())
+        .help_when_truncated(title)
         .truncate()
         .grow(1.0)
         .shrink()
@@ -454,7 +474,7 @@ fn assemble_card_body(
         .min_w(0.0)
         .gap(4.0)
         .child(
-            text(title.to_owned())
+            text(title)
                 .key("toast-title")
                 .font(TITLE)
                 .color(p.text)
@@ -462,7 +482,7 @@ fn assemble_card_body(
                 .w_full(),
         )
         .children(description.map(|desc| {
-            text(desc.to_owned())
+            text(desc)
                 .key("toast-description")
                 .font(desc_font)
                 .color(p.muted)
@@ -477,10 +497,10 @@ fn assemble_card_body(
                 .pl(9.0)
                 .py(1.0)
                 .border_sides([0.0, 0.0, 0.0, 2.0], p.border)
-                .child(text(q.to_owned()).font(DESC).color(p.text).wrap_anywhere().w_full())
+                .child(text(q).font(DESC).color(p.text).wrap_anywhere().w_full())
         }))
         .children(next.map(|n| {
-            text(n.to_owned())
+            text(n)
                 .key("toast-next")
                 .font(DESC)
                 .color(p.muted)
@@ -528,6 +548,7 @@ fn card<S: ToastHost>(s: &S, p: &Pal, entry: &Entry<S::CustomAction>, content_sh
         dismiss_id(s, id);
         // `ToastOptions.onDismiss`: the person closed it.
         s.on_dismissed(id, tx);
+        sync_wake(s, tx);
         tx.animated();
     });
     // Cengokill's fork: a toast that draws its own card (an achievement earned).
@@ -592,18 +613,20 @@ fn card<S: ToastHost>(s: &S, p: &Pal, entry: &Entry<S::CustomAction>, content_sh
 fn frame_base(p: &Pal, title: &str, body: El, progress: Option<f32>) -> El {
     // A group named by its title: what it says reaches a reader once, through the announcement
     // `show` makes, not as a live region that also reads its buttons as part of the message.
-    let card = col()
-        .role("group")
-        .label(title.to_owned())
-        .radius(crate::style::r(8.0))
-        .fill(p.layer1)
-        .elevate(p.floating)
+    // Cengokill's fork: the theme's corners.
+    let base = col().role("group").label(title).radius(crate::style::r(8.0));
+    let shell = if crate::glass::is_active() {
+        crate::glass::apply(base, crate::glass::GlassTier::Popover)
+    } else {
+        base.fill(p.layer1).elevate(p.floating)
+    };
+    let card = shell
         .transition(Transition::none())
         .motion(Spring::NONE)
         .child(body)
         .children(progress.map(|fraction| progress_bar(p, title, fraction)));
     // Cengokill's fork (`glass.css`'s `.toast-v2`).
-    crate::style::glass_surface(card, p.layer1, crate::style::GLASS_FILL)
+    if crate::glass::is_active() { card } else { crate::style::glass_surface(card, p.layer1, crate::style::GLASS_FILL) }
 }
 
 /// The card's surface around `body`; each layout sets its own padding.
@@ -612,7 +635,7 @@ fn frame<S: ToastHost>(p: &Pal, entry: &Entry<S::CustomAction>, body: El) -> El 
     // Cengokill's fork: a toast can do something when pressed (an achievement opens its page).
     let (id, Some(action)) = (entry.id, entry.press.clone()) else {
         // Nothing to do, but the press must not reach what is under the toast.
-        return card.on_press(|_: &mut S| {});
+        return card.on_background_press(|_: &mut S| {});
     };
     card.hover(p.hover).press(p.pressed).hover_motion(INSTANT, INSTANT).on_press(move |s: &mut S, tx: &mut Tx| s.on_custom_action(id, action.clone(), tx))
 }
@@ -622,7 +645,6 @@ fn frame<S: ToastHost>(p: &Pal, entry: &Entry<S::CustomAction>, body: El) -> El 
 /// (`ui.progressCircle`): the kit's active border barely shows on the dark toast.
 #[inline(never)]
 fn progress_bar(p: &Pal, title: &str, fraction: f32) -> El {
-    let k = crate::palette::kit(p);
     let clamped = if fraction.is_nan() || fraction <= 0.0 {
         0.0
     } else {
@@ -635,15 +657,16 @@ fn progress_bar(p: &Pal, title: &str, fraction: f32) -> El {
         .w_frac(clamped)
         .fill(p.icon)
         .a11y_hidden();
+    let track_fill = if crate::glass::is_active() { p.layer2 } else { crate::palette::kit(p).c.surface_base };
     let track = row()
         .key("toast-progress")
         .role("progressbar")
-        .label(title.to_owned())
+        .label(title)
         .range_value(percent, 0.0, 100.0)
         .a11y_value(opencode_i18n::percent(f64::from(clamped)))
         .pin(Some(0.0), None, Some(0.0), Some(0.0))
         .h(3.0)
-        .fill(k.c.surface_base)
+        .fill(track_fill)
         .child(fill);
     el().key("toast-progress-clip")
         .role("none")
@@ -653,11 +676,12 @@ fn progress_bar(p: &Pal, title: &str, fraction: f32) -> El {
 }
 
 #[inline(never)]
-fn toast_button_face(p: &Pal, key: String, label: String, secondary: bool) -> El {
+fn toast_button_face(p: &Pal, key: &str, label: Cow<'_, str>, secondary: bool) -> El {
+    let text_el = text(&*label).font(TITLE).color(p.text);
     let base = row()
         .key(key)
         .role("button")
-        .label(label.clone())
+        .label(label.into_owned())
         .h(24.0)
         .px(9.0)
         .radius(crate::style::r(4.0))
@@ -671,7 +695,7 @@ fn toast_button_face(p: &Pal, key: String, label: String, secondary: bool) -> El
         .hover(p.hover)
         .press(p.pressed)
         .focus_inset(p)
-        .child(text(label).font(TITLE).color(p.text))
+        .child(text_el)
 }
 
 fn action_button<S: ToastHost>(
@@ -681,18 +705,18 @@ fn action_button<S: ToastHost>(
     action: &ToastAction<S::CustomAction>,
 ) -> El {
     let (key, label) = match action {
-        ToastAction::Reveal(label, _) => ("toast-reveal", label.clone()),
+        ToastAction::Reveal(label, _) => ("toast-reveal", Cow::Borrowed(label.as_str())),
         ToastAction::CopyDetails(_) => (
             "toast-copy-details",
-            opencode_i18n::t!("rune.error.copyDetails").to_owned(),
+            Cow::Borrowed(opencode_i18n::t!("rune.error.copyDetails")),
         ),
         ToastAction::Custom(custom) => {
             let meta = s.custom_action_meta(custom);
-            (meta.key, meta.label)
+            (meta.key, Cow::Owned(meta.label))
         }
     };
     let action = action.clone();
-    toast_button_face(p, key.to_owned(), label, false).on_press(move |s: &mut S, tx: &mut Tx| {
+    toast_button_face(p, key, label, false).on_press(move |s: &mut S, tx: &mut Tx| {
         match action.clone() {
             ToastAction::Reveal(_, path) => {
                 dismiss_id(s, id);
@@ -704,6 +728,7 @@ fn action_button<S: ToastHost>(
             }
             ToastAction::Custom(custom) => s.on_custom_action(id, custom, tx),
         }
+        sync_wake(s, tx);
     })
 }
 
@@ -714,15 +739,17 @@ fn extra_button<S: ToastHost>(
     i: usize,
     button: &ToastButton<S::CustomAction>,
 ) -> El {
-    let key = button
-        .key
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("toast-action-{i}"));
+    let mut key_buf = [0u8; 32];
+    let key = button.key.map_or_else(
+        || format_index_key(b"toast-action-", i, &mut key_buf),
+        Cow::Borrowed,
+    );
     let action = button.action.clone();
-    toast_button_face(p, key, button.label.clone(), button.secondary).on_press(
+    toast_button_face(p, &key, Cow::Borrowed(button.label.as_str()), button.secondary).on_press(
         move |s: &mut S, tx: &mut Tx| {
             let was = s.toast().stack.stack();
             s.on_custom_action(id, action.clone(), tx);
+            sync_wake(s, tx);
             if s.toast().stack.stack() != was {
                 tx.motion_curve(MOVE);
             }
@@ -733,7 +760,7 @@ fn extra_button<S: ToastHost>(
 /// `button-v2` neutral at size small (`button.css`). Dark's fill is `alpha-light-6` over the
 /// toast, which the theme's token flattened over `bg-base` isn't.
 fn neutral_fill(p: &Pal) -> Color {
-    if p.dark && p.theme == 0 {
+    if !crate::glass::is_active() && p.dark && p.theme == 0 {
         Color::WHITE.alpha(0.06)
     } else {
         p.q.neutral

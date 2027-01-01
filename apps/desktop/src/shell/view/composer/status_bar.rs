@@ -71,7 +71,7 @@ pub(in crate::shell::view) fn draft_bar(s: &App, p: &Pal) -> Option<El> {
         .gap(2.0)
         .center_y()
         .child(el().key("status-room").grow(1.0).min_w(0.0))
-        .children(super::pickers_for_bar(s, p));
+        .children(super::toolbar::pickers(s, p));
     Some(col().key("status-bar").w_full().child(line))
 }
 
@@ -150,7 +150,7 @@ fn view(s: &App, p: &Pal, badge: El, name: String, dir: String, project: Option<
     }
     line = line.child(el().key("status-room").grow(1.0).min_w(0.0));
     if !narrow {
-        line = line.children(super::pickers_for_bar(s, p));
+        line = line.children(super::toolbar::pickers(s, p));
     }
     if let Some(u) = usage {
         let hint = if u.percent.is_some_and(|pc| pc >= 80) { t!("rune.statusBar.tipHigh") } else { t!("rune.statusBar.tip") };

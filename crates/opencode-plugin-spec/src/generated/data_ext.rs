@@ -11,6 +11,17 @@ use serde_json::Value;
 use super::*;
 use crate::{ColorSpec, impl_record};
 
+/// Options for `Audio.SpeakAsync`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioSpeakOptions {
+    /// Optional platform voice name.
+    pub voice: Option<String>,
+    /// Speech rate multiplier (1.0 is normal speed).
+    pub rate: Option<f64>,
+}
+impl_record!(AudioSpeakOptions, ["voice", "rate"], [], []);
+
 /// Options for `Audio.PlayFileAsync` and `Audio.PlayBytesAsync`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

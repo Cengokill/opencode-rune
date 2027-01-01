@@ -6,9 +6,9 @@
 //! duplicate-key last-wins semantics, and lone-surrogate sanitization identically to
 //! [`crate::json::from_slice`].
 
+use std::collections::HashSet;
 use std::time::Duration;
 
-use rustc_hash::FxHashSet;
 use serde::de::{self, Deserialize, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 
 use super::{LocationInfo, LocationVcsInfo, ProjectMeta, VcsHeadInfo};
@@ -27,8 +27,17 @@ pub struct WireProject {
     pub(super) project: Project,
     pub(super) has_vcs: bool,
     pub(super) is_git: bool,
+    archived: bool,
     pub(super) meta: ProjectMeta,
     pub(super) sandboxes: Vec<String>,
+}
+
+impl WireProject {
+    /// Returns `(id, directory)` when the server marked this project archived (`time.archived`),
+    /// without committing sidecar metadata stores.
+    pub fn into_archived_id_and_directory(self) -> Option<(String, String)> {
+        self.archived.then_some((self.project.id, self.project.directory))
+    }
 }
 
 /// Matches `opt_int_of(v: &Value)`: `v.as_i64().or_else(|| v.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|f| f as i64))`.
@@ -173,6 +182,7 @@ impl<'de> DeserializeSeed<'de> for WorktreeRootSeed<'_> {
 /// Decodes `(directories, managed)` from `GET /api/worktree?projectID=…` in one zero-DOM pass,
 /// excluding `root` and deduplicating paths identically to [`super::parse_worktrees`] and
 /// [`super::parse_managed_worktrees`].
+#[inline(never)]
 pub fn parse_worktrees_pair_bytes(
     bytes: &[u8],
     root: &str,
@@ -211,6 +221,7 @@ strict_map!('de, WireCommands, WireCommands::default(), |map| {
 struct WireProjectTime {
     active: Option<i64>,
     updated: Option<i64>,
+    archived: bool,
 }
 
 strict_map!('de, WireProjectTime, WireProjectTime::default(), |map| {
@@ -219,6 +230,7 @@ strict_map!('de, WireProjectTime, WireProjectTime::default(), |map| {
         match &*k {
             "active" => out.active = map.next_value::<StrictLossyI64>()?.0,
             "updated" => out.updated = map.next_value::<StrictLossyI64>()?.0,
+            "archived" => out.archived = map.next_value::<StrictLossyI64>()?.0.is_some(),
             _ => {
                 map.next_value::<StrictIgnored>()?;
             }
@@ -318,12 +330,13 @@ strict_map!('de, WireProjectItem, WireProjectItem(None), |map| {
 
     let active = time.active.filter(|a| *a >= 0).or(time.updated).unwrap_or(0);
     let project = Project { id, name, directory: dir, active, icon };
-    Ok(WireProjectItem(Some(WireProject { project, has_vcs, is_git, meta, sandboxes })))
+    Ok(WireProjectItem(Some(WireProject { project, has_vcs, is_git, archived: time.archived, meta, sandboxes })))
 });
 
 /// Streams `GET /api/project` JSON bytes directly into [`WireProject`] rows without building a
 /// `serde_json::Value` DOM. Pass the result to [`super::commit_projects`] inside the target
 /// server's [`super::with_project_scope`] to update sidecar stores in one batched pass.
+#[inline(never)]
 pub fn parse_projects_wire_bytes(bytes: &[u8]) -> Result<Vec<WireProject>, String> {
     crate::json::from_slice::<DataList<WireProjectItem>>(bytes)
         .map(|r| r.0)
@@ -406,6 +419,7 @@ strict_map!('de, WireLocationRoot, WireLocationRoot::default(), |map| {
 
 /// Streams `GET /api/location` JSON bytes directly into [`LocationInfo`] without building a
 /// `serde_json::Value` DOM.
+#[inline(never)]
 pub fn parse_location_bytes(bytes: &[u8]) -> Result<Option<LocationInfo>, String> {
     let payload = crate::json::from_slice::<WireLocationRoot>(bytes)
         .map_err(|e| e.to_string())?
@@ -485,6 +499,7 @@ strict_map!('de, WireRawLocationDirs, WireRawLocationDirs::default(), |map| {
 /// Streams raw top-level `(directory, project.directory)` from `GET /api/location` JSON bytes
 /// without building a `serde_json::Value` DOM, without unwrapping `"data"`, and without
 /// synthesizing missing directories from `"project"` or `"canonical"`.
+#[inline(never)]
 pub fn parse_location_dirs_bytes(bytes: &[u8]) -> Result<(Option<String>, Option<String>), String> {
     let raw = crate::json::from_slice::<WireRawLocationDirs>(bytes).map_err(|e| e.to_string())?;
     Ok((
@@ -495,6 +510,7 @@ pub fn parse_location_dirs_bytes(bytes: &[u8]) -> Result<(Option<String>, Option
 
 /// Streams `GET /api/location` JSON bytes directly into [`LocationVcsInfo`] (`project.{id,canonical,vcs}`)
 /// without building a `serde_json::Value` DOM.
+#[inline(never)]
 pub fn parse_location_vcs_bytes(bytes: &[u8]) -> Result<LocationVcsInfo, String> {
     let p = crate::json::from_slice::<WireLocationRoot>(bytes)
         .map_err(|e| e.to_string())?
@@ -510,7 +526,7 @@ pub fn parse_location_vcs_bytes(bytes: &[u8]) -> Result<LocationVcsInfo, String>
 // ---------------------------------------------------------------------------------------------
 // `/api/session/active`
 
-fn push_unique_key(keys: &mut Vec<String>, seen: &mut Option<FxHashSet<String>>, k: KeyStr<'_>) {
+fn push_unique_key(keys: &mut Vec<String>, seen: &mut Option<HashSet<String>>, k: KeyStr<'_>) {
     if let Some(set) = seen.as_mut() {
         if !set.contains(&*k) {
             let owned = k.0.into_owned();
@@ -564,6 +580,7 @@ strict_map!('de, ActiveSessionsRoot, ActiveSessionsRoot(Vec::new()), |map| {
 
 /// Streams `GET /api/session/active` JSON bytes to extract active session ID keys while draining
 /// nested status objects via [`StrictIgnored`].
+#[inline(never)]
 pub fn parse_active_session_ids_bytes(bytes: &[u8]) -> Result<Vec<String>, String> {
     crate::json::from_slice::<ActiveSessionsRoot>(bytes)
         .map(|r| r.0)
@@ -574,6 +591,7 @@ pub fn parse_active_session_ids_bytes(bytes: &[u8]) -> Result<Vec<String>, Strin
 // `/api/vcs/branch`
 
 /// Streams `GET /api/vcs/branch` JSON bytes directly into branch names (`[...]` or `{"data": [...]}`).
+#[inline(never)]
 pub fn parse_branches_bytes(bytes: &[u8]) -> Result<Vec<String>, String> {
     crate::json::from_slice::<DataList<StrictStringItem>>(bytes)
         .map(|r| r.0)
@@ -677,6 +695,7 @@ strict_map!('de, WireVcsEnvelope, WireVcsEnvelope::default(), |map| {
 /// Streams `(branch_current, is_git_detached)` from `/api/vcs` response bytes without building a
 /// `serde_json::Value` DOM while preserving `v.get("data").unwrap_or(&v)`, last-duplicate-wins,
 /// and strict RFC 8259 / lone-surrogate parity.
+#[inline(never)]
 pub fn parse_vcs_bytes(bytes: &[u8]) -> Result<(Option<String>, bool), String> {
     crate::json::from_slice::<WireVcsEnvelope>(bytes)
         .map(|v| (v.0, v.1))
