@@ -26,7 +26,6 @@ fn valid_buffer(buffer: &str) -> bool {
 }
 
 pub(in super::super) fn set_compaction_spec(
-    origin_server: Option<&str>,
     change: spec::CompactionChange,
     options: Option<spec::ServerRequestOptions>,
     done: TypedCompleter<spec::WriteFileResult>,
@@ -52,7 +51,6 @@ pub(in super::super) fn set_compaction_spec(
     };
     dispatch_server(
         app_half,
-        origin_server,
         explicit_server,
         "/api/config".to_owned(),
         move |srv, path| Box::pin(async move {

@@ -26,6 +26,8 @@ pub use ops::{
     move_to, on_tab_closed, press, put_back, remove_section, reopen_tab_index,
     reorder_section, restore_closed, run_undo, session_count, tab_drag, toggle, undo_at, ungroup,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use ops::{land, torn_out};
 pub(crate) use ops::{shown_items, viewport_bounds_from_items_y};
 
 use crate::App;
@@ -127,8 +129,7 @@ impl Feature<App> for SidebarSectionsFeature {
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&SECTIONS);
         builder.register_slot(&LIVE);
-        builder.register_slot(&BAND_FOCUS);
-        builder.register_slot(&crate::view::sidebar::group_colors::GROUP_COLORS);
+        builder.register_slot(&BAND_FOCUS); builder.register_slot(&crate::view::sidebar::group_colors::GROUP_COLORS);
         builder.schedule(crate::tick::stage::REACT_SHELL, "sidebar-sections.poll", poll);
         // ⌘G gathers the selection before Find reads it as Find next (Find closed); the floating
         // drag preview draws in `SURFACE_POPOVER` (default key band `LOW`) above the sidebar's
@@ -144,10 +145,11 @@ impl Feature<App> for SidebarSectionsFeature {
         builder.register_escape_layer(EscapeLayer::<App>::new(
             "escape.sidebar_sections_drag",
             crate::overlays::escape_band::CHROME,
-            |s| state(s).drag.is_gesture(),
+            |s| state(s).drag.is_gesture() || ops::torn_out(s),
             |s, _, tx| {
                 let now = tx.clock();
                 let reduced_motion = *s.appearance_state.reduced_motion;
+                ops::cancel_tab_tear(s);
                 s.kernel.slots.untracked(&LIVE).last_auto_scroll_at.set(None);
                 if drag::step(&mut state_mut(s).drag, drag::Event::Cancel { now, reduced_motion }) == drag::Effect::Redraw {
                     tx.animated();
@@ -237,10 +239,7 @@ pub fn naming_step(s: &mut App, event: naming::Event<'_>, tx: &mut Tx) {
 pub fn create(s: &mut App, uids: &[String], tx: &mut Tx) {
     let prev = s.kernel.slots.version(&SECTIONS);
     ops::create(s, uids, tx);
-    // Cengokill's fork: the achievement for gathering tabs under a name.
-    if s.kernel.slots.version(&SECTIONS) != prev {
-        crate::achievements::report::did(s, "groupe");
-    }
+    if s.kernel.slots.version(&SECTIONS) != prev { crate::achievements::report::did(s, "groupe") } // Cengokill's fork: its achievement.
     if s.kernel.slots.version(&SECTIONS) != prev
         && matches!(s.kernel.slots.untracked(&SECTIONS).naming, naming::Naming::Arming { .. })
     {
@@ -426,6 +425,14 @@ fn lay_in(s: &App, shown: &[(usize, String)]) -> Laid {
     model::lay_items(items, shown)
 }
 
+/// Group-by-Project `(id, name)` for `tab` in `s`.
+pub(crate) fn project_group(s: &App, tab: &Tab) -> (String, String) {
+    match crate::view::tab_strip::project_of(s, tab) {
+        Some(pr) => (format!("{}{}\0{}", model::GROUP, tab.server.as_str(), pr.id), pr.name.clone()),
+        None => (model::GROUP.to_owned(), opencode_i18n::t!("navigation.section.noProject").to_owned()),
+    }
+}
+
 /// The Sidebar sorted by Manual's Group by Project, from each open tab's project; empty when off.
 pub(crate) fn grouping(s: &App) -> model::Grouping {
     use crate::settings::new_navigation::ManualGroupBy;
@@ -434,10 +441,7 @@ pub(crate) fn grouping(s: &App) -> model::Grouping {
     }
     let mut g = model::Grouping { folded: state(s).folded.clone(), ..model::Grouping::default() };
     for t in s.tabs.iter() {
-        let (id, name) = match crate::view::tab_strip::project_of(s, t) {
-            Some(pr) => (format!("{}{}\0{}", model::GROUP, t.server.as_str(), pr.id), pr.name.clone()),
-            None => (model::GROUP.to_owned(), opencode_i18n::t!("navigation.section.noProject").to_owned()),
-        };
+        let (id, name) = project_group(s, t);
         if !g.groups.iter().any(|(known, _)| *known == id) {
             g.groups.push((id.clone(), name));
         }
@@ -502,8 +506,7 @@ pub(crate) fn listed_uids(s: &App) -> Vec<String> {
 /// tabs. Another window's drafts stay in their sections: this one only lists its own.
 pub fn restore(s: &mut App) {
     let ns = opencode_storage::window_namespace(&s.window.id);
-    let own = crate::storage::json(&ns, ROW);
-    crate::view::sidebar::group_colors::restore(s, &ns);
+    let own = crate::storage::json(&ns, ROW); crate::view::sidebar::group_colors::restore(s, &ns);
     let shared = crate::storage::json(GLOBAL, ROW);
     let adopted = shared.is_none() && own.as_ref().is_some_and(|v| v["sections"].is_array());
     let saved = if adopted { own.as_ref() } else { shared.as_ref() };
@@ -609,6 +612,18 @@ pub(crate) fn sync_seen(s: &mut App) {
     st.seen_tabs_ver.set(Some(tabs_ver));
 }
 
+/// Moves `from`'s section membership in place to `to` (draft promotion or rollback).
+pub(crate) fn rekey(s: &mut App, from: &str, to: &str) {
+    if from != to {
+        if s.kernel.slots.untracked(&SECTIONS).doc.section_of(from).is_some() {
+            update(s, |d| { d.rekey(from, to); });
+        }
+        state_mut(s).history.rekey(from, to, |d| { d.rekey(from, to); });
+        crate::undo::rekey_sections(s, from, to);
+    }
+    sync_seen(s);
+}
+
 /// Clears any non-idle drag or tear-out state when the window loses focus.
 pub fn window_left(s: &mut App, tx: &mut Tx) {
     ops::cancel_tab_tear(s);
@@ -647,6 +662,7 @@ fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
             naming_step(s, naming::Event::Commit, tx);
             changed = true;
         }
+        ops::cancel_tab_tear(s);
         if has_drag {
             state_mut(s).drag = drag::DragState::Idle;
             changed = true;
@@ -769,7 +785,6 @@ fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     }
     changed
 }
-
 /// `Bind::GroupTabs` (⌘G / Ctrl+G by default) with tabs selected: a new section of them. Find's
 /// own `Bind::FindNext` keeps the key while its bar is open.
 fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {

@@ -9,7 +9,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 use super::*;
-use super::super::project_head::{self, Place};
+use super::super::project_head;
 use super::super::section_head;
 use super::super::group_colors;
 use crate::popup::MenuButton as _;
@@ -116,8 +116,8 @@ fn removable_end_slot(p: &Pal, id: &str, status: Option<TabItemStatus>) -> El {
 }
 
 /// End slot for a project's group in either sort: `status`, swapped for the + on hover.
-pub(crate) fn project_end_slot(p: &Pal, status: Option<TabItemStatus>, server: ServerKey, place: Place) -> El {
-    action_end_slot(p, status, project_head::new_button(p, super::row::SLOT, server, place))
+pub(crate) fn project_end_slot(p: &Pal, status: Option<TabItemStatus>, server: ServerKey, project: model::Project) -> El {
+    action_end_slot(p, status, project_head::new_button(p, super::row::SLOT, server, project))
 }
 
 /// End slot that swaps `status` for `action` on hover, or lays them side-by-side when
@@ -133,28 +133,32 @@ fn action_end_slot(p: &Pal, status: Option<TabItemStatus>, action: El) -> El {
     }
 }
 
-/// Project group `section`'s new session: in `project`'s folder on its tabs' server, or a scratch
-/// folder for No project where the server allows one.
-pub(super) fn group_place(s: &App, section: &Section, tabs: &[usize], project: Option<&model::Project>) -> Option<(ServerKey, Place)> {
-    if section.id == sec::model::GROUP {
-        return crate::start_location::no_project(s).then(|| (crate::servers::runtime::active(s).clone(), Place::Scratch));
-    }
+/// Where a project group's new session starts: in `project`'s folder on its tabs' server.
+pub(super) fn group_place(s: &App, tabs: &[usize], project: Option<&model::Project>) -> Option<(ServerKey, model::Project)> {
     let server = tabs.first().and_then(|&i| s.tabs.get(i))?.server.clone();
-    Some((server, Place::Project(project?.clone())))
+    Some((server, project?.clone()))
 }
 
-/// Visual-only header for the floating section drag preview in `preview.rs`.
-pub(super) fn preview_header(s: &App, p: &Pal, section: &Section, tabs: &[usize], lifted: bool) -> El {
+/// Visual-only header for the floating section drag preview in `preview.rs`, in the look the header
+/// had under the pointer when picked up.
+pub(super) fn preview_header(s: &App, p: &Pal, section: &Section, tabs: &[usize]) -> El {
     let collapsed = section.collapsed;
     let group = sec::model::is_group(&section.id);
     let label = match group_hue(s, group_project(s, section, tabs).filter(|_| group)) {
         Some(hue) => group_colors::pill(p, hue, section.name.clone(), true),
-        None => section_head::label(section.name.clone(), if lifted { p.text } else { section_head::heading_ink(p) }, group),
+        None => section_head::label(section.name.clone(), p.muted, group),
     };
     let status = collapsed.then(|| mark(s, tabs)).flatten();
-    let slot = end_slot(p, status, false);
-    row().key("head").w_full().h(H).pl(section_head::PAD_START).pr(4.0).gap(section_head::GAP).center_y().radius(opencode_ui::style::r(section_head::RADIUS)).motion(super::GLIDE)
-        .children(group.then(|| group_avatar(s, p, section, group_project(s, section, tabs)))).child(label).children(section_head::folded_count(s, p, collapsed, tabs.len())).child(el().grow(1.0))
+    let project = group_project(s, section, tabs);
+    let glyph = if group { group_place(s, tabs, project).map(|_| &ic::PLUS) } else { Some(&ic::XMARK_SMALL) };
+    let glyph = glyph.map(|g| row().key("action").size(super::row::SLOT, super::row::SLOT).center().child(icon(g, 14.0).color(p.icon_muted)));
+    let slot = match (glyph, status) {
+        (Some(glyph), Some(m)) if session_view::style::hover_none() => super::row::side_by_side_slot("end", super::row::status_mark(p, m), glyph),
+        (Some(glyph), _) => end_slot(p, None, false).child(glyph.absolute(0.0, 0.0)),
+        (None, status) => end_slot(p, status, false),
+    };
+    row().key("head").w_full().h(H).pl(section_head::PAD_START).pr(4.0).gap(section_head::GAP).center_y().radius(opencode_ui::style::r(section_head::RADIUS)).fill(p.hover).motion(super::GLIDE)
+        .children(group.then(|| group_avatar(s, p, section, project))).child(label).children(section_head::folded_count(s, p, collapsed, tabs.len())).child(el().grow(1.0))
         .child(section_head::tail(slot))
 }
 
@@ -168,7 +172,7 @@ fn more_button(s: &App, p: &Pal, id: &str) -> El {
     let key = format!("sec-more-{id}");
     let open = s.popup.open_at(&key);
     let (anchor, id) = (key.clone(), id.to_owned());
-    let dots = crate::view::home::projects::icon_button(p, &key, t!("common.moreOptions"), &ic::OUTLINE_DOTS, open)
+    let dots = crate::view::home::projects::icon_button(p, &key, t!("common.moreOptions"), &ic::OUTLINE_DOTS, Some(open))
         .menu_button(key, move |s: &mut App, tx: &mut Tx| super::menu::project_group(s, &id, anchor.clone().into(), tx));
     if open || session_view::style::hover_none() { dots } else { dots.group_opacity(0.0, 1.0) }
 }
@@ -268,7 +272,6 @@ pub(super) fn header(s: &App, p: &Pal, section: &Section, tabs: &[usize], hidden
         (icons_ver, project_key),
         (section.id.as_str(), section.name.as_str(), collapsed, collapsed.then_some(count)),
         (status, hidden_sec, s.settings.new_navigation.show_count),
-        (section.id == sec::model::GROUP).then(|| crate::start_location::no_project(s)),
         (hd.direct, hd.member, hd.dissolving, shift_bits),
         (hue, menu_open),
     )
@@ -282,8 +285,8 @@ pub(super) fn header(s: &App, p: &Pal, section: &Section, tabs: &[usize], hidden
                 Some(hue) => group_colors::pill(p, hue, section.name.clone(), true),
                 None => section_head::heading(section.name.clone(), if target { p.text } else { section_head::heading_ink(p) }, (!target).then_some(p.muted), group),
             };
-            let action = match group.then(|| group_place(s, section, tabs, project)).flatten() {
-                Some((server, place)) => Some(project_head::new_button(p, super::row::SLOT, server, place)),
+            let action = match group.then(|| group_place(s, tabs, project)).flatten() {
+                Some((server, project)) => Some(project_head::new_button(p, super::row::SLOT, server, project)),
                 None => (!group).then(|| remove_button(p, &section.id)),
             };
             let slot = match action {

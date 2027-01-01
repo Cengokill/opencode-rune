@@ -59,7 +59,7 @@ pub trait Service: 'static {
     fn can_write(&self, ctx: &mut HostCtx<'_>) -> JsResult<bool>;
     /// Requests a short-lived device pairing code from the server (`POST /api/pair`). Returns `null | undefined` on failure.
     fn pair_async(&self, ctx: &mut HostCtx<'_>, options: Option<spec::ServerRequestOptions>, done: TypedCompleter<Option<spec::PairingCode>>) -> JsResult<()>;
-    /// Calls a server plugin RPC method (`POST /api/rpc/<rpcId>/<method>`). Also satisfied by `server-write`.
+    /// Calls a server plugin RPC method (`POST /api/rpc/<rpcId>/<method>`).
     fn rpc_async(&self, ctx: &mut HostCtx<'_>, rpc_id: String, method: String, input: Option<Val>, options: Option<spec::ServerRequestOptions>, done: TypedCompleter<spec::ServerResponse>) -> JsResult<()>;
     /// Writes auto-compaction settings to the global OpenCode config file of a server on this machine, keeping the file's comments. The server reloads the file by itself; `GET /api/config` tells when it has. Fails for a server on another machine.
     fn set_compaction_async(&self, ctx: &mut HostCtx<'_>, change: spec::CompactionChange, options: Option<spec::ServerRequestOptions>, done: TypedCompleter<spec::WriteFileResult>) -> JsResult<()>;

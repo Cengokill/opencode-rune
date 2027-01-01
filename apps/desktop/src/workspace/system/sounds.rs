@@ -3,92 +3,37 @@
 //! finishes or fails in a session with an open tab (or a listed session in list-based navigation layouts), or asks
 //! a permission or a question, and as
 //! a preview when picked. The clips ship as 44.1 kHz mono WAV (`assets/sounds`, converted from
-//! Desktop's MP3s); the achievements' are this fork's (`scripts/achievement-sounds.mjs`). Only a window with a person at it plays (`App::persists`). In a browser the
-
+//! Desktop's MP3s); the achievements' are this fork's (`scripts/achievement-sounds.mjs`). Only a
+//! window with a person at it plays (`App::persists`), and alerts for the session already on screen
+//! in the focused window stay quiet. In a browser the
 //! clips aren't in the module: the page plays them from `sounds/` beside it (`scripts/web.ps1`).
-//! A packaged macOS app plays them from its bundle (`bundle`).
+//! Native builds decode losslessly compressed clips on demand from `opencode-platform`
+//! (embedded on Windows/Linux/unbundled macOS, or from `sounds.pack` in `bundle` on packaged
+//! macOS): at most one buffer on Windows, evicted on sweeps/rest; transient disk cache elsewhere.
 
+use std::collections::HashSet;
 
 use crate::App;
 
-#[cfg(all(not(target_arch = "wasm32"), not(bundle_assets)))]
-macro_rules! clips {
-    ($($id:literal),+ $(,)?) => {
-        &[$(($id, include_bytes!(concat!("../../../assets/sounds/", $id, ".wav")))),+]
-    };
-}
+// Cengokill's fork: volume and the achievements' clips.
+mod fork;
+pub use fork::{is_achievement, play_at, play_variant_at};
 
-#[cfg(any(target_arch = "wasm32", bundle_assets))]
-macro_rules! clips {
-    ($($id:literal),+ $(,)?) => {
-        &[$(($id, &[])),+]
-    };
-}
-
-static CLIPS: &[(&str, &[u8])] = clips![
-    "alert-01", "alert-02", "alert-03", "alert-04", "alert-05", "alert-06", "alert-07", "alert-08", "alert-09", "alert-10",
-    "bip-bop-01", "bip-bop-02", "bip-bop-03", "bip-bop-04", "bip-bop-05", "bip-bop-06", "bip-bop-07", "bip-bop-08", "bip-bop-09", "bip-bop-10",
-    "staplebops-01", "staplebops-02", "staplebops-03", "staplebops-04", "staplebops-05", "staplebops-06", "staplebops-07",
-    "nope-01", "nope-02", "nope-03", "nope-04", "nope-05", "nope-06", "nope-07", "nope-08", "nope-09", "nope-10", "nope-11", "nope-12",
-    "yup-01", "yup-02", "yup-03", "yup-04", "yup-05", "yup-06",
-    "success-01", "success-02", "success-03", "success-04", "success-05", "success-06",
-    "success-06-start", "success-06-context", "success-06-agents", "success-06-code",
-    "success-06-workshop", "success-06-endurance", "success-06-meanwhile", "success-06-secrets",
-    "finale-01", "finale-02", "finale-03", "finale-04",
-    "finale-01-start", "finale-01-context", "finale-01-agents", "finale-01-code",
-    "finale-01-workshop", "finale-01-endurance", "finale-01-meanwhile", "finale-01-secrets",
-];
+#[cfg(not(target_arch = "wasm32"))]
+mod packed;
 
 /// Plays sound `id` now, stopping any sound still playing. Unknown ids play nothing.
 pub fn play(id: &str) {
     play_at(id, 100);
 }
 
-/// Plays sound `id` at `percent` of its volume (0 to 100).
-pub fn play_at(id: &str, percent: u8) {
-    if crate::headless() {
-        return;
-    }
-    if let Some((_, wav)) = CLIPS.iter().find(|(c, _)| *c == id) {
-        platform::play(id, wav, percent.min(100));
-    }
-}
-
-/// Plays the `variant` of sound `id` at `percent`, or `id` itself when it has none.
-pub fn play_variant_at(id: &str, variant: &str, percent: u8) {
-    let own = CLIPS.iter().map(|(c, _)| *c).find(|c| c.strip_prefix(id).and_then(|rest| rest.strip_prefix('-')) == Some(variant));
-    play_at(own.unwrap_or(id), percent);
-}
-
-/// Whether `id` is one of the achievements' clips, which follow their own volume
-/// (Cengokill's fork).
-pub fn is_achievement(id: &str) -> bool {
-    id.starts_with("success-") || id.starts_with("finale-")
-}
-
-/// Bytes of silence after a scaled clip.
+/// Evicts the single retained decoded Windows playback buffer (`<= 163,884 B`).
 #[cfg(target_os = "windows")]
-const TAIL: usize = 128 * 1024;
+pub(crate) fn trim_decoded(force: bool) { platform::trim(force); }
 
-/// The 16-bit PCM `wav` with every sample scaled to `percent`: its own bytes when it is not that.
-#[cfg(target_os = "windows")]
-fn scaled(wav: &[u8], percent: u8) -> Option<Vec<u8>> {
-    let is = |at: usize, tag: &[u8]| wav.get(at..at + tag.len()) == Some(tag);
-    let bits = wav.get(34..36).map(|b| u16::from_le_bytes([b[0], b[1]]));
-    if !(is(0, b"RIFF") && is(8, b"WAVE") && is(36, b"data") && bits == Some(16)) {
-        return None;
-    }
-    // `PlaySound` may read past the end of a clip in memory; the clips linked into the program are
-    // followed by silence, so a copy in the heap gets silence after it too, not what the heap holds.
-    let mut out = Vec::with_capacity(wav.len() + TAIL);
-    out.extend_from_slice(wav);
-    out.resize(wav.len() + TAIL, 0);
-    for sample in out.get_mut(44..wav.len())?.as_chunks_mut::<2>().0 {
-        let v = i32::from(i16::from_le_bytes(*sample)) * i32::from(percent) / 100;
-        *sample = (v as i16).to_le_bytes();
-    }
-    Some(out)
-}
+/// Heap bytes currently retained by the single active decoded Windows playback buffer.
+#[cfg(all(target_os = "windows", feature = "perf-monitor"))]
+pub(crate) fn estimated_decoded_bytes() -> usize { platform::estimated_bytes() }
 
 /// Bounded claim set for sounds already played this run (`MAX_CLAIMED` in
 /// `packages/app/src/shell/notifications/coordinator.ts:9`).
@@ -137,7 +82,7 @@ pub fn event(app: &App, e: &crate::events::StreamEvent, sid: &str) {
         return;
     }
     let ty = e.ty.as_ref();
-    let Some((id, dedup_key)) = decide(app, ty, &e.data, sid, e.done.running_child) else {
+    let Some((id, dedup_key, alert_session)) = decide(app, ty, &e.data, sid, e.done.running_child) else {
         return;
     };
     if !crate::events::StreamEvent::take(&e.sound, true) {
@@ -153,7 +98,7 @@ pub fn event(app: &App, e: &crate::events::StreamEvent, sid: &str) {
         .flatten();
     let fresh_exec = dedup_key.as_deref().is_none_or(claim_key);
     let fresh_turn = turn_key.as_deref().is_none_or(claim_key);
-    if !fresh_exec || !fresh_turn {
+    if !fresh_exec || !fresh_turn || crate::windows::focused_window_shows_session(app, &alert_session) {
         return;
     }
     play(id);
@@ -175,12 +120,42 @@ pub enum ResyncSoundKind<'a> {
     Pending(&'a opencode_kit::model::Pending),
 }
 
+fn is_pending<'a>(
+    app: &'a App,
+    req_id: &str,
+    slice: &mut Option<&'a [opencode_kit::model::Pending]>,
+    ids: &mut Option<HashSet<&'a str>>,
+    lookups: &mut usize,
+) -> bool {
+    let pending = *slice.get_or_insert_with(|| app.pending.as_slice());
+    *lookups += 1;
+    if *lookups == crate::session::meta::status::PENDING_INDEX_LOOKUP
+        && pending.len() > crate::session::meta::status::PENDING_INDEX_MIN
+    {
+        *ids = Some(pending.iter().map(opencode_kit::model::Pending::id).collect());
+    }
+    match ids.as_ref() {
+        Some(set) => set.contains(req_id),
+        None => pending.iter().any(|p| p.id() == req_id),
+    }
+}
+
 /// Decides whether `kind` should sound using the same rules as [`decide`] and claims its dedup
 /// key via [`claim_key`] (sharing the live completion turn key so the same finished turn never
 /// triggers both a live sound and a reconciled sound).
 pub fn claim_and_decide_resync<'a>(
     app: &'a App,
     kind: ResyncSoundKind<'_>,
+) -> Option<(ResyncSoundPriority, &'a str)> {
+    claim_and_decide_resync_with(app, kind, &mut None, &mut None, &mut 0)
+}
+
+fn claim_and_decide_resync_with<'a>(
+    app: &'a App,
+    kind: ResyncSoundKind<'_>,
+    pending_slice: &mut Option<&'a [opencode_kit::model::Pending]>,
+    pending_ids: &mut Option<HashSet<&'a str>>,
+    pending_lookups: &mut usize,
 ) -> Option<(ResyncSoundPriority, &'a str)> {
     if !app.persists() {
         return None;
@@ -192,7 +167,8 @@ pub fn claim_and_decide_resync<'a>(
     match kind {
         ResyncSoundKind::Session { sid, failed, stamp } => {
             let ty = if failed { "session.execution.failed" } else { "session.execution.succeeded" };
-            let (clip, _) = decide(app, ty, &serde_json::Value::Null, sid, false)?;
+            let (clip, _, alert_session) = decide(app, ty, &serde_json::Value::Null, sid, false)?;
+            if crate::windows::focused_window_shows_session(app, &alert_session) { return None; }
             let key = completion_turn_key(server, ty, sid, stamp);
             if !claim_key(&key) {
                 return None;
@@ -218,7 +194,8 @@ pub fn claim_and_decide_resync<'a>(
                 || crate::session_menu::preferences::silenced(app, server, asker)
                 || !(app.session_alert_title(asker).is_some()
                     || app.session_alert_title(app.root_of(asker)).is_some())
-                || !app.pending.iter().any(|p| p.id() == req_id)
+                || !is_pending(app, req_id, pending_slice, pending_ids, pending_lookups)
+                || crate::windows::focused_window_shows_session(app, asker)
             {
                 return None;
             }
@@ -237,10 +214,19 @@ pub fn pick_resync_alert<'a>(
     app: &'a App,
     candidates: &[ResyncSoundKind<'_>],
 ) -> Option<(ResyncSoundPriority, &'a str)> {
+    if let [cand] = candidates {
+        return claim_and_decide_resync(app, *cand);
+    }
     let mut best: Option<(ResyncSoundPriority, &str)> = None;
+    let (mut pending_slice, mut pending_ids, mut pending_lookups) = (None, None, 0);
     for &cand in candidates {
-        if let Some((prio, clip)) = claim_and_decide_resync(app, cand)
-            && best.is_none_or(|(cur, _)| prio > cur)
+        if let Some((prio, clip)) = claim_and_decide_resync_with(
+            app,
+            cand,
+            &mut pending_slice,
+            &mut pending_ids,
+            &mut pending_lookups,
+        ) && best.is_none_or(|(cur, _)| prio > cur)
         {
             best = Some((prio, clip));
         }
@@ -256,7 +242,7 @@ pub fn play_resync_alert(app: &App, candidates: &[ResyncSoundKind<'_>]) -> bool 
     true
 }
 
-fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, running_child: bool) -> Option<(&'a str, Option<String>)> {
+fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, running_child: bool) -> Option<(&'a str, Option<String>, String)> {
     let sounds = &app.settings.sounds;
     // A tab (or listed session in list-based navigation layouts) on the event's server: the window is checked out
     // on it while it reacts.
@@ -275,18 +261,19 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
     };
     match ty {
         // `handleSessionIdle` (`packages/app/src/shell/notifications/notification.tsx:275-289`):
-        // skip while any direct child subagent was running at event time, for unknown or child
-        // sessions (`if (!session || session.parentID) return`), when muted, or when untracked
-        // (no open tab in tabbed layouts, or not listed in list-based navigation layouts).
+        // skip while any direct child subagent was running at event time, while the session still
+        // shows its working indicator (background jobs, resuming inbox, running family), for
+        // unknown or child sessions (`if (!session || session.parentID) return`), when muted, or
+        // when untracked (no open tab in tabbed layouts, or not listed in list-based navigation layouts).
         "session.execution.succeeded" => {
             let known_root = app
                 .session(sid)
                 .or_else(|| app.inbox_archived().iter().find(|a| a.id == sid))
                 .is_some_and(|s| s.parent.is_none());
-            if running_child || silenced(sid) || !known_root || !eligible(sid) {
+            if running_child || silenced(sid) || !known_root || !eligible(sid) || app.marks(sid).busy {
                 return None;
             }
-            Some((sounds.agent.as_deref()?, exec_key()))
+            Some((sounds.agent.as_deref()?, exec_key(), sid.to_owned()))
         }
         // `handleSessionError` (`packages/app/src/shell/notifications/notification.tsx:304-315`):
         // skip for subagents (`if (session?.parentID) return`), when muted, or when untracked.
@@ -295,7 +282,7 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
             if silenced(sid) || !not_child || !eligible(sid) {
                 return None;
             }
-            Some((sounds.errors.as_deref()?, exec_key()))
+            Some((sounds.errors.as_deref()?, exec_key(), sid.to_owned()))
         }
         // `handleRequest` (`packages/app/src/shell/notifications/notification.tsx:330-358, 382-396`):
         // permissions and forms (`question`, `mcp-elicitation`, `websearch.provider` only),
@@ -323,7 +310,7 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
             {
                 return None;
             }
-            Some((sound?, Some(request_sound_key(server, kind, request_id))))
+            Some((sound?, Some(request_sound_key(server, kind, request_id)), asker.to_owned()))
         }
         _ => None,
     }
@@ -334,35 +321,80 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
 mod platform {
     use std::ffi::c_void;
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use rune::time::Instant;
 
     const SND_ASYNC: u32 = 0x0001;
     const SND_NODEFAULT: u32 = 0x0002;
     const SND_MEMORY: u32 = 0x0004;
+    /// Longest clip (the fork's `finale-02.wav`, 194,084 B) is 2.2 s at 44.1 kHz mono.
+    const SOFT_TRIM_AFTER: Duration = Duration::from_secs(5);
+
+    type ActiveSound = (Box<[u8]>, Instant);
+
+    static ACTIVE: Mutex<Option<ActiveSound>> = Mutex::new(None);
+    static ACTIVE_BYTES: AtomicUsize = AtomicUsize::new(0);
 
     #[link(name = "winmm")]
     unsafe extern "system" {
         fn PlaySoundW(sound: *const u16, module: *mut c_void, flags: u32) -> i32;
     }
 
-    /// The quieter copy of the clip that plays, kept until the next sound replaces it.
-    static QUIET: Mutex<Vec<u8>> = Mutex::new(Vec::new());
-
-    /// `PlaySound` straight from the clip in memory: asynchronous, replacing what plays. Below
-    /// full volume the clip's samples are scaled first, as `PlaySound` has no volume.
-    pub fn play(_: &str, wav: &'static [u8], percent: u8) {
-        let quiet = if percent < 100 { super::scaled(wav, percent) } else { None };
-        let mut held = QUIET.lock().unwrap_or_else(|e| e.into_inner());
-        let old = quiet.map(|q| std::mem::replace(&mut *held, q));
-        let data: &[u8] = if old.is_some() { &held } else { wav };
-        // SAFETY: `data` is a whole WAV file that stays alive and unmoved until the next call:
-        // `wav` lives for the program, and the scaled copy sits in `QUIET`, which this lock keeps
-        // and only a later call replaces, after its own `PlaySoundW` has stopped this one. SND_MEMORY
-        // with SND_ASYNC needs this; a null module is allowed with SND_MEMORY.
-        unsafe {
-            PlaySoundW(data.as_ptr().cast(), std::ptr::null_mut(), SND_ASYNC | SND_NODEFAULT | SND_MEMORY);
-        }
-        drop(old);
+    fn stop_sound() -> bool {
+        // SAFETY: Null `sound` with `flags == 0` stops any async `PlaySoundW` playback
+        // synchronously before returning; prior `SND_MEMORY` buffers are safe to drop when `!= 0`.
+        unsafe { PlaySoundW(std::ptr::null(), std::ptr::null_mut(), 0) != 0 }
     }
+
+    /// `PlaySound` from one decoded clip (`<= 325,156 B` retained with its silence; twice that across
+    /// a swap). Below full volume its samples are scaled first, as `PlaySound` has no volume.
+    pub fn play(_: &str, idx: usize, percent: u8) {
+        let Some(bytes) = super::packed::decode(idx) else { return };
+        let bytes = super::fork::scaled(&bytes, percent).map_or(bytes, Vec::into_boxed_slice);
+        let len = bytes.len();
+        let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+        let prev = active.replace((bytes, Instant::now()));
+        let ptr: *const u16 = active.as_ref().map_or(std::ptr::null(), |(buf, _)| buf.as_ptr().cast());
+        // SAFETY: `ptr` borrows the non-empty heap WAV already moved into `ACTIVE`, `prev` stays
+        // alive until `PlaySoundW` succeeds or `stop_sound()` returns `true` (else restored), and
+        // `ACTIVE` stays locked until the call completes. Null module is valid for `SND_MEMORY`.
+        let ok = unsafe { PlaySoundW(ptr, std::ptr::null_mut(), SND_ASYNC | SND_NODEFAULT | SND_MEMORY) != 0 };
+        let (drop_prev, rejected) = if ok {
+            ACTIVE_BYTES.store(len, Ordering::Release);
+            (prev, None)
+        } else if let Some(old) = prev {
+            if stop_sound() {
+                ACTIVE_BYTES.store(0, Ordering::Release);
+                (Some(old), active.take())
+            } else {
+                ACTIVE_BYTES.store(old.0.len(), Ordering::Release);
+                (None, active.replace(old))
+            }
+        } else {
+            ACTIVE_BYTES.store(0, Ordering::Release);
+            (None, active.take())
+        };
+        drop(active);
+        drop(drop_prev);
+        drop(rejected);
+    }
+
+    /// Evicts the retained buffer only after `PlaySoundW` stops playback (`!= 0`).
+    pub fn trim(force: bool) {
+        if ACTIVE_BYTES.load(Ordering::Acquire) == 0 { return; }
+        let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+        if !active.as_ref().is_some_and(|(_, at)| force || at.elapsed() >= SOFT_TRIM_AFTER) { return; }
+        if !stop_sound() { return; }
+        ACTIVE_BYTES.store(0, Ordering::Release);
+        let prev = active.take();
+        drop(active);
+        drop(prev);
+    }
+
+    #[cfg(feature = "perf-monitor")]
+    pub fn estimated_bytes() -> usize { ACTIVE_BYTES.load(Ordering::Relaxed) }
 }
 
 /// The page's own audio, from the clip served beside it.
@@ -370,18 +402,23 @@ mod platform {
 mod platform {
     use std::cell::RefCell;
 
+    use wasm_bindgen::JsValue;
+    use wasm_bindgen::closure::Closure;
+
     thread_local! {
         /// The clip playing, which the next one stops, as `PlaySound` replaces.
         static PLAYING: RefCell<Option<web_sys::HtmlAudioElement>> = const { RefCell::new(None) };
+        /// Shared rejection sink so browser autoplay refusals do not surface as unhandled rejections.
+        static NOOP_CATCH: Closure<dyn FnMut(JsValue)> = Closure::new(|_: JsValue| {});
     }
 
-    pub fn play(id: &str, _: &'static [u8], percent: u8) {
+    pub fn play(id: &str, _: usize, percent: u8) {
         let Ok(audio) = web_sys::HtmlAudioElement::new_with_src(&format!("sounds/{id}.wav")) else { return };
         audio.set_volume(f64::from(percent) / 100.0);
         // A page may play sound only after the person has used it; until then the browser refuses,
         // and the refusal is no error of ours.
         if let Ok(playing) = audio.play() {
-            wasm_bindgen_futures::spawn_local(async move { let _ = wasm_bindgen_futures::JsFuture::from(playing).await; });
+            NOOP_CATCH.with(|f| drop(playing.catch(f)));
         }
         if let Some(last) = PLAYING.replace(Some(audio)) {
             let _ = last.pause();
@@ -394,23 +431,15 @@ mod platform {
     use std::io;
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, ExitStatus, Stdio};
-    #[cfg(not(bundle_assets))]
-    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
 
-    #[cfg(not(bundle_assets))]
     struct Request {
         dir: PathBuf,
         path: PathBuf,
-        wav: &'static [u8],
+        idx: usize,
         /// The clip's volume, 0 to 100 (`play_at`).
-        percent: u8,
-    }
-
-    #[cfg(bundle_assets)]
-    struct Request {
-        path: PathBuf,
         percent: u8,
     }
 
@@ -452,7 +481,6 @@ mod platform {
     }
 
     static STATE: Mutex<State> = Mutex::new(State::Idle);
-    #[cfg(not(bundle_assets))]
     static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
     fn step(state: &mut State, event: Event) -> Effect {
@@ -556,31 +584,26 @@ mod platform {
     }
 
     /// The clip through the system's player: `afplay` on macOS, PipeWire's `pw-play`,
-    /// PulseAudio's `paplay`, or ALSA's `aplay` elsewhere. It plays from the app's cache folder,
-    /// written there atomically on first use; a packaged macOS app plays the file in its bundle.
-    #[cfg(not(bundle_assets))]
-    pub fn play(id: &str, wav: &'static [u8], percent: u8) {
+    /// PulseAudio's `paplay`, or ALSA's `aplay` elsewhere, decoded into the cache folder on first
+    /// use (falling back to raw `sounds/<id>.wav` in unbundled dev macOS bundles).
+    pub fn play(id: &str, idx: usize, percent: u8) {
         let Some(dir) = crate::dirs::data().map(|d| d.join("sounds")) else { return };
         let path = dir.join(format!("{id}.wav"));
-        enqueue(Request { dir, path, wav, percent });
+        enqueue(Request { dir, path, idx, percent });
     }
 
-    #[cfg(bundle_assets)]
-    pub fn play(id: &str, _: &'static [u8], percent: u8) {
-        let Some(path) = crate::bundle::path(&format!("sounds/{id}.wav")) else { return };
-        enqueue(Request { path, percent });
-    }
-
-    /// Writes `wav` to `path` atomically via a unique sibling temp file and `rename`, so
-    /// concurrent previews or interrupted writes never leave a truncated WAV in the cache.
-    #[cfg(not(bundle_assets))]
-    fn ensure_cached(dir: &Path, path: &Path, wav: &[u8]) -> bool {
-        if std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == wav.len() as u64) {
+    /// Decodes clip `idx` transiently and writes it to `path` atomically via a sibling temp file
+    /// and `rename`, retaining zero persistent heap bytes once written (or when already cached).
+    fn ensure_cached(dir: &Path, path: &Path, idx: usize) -> bool {
+        let Some(expected_len) = super::packed::decoded_len(idx) else { return false };
+        if std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == expected_len as u64) {
             return true;
         }
         if std::fs::create_dir_all(dir).is_err() {
             return false;
         }
+        let Some(wav) = super::packed::decode(idx) else { return false };
+        let wav_len = wav.len() as u64;
         let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
         let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("clip.wav");
         let tmp = dir.join(format!(".{file_name}.{}.{seq}.tmp", std::process::id()));
@@ -590,7 +613,7 @@ mod platform {
         }
         if std::fs::rename(&tmp, path).is_err() {
             std::fs::remove_file(&tmp).ok();
-            return std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == wav.len() as u64);
+            return std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == wav_len);
         }
         true
     }
@@ -699,27 +722,18 @@ mod platform {
                 std::mem::forget(guard);
                 return;
             };
-            #[cfg(not(bundle_assets))]
-            if !ensure_cached(&req.dir, &req.path, req.wav) {
+            if !ensure_cached(&req.dir, &req.path, req.idx) {
+                #[cfg(bundle_assets)]
+                if let Some(raw) = super::packed::raw_bundle_path(req.idx) {
+                    run(&raw, req.percent);
+                }
                 continue;
             }
             run(&req.path, req.percent);
         }
     }
 
-    /// The player's own volume argument for `percent`, when it has one; `aplay` has none.
-    fn volume_args(player: &str, percent: u8) -> Vec<String> {
-        let unit = f32::from(percent) / 100.0;
-        match player {
-            "afplay" => vec!["-v".into(), unit.to_string()],
-            "pw-play" => vec!["--volume".into(), unit.to_string()],
-            "paplay" => vec![format!("--volume={}", (unit * 65536.0).round() as u32)],
-            _ => Vec::new(),
-        }
-    }
-
     fn run(path: &Path, percent: u8) {
-
         let players: &[&str] = if cfg!(target_os = "macos") {
             &["afplay"]
         } else {
@@ -730,7 +744,7 @@ mod platform {
                 break;
             }
             let Ok(child) = Command::new(player)
-                .args(volume_args(player, percent))
+                .args(super::fork::volume_args(player, percent))
                 .arg(path)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
