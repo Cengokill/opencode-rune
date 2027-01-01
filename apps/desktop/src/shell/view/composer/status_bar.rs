@@ -22,7 +22,7 @@ const GAUGE_KEY: &str = "status-context";
 /// The bar for session `id`, or `None` while it is off. The composer dock gives up `LIFT` points
 /// of its bottom padding while the bar is on (`dock.rs`) and the bar takes them back below, so the box
 /// stays where it was and the bar sits that much closer to it.
-pub(in crate::shell::view) fn bar(s: &App, p: &Pal, id: &str) -> Option<El> {
+pub(crate) fn bar(s: &App, p: &Pal, id: &str) -> Option<El> {
     if !crate::session::composer::status_bar::enabled(s) {
         return None;
     }

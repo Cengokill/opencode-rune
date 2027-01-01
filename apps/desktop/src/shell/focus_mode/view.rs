@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use opencode_ui::palette::Pal;
 use opencode_ui::style::{CODE, UI_SMALL};
-use rune::{El, GrowthSpec, Spring, SpringPair, StreamEdge, Transition, Tx, Vec2, col, el, icon, row, spacer, text};
+use rune::{El, GrowthSpec, Spring, SpringPair, StreamEdge, Transition, Tx, Vec2, col, icon, row, spacer, text};
 use rune_theme_opencode::icons as ic;
 use session_view::TimelineHost as _;
 
@@ -77,7 +77,8 @@ pub(super) fn render_floating(
             };
             let top_inset = chrome.top() + 100.0;
             let bottom_y = bottom + dock_pad;
-            let avail_above = (b.total_h - top_inset - bottom_y - COMPOSER_EST_H - gap).max(160.0);
+            let bar_h = if crate::session::composer::status_bar::enabled(s) { 44.0 } else { 0.0 };
+            let avail_above = (b.total_h - top_inset - bottom_y - COMPOSER_EST_H - bar_h - gap).max(160.0);
             let quiet = s.reduced_motion() || s.software_decorative_reduced();
             let node = match active.phase {
                 OverlayPhase::Reel => reel.current_cue().map(|cue| variants::render_pill(s, p, cue, card_w)),
@@ -103,8 +104,19 @@ pub(super) fn render_floating(
         }
     };
 
+    let session_id = match state {
+        LayerState::Active { session_id, .. } => Some(session_id),
+        LayerState::Leaving { .. } => match &*s.route {
+            crate::Route::Session { id, .. } => Some(id.as_str()),
+            _ => None,
+        },
+    };
+    // Cengokill's fork (issue #11): the status bar rides with the floating composer, because
+    // the session page hides its own dock while this layer is up.
+    let status_bar = session_id.and_then(|id| crate::view::status_bar_under(s, p, id));
+    let bar_on = status_bar.is_some();
     let comp_rect = Rc::clone(rects);
-    let composer_card = el()
+    let composer_card = col()
         .key("focus-composer-frame")
         .transition(Transition::identity())
         .w(composer_frame_w)
@@ -115,15 +127,17 @@ pub(super) fn render_floating(
             super::dispatch(app, Event::ComposerPressed, tx);
         })
         .on_layout_tx(move |_: &mut App, r, tx| {
+            let foot = if bar_on { 0.0 } else { dock_pad };
             comp_rect.composer.set(Some([
                 r[0] + dock_pad,
                 r[1],
                 (r[2] - dock_pad * 2.0).max(0.0),
-                (r[3] - dock_pad).max(0.0),
+                (r[3] - foot).max(0.0),
             ]));
             tx.live_only();
         })
-        .child(crate::view::composer_dock(s, p));
+        .child(crate::view::composer_dock(s, p))
+        .children(status_bar);
 
     let stage_h = (b.total_h - bottom).max(480.0);
     let overlay_stage = col()

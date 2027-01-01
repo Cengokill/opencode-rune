@@ -20,7 +20,7 @@ pub(crate) use scroll::{
     EDITOR_SCROLL, forget_editor_scroll, forget_editor_scroll_for, note_editor_scroll_commit,
     note_editor_scroll_narrow_flip, sync_editor_scroll,
 };
-pub(super) use status_bar::{bar as status_bar_under, draft_bar};
+pub(crate) use status_bar::bar as status_bar_under; pub(super) use status_bar::draft_bar;
 pub(super) use dock::{
     composer, composer_chrome_stamp_hash, composer_dock_hash, composer_dock_with, composer_retained,
     composer_draft_body_hash, composer_launch_token, draft_title_hash, selected_model_badge,

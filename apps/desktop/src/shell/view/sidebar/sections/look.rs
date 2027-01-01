@@ -51,7 +51,7 @@ pub(super) fn pill_ring(p: &Pal, picked: bool) -> Color {
 pub(super) fn wash(color: Color) -> El {
     el().key("wash")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(color)
         .motion(Spring::NONE)
         .a11y_hidden()
@@ -72,7 +72,7 @@ pub(super) fn tab_body(
         .role("none")
         .w_full()
         .h(row_h)
-        .radius(6.0)
+        .radius(opencode_ui::style::r(6.0))
         .fill(p.bg_deep)
         .hover(hover_bg)
         .hover_group_focus()
