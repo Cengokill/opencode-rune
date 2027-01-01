@@ -599,6 +599,7 @@ struct PickerWidthKey {
     system_fonts: bool,
     scale_bits: u32,
     readability: u16,
+    glass: bool,
 }
 
 #[inline(never)]
@@ -625,6 +626,7 @@ fn picker_menu_width(kind: Kind, items: &[Item]) -> f32 {
         system_fonts: rune::text::system_fonts_enabled(),
         scale_bits: if scale.is_finite() && scale > 0.0 { scale.to_bits() } else { 0 },
         readability: opencode_ui::readability::stamp(),
+        glass: opencode_ui::popup::menus_are_glass(),
     };
     if let Some((cached_key, width)) = CACHE.get()
         && cached_key == key

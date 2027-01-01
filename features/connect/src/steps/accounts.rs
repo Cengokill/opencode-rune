@@ -574,7 +574,7 @@ fn account_menu(
             .h(28.0)
             .px(8.0)
             .center_y()
-            .radius(4.0)
+            .radius(if opencode_ui::popup::menus_are_glass() { opencode_ui::popup::menu_look().row_radius } else { 4.0 })
             .fill(if lit {
                 p.row_active
             } else {

@@ -87,13 +87,14 @@ pub(super) fn field<S: PickerHost>(s: &S, p: &Pal) -> Option<El> {
     Some(pop::search_row(p, "picker-menu-search-row", field, Vec::new()))
 }
 
-/// `field` with `hint` going round over it: two copies, slid by one turn and back again unseen.
+/// `field` with `hint` going round behind it: two copies, slid by one turn and back again unseen.
+/// The field stays on top so its caret is not covered by the hint.
 fn going_round(p: &Pal, field: El, hint: &str, period: f64) -> El {
     let spec = LoopSpec::slide(period, [0.0, 0.0], [-0.5, 0.0]).easing(Easing::LINEAR).fps(30.0);
     let copy = || text(hint.to_owned()).font(opencode_ui::style::UI).color(p.faint);
     let strip = row().absolute(0.0, 0.0).h_full().center_y().gap(GAP).pr(GAP).looping(LoopSpec { delay: REST, ..spec }).child(copy()).child(copy());
     let window = el().key("hint-round").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).clip_rounded(0.0).clip_fade_x_linear(0.0, 12.0).inert().a11y_hidden().child(strip);
-    row().key("search-hint").grow(1.0).shrink().min_w(0.0).h_full().center_y().child(field).child(window)
+    row().key("search-hint").grow(1.0).shrink().min_w(0.0).h_full().center_y().child(window).child(field)
 }
 
 pub(super) fn none(p: &Pal) -> El {

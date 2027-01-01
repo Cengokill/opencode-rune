@@ -225,7 +225,7 @@ fn dialog_inner(s: &dyn dialog_ops::DialogOps, p: &Pal, has_flyout: bool) -> El 
             .w_full()
             .shrink()
             .min_h(0.0)
-            .clip_rounded(LIST.radius())
+            .clip_rounded(opencode_ui::popup::menu_radius(LIST.radius()))
             .child(pop::search_row(p, "picker-search-row", search_slot, trailing))
             .child(s.list(p)),
     )

@@ -653,7 +653,7 @@ fn menu_impl(s: &App, p: &Pal) -> Option<[El; 2]> {
     }
     for item in Item::ALL {
         if item == Item::Commands {
-            menu = menu.child(rune::hairline(p.border_muted).key("add-separator").my(4.0).mx(-2.0));
+            menu = menu.child(rune::hairline(p.border_muted).key("add-separator").my(4.0).mx(-look.inset));
         }
         let active = active_plugin.is_none() && s.kernel.slots.get(&ADD_MENU).active() == Some(item);
         menu = menu.child(
@@ -672,7 +672,7 @@ fn menu_impl(s: &App, p: &Pal) -> Option<[El; 2]> {
         );
     }
     if !plugin_add.is_empty() {
-        menu = menu.child(rune::hairline(p.border_muted).key("add-plugin-sep").my(4.0).mx(-2.0));
+        menu = menu.child(rune::hairline(p.border_muted).key("add-plugin-sep").my(4.0).mx(-look.inset));
         for (pkey, title, enabled, glyph) in plugin_add {
             let p_active = active_plugin == Some(pkey.as_str());
             let mut r = with_prefixed_key("add-plugin-", &pkey, |k| row().key(k)).role("menuitem").label(title.clone()).disabled(!enabled)
