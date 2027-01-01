@@ -14,12 +14,6 @@ fn every_clip_of_the_sounds_folder_is_packed() {
     assert_eq!(missing, Vec::<String>::new());
 }
 
-#[test]
-fn an_achievement_clip_is_told_apart_from_an_alert() {
-    assert!(is_achievement("success-01") && is_achievement("finale-02-secrets"));
-    assert!(!is_achievement("alert-01"));
-}
-
 #[cfg(target_os = "windows")]
 #[test]
 fn a_quieter_clip_has_scaled_samples_and_silence_after_it() {

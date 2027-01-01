@@ -26,14 +26,6 @@ pub fn play_variant_at(id: &str, variant: &str, percent: u8) {
     play_at(own.unwrap_or(id), percent);
 }
 
-/// Whether `id` is one of the achievements' clips, which follow their own volume
-/// (Cengokill's fork).
-pub fn is_achievement(id: &str) -> bool {
-    id.starts_with("success-")
-        || id.starts_with("finale-")
-        || matches!(crate::settings::Sounds::custom_id_event(id), Some("achievement" | "finale"))
-}
-
 /// Bytes of silence after a clip played from the heap.
 #[cfg(target_os = "windows")]
 const TAIL: usize = 128 * 1024;

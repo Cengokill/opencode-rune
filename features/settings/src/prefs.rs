@@ -288,8 +288,9 @@ pub struct Sounds {
     pub finale: Option<String>,
     /// Interface sounds: the wordmark's.
     pub interface: bool,
-    /// Volume of the achievements' sounds, 0 to 100 percent (Cengokill's fork).
-    pub achievement_volume: u8,
+    /// Volume of each event's sound, 0 to 100 percent, in [`SOUND_EVENTS`] order
+    /// (Cengokill's fork).
+    pub volume: [u8; 6],
     /// How an earned achievement shows (Cengokill's fork).
     pub achievement_display: AchievementDisplay,
     /// Internal custom-sound ids (`custom:<event>`), in [`SOUND_EVENTS`] order.
@@ -344,6 +345,10 @@ pub fn validate_custom_sound(name: &str, size: Option<u64>) -> Result<(), Custom
 
 /// The achievements' sound volume by default, in percent.
 pub const ACHIEVEMENT_VOLUME: u8 = 5;
+/// The agent's alerts play at full volume by default.
+const ALERT_VOLUME: u8 = 100;
+/// [`Sounds::volume`] of a fresh install.
+const USUAL_VOLUME: [u8; 6] = [ALERT_VOLUME, ALERT_VOLUME, ALERT_VOLUME, ALERT_VOLUME, ACHIEVEMENT_VOLUME, ACHIEVEMENT_VOLUME];
 /// The achievements' volume in the discreet display, whatever the slider says.
 pub const DISCREET_VOLUME: u8 = 10;
 
@@ -377,7 +382,7 @@ impl Default for Sounds {
             achievement: on("success-06"),
             finale: on("finale-01"),
             interface: true,
-            achievement_volume: ACHIEVEMENT_VOLUME,
+            volume: USUAL_VOLUME,
             achievement_display: AchievementDisplay::Normal,
             custom: [None, None, None, None, None, None],
             custom_name: [None, None, None, None, None, None],
@@ -511,12 +516,25 @@ impl Sounds {
         options
     }
 
-    /// The volume an achievement's sound plays at: the slider's, or the discreet display's own.
-    pub fn achievement_percent(&self) -> u8 {
-        match self.achievement_display {
-            AchievementDisplay::Normal => self.achievement_volume,
-            AchievementDisplay::Discreet => DISCREET_VOLUME,
+    /// The volume `event`'s slider is set to.
+    pub fn volume(&self, event: &str) -> u8 {
+        Self::custom_index(event).map_or(ALERT_VOLUME, |i| self.volume[i])
+    }
+
+    pub fn set_volume(&mut self, event: &str, percent: u8) {
+        if let Some(i) = Self::custom_index(event) {
+            self.volume[i] = percent.min(100);
         }
+    }
+
+    /// The discreet display plays the achievements' two sounds at its own volume.
+    pub fn volume_locked(&self, event: &str) -> bool {
+        self.achievement_display == AchievementDisplay::Discreet && matches!(event, "achievement" | "finale")
+    }
+
+    /// The volume `event`'s sound plays at.
+    pub fn percent(&self, event: &str) -> u8 {
+        if self.volume_locked(event) { DISCREET_VOLUME } else { self.volume(event) }
     }
 
     pub fn to_json(&self) -> serde_json::Value {
@@ -528,7 +546,13 @@ impl Sounds {
             json.insert(event.to_owned(), now.or(usual).unwrap_or_default().into());
         }
         json.insert("interfaceEnabled".to_owned(), self.interface.into());
-        json.insert("achievementVolume".to_owned(), self.achievement_volume.into());
+        // The two achievement sounds are always written: a file without `finaleVolume` gives the
+        // finale the achievements'.
+        for (i, (event, _)) in SOUND_EVENTS.iter().enumerate() {
+            if self.volume[i] != USUAL_VOLUME[i] || matches!(*event, "achievement" | "finale") {
+                json.insert(format!("{event}Volume"), self.volume[i].into());
+            }
+        }
         json.insert("achievementDisplay".to_owned(), self.achievement_display.name().into());
         // Only set custom sounds are written, so old files gain no keys until one is picked.
         for (i, (event, _)) in SOUND_EVENTS.iter().enumerate() {
@@ -546,10 +570,14 @@ impl Sounds {
     pub fn from_json(v: &serde_json::Value) -> Sounds {
         let mut sounds = Sounds {
             interface: v["interfaceEnabled"].as_bool().unwrap_or(true),
-            achievement_volume: v["achievementVolume"].as_u64().map_or(ACHIEVEMENT_VOLUME, |n| n.min(100) as u8),
             achievement_display: AchievementDisplay::parse(v["achievementDisplay"].as_str()),
             ..Sounds::default()
         };
+        for (i, (event, _)) in SOUND_EVENTS.iter().enumerate() {
+            let stored = v[format!("{event}Volume")].as_u64();
+            let stored = stored.or_else(|| (*event == "finale").then(|| v["achievementVolume"].as_u64()).flatten());
+            sounds.volume[i] = stored.map_or(USUAL_VOLUME[i], |n| n.min(100) as u8);
+        }
         for (event, of) in SOUND_EVENTS {
             let sound = of(&mut sounds);
             if v[format!("{event}Enabled")].as_bool() == Some(false) {

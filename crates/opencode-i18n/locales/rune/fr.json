@@ -190,6 +190,8 @@
   "rune.settings.sounds.listen": "Écouter",
   "rune.settings.sounds.removeCustom": "Supprimer le son personnalisé",
   "rune.settings.sounds.reset": "Son par défaut",
+  "rune.settings.sounds.volume.title": "Volume",
+  "rune.settings.sounds.volume.description": "Puissance de ce son, de 0 à 100 %.",
   "rune.settings.sounds.builtin": "Son intégré : {{name}}",
   "rune.settings.sounds.custom": "Son personnalisé : {{file}}",
   "rune.settings.sounds.pickerTitle": "Choisir un fichier audio",

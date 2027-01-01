@@ -446,7 +446,7 @@ fn reconcile_alerts(s: &mut App, server: &ServerKey, mut baseline: GapBaseline, 
         cands.extend(new_sessions.iter().map(|(sid, failed, stamp)| {
             crate::sounds::ResyncSoundKind::Session { sid, failed: *failed, stamp: *stamp }
         }));
-        crate::sounds::pick_resync_alert(s, &cands).map(|(p, c)| (p, c.to_owned()))
+        crate::sounds::pick_resync_alert(s, &cands).map(|(p, (c, percent))| (p, (c.to_owned(), percent)))
     })
     .flatten();
     if let Some((prio, clip)) = sound {
@@ -488,7 +488,7 @@ fn execute_effects(s: &mut App, mut tx: Option<&mut Tx>, effects: Vec<Effect<Gap
             Effect::ReconcileAlerts { server, baseline, pending_min_epoch } => {
                 reconcile_alerts(s, &server, baseline, pending_min_epoch);
             }
-            Effect::PlaySound(clip) => crate::sounds::play(&clip),
+            Effect::PlaySound((clip, percent)) => crate::sounds::play_at(&clip, percent),
             Effect::ArmTimeoutWake { delay } => {
                 if let Some(tx) = tx.as_deref_mut() {
                     tx.wake_after_key(RESYNC_TIMEOUT_WAKE_KEY, delay);

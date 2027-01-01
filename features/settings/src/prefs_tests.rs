@@ -175,3 +175,33 @@ fn reset_restores_the_default_sound_of_one_event_only() {
     assert!(sounds.is_default_sound("questions"));
     assert_eq!(sounds.custom_file("errors"), Some("oups.wav"));
 }
+
+#[test]
+fn each_event_keeps_its_own_volume() {
+    let mut sounds = Sounds::default();
+    assert_eq!(sounds.percent("questions"), 100);
+    assert_eq!(sounds.percent("achievement"), ACHIEVEMENT_VOLUME);
+    sounds.set_volume("questions", 40);
+    sounds.set_volume("errors", 250);
+    assert_eq!((sounds.percent("questions"), sounds.percent("errors"), sounds.percent("agent")), (40, 100, 100));
+    let back = Sounds::from_json(&sounds.to_json());
+    assert_eq!(back.volume, sounds.volume);
+}
+
+#[test]
+fn the_discreet_display_sets_the_volume_of_the_two_achievement_sounds_only() {
+    let mut sounds = Sounds { achievement_display: AchievementDisplay::Discreet, ..Sounds::default() };
+    sounds.set_volume("agent", 30);
+    assert_eq!(sounds.percent("achievement"), DISCREET_VOLUME);
+    assert_eq!(sounds.percent("finale"), DISCREET_VOLUME);
+    assert_eq!(sounds.percent("agent"), 30);
+}
+
+#[test]
+fn a_file_from_before_gives_the_finale_the_achievements_volume() {
+    let old = Sounds::from_json(&serde_json::json!({ "achievementVolume": 60 }));
+    assert_eq!((old.volume("achievement"), old.volume("finale"), old.volume("agent")), (60, 60, 100));
+    let mut split = old;
+    split.set_volume("finale", ACHIEVEMENT_VOLUME);
+    assert_eq!(Sounds::from_json(&split.to_json()).volume("finale"), ACHIEVEMENT_VOLUME);
+}

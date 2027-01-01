@@ -232,7 +232,7 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn relaunch(&mut self, tx: &mut Tx) {
         tx.relaunch();
     }
-    fn play_sound(&mut self, _id: &str) {}
+    fn play_sound(&mut self, _event: &str, _id: &str) {}
     /// Whether this host can import a local custom notification sound.
     fn custom_sounds_supported(&self) -> bool {
         false

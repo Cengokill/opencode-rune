@@ -17,14 +17,17 @@ use crate::App;
 
 // Cengokill's fork: volume and the achievements' clips.
 mod fork;
-pub use fork::{is_achievement, play_at, play_variant_at};
+pub use fork::{play_at, play_variant_at};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod packed;
 
-/// Plays sound `id` now, stopping any sound still playing. Unknown ids play nothing.
-pub fn play(id: &str) {
-    play_at(id, 100);
+/// A sound to play and the volume of its event, in percent (Cengokill's fork).
+pub type Alert<'a> = (&'a str, u8);
+
+/// The clip `event` plays and at what volume; `None` when its sound is off.
+pub fn alert<'a>(sounds: &'a crate::settings::Sounds, event: &str) -> Option<Alert<'a>> {
+    Some((clip_for(sounds, event)?, sounds.percent(event)))
 }
 
 /// Evicts the single retained decoded Windows playback buffer (`<= 163,884 B`).
@@ -65,10 +68,10 @@ fn completion_turn_key(server: &opencode_kit::servers::ServerKey, ty: &str, sid:
     format!("{}\0turn:{ty}:{sid}:{idle_ms}", server.as_str())
 }
 
-fn form_kind_sound<'a>(sounds: &'a crate::settings::Sounds, kind: &str) -> Option<&'a str> {
+fn form_kind_sound<'a>(sounds: &'a crate::settings::Sounds, kind: &str) -> Option<Alert<'a>> {
     match kind {
-        "question" | "mcp-elicitation" => clip_for(sounds, "questions"),
-        "websearch.provider" => clip_for(sounds, "permissions"),
+        "question" | "mcp-elicitation" => alert(sounds, "questions"),
+        "websearch.provider" => alert(sounds, "permissions"),
         _ => None,
     }
 }
@@ -101,7 +104,7 @@ pub fn event(app: &App, e: &crate::events::StreamEvent, sid: &str) {
     if !fresh_exec || !fresh_turn || crate::windows::focused_window_shows_session(app, &alert_session) {
         return;
     }
-    play(id);
+    play_at(id.0, id.1);
 }
 
 /// Priority ordering when settling multiple alerts after a sleep/unfocus resync
@@ -146,7 +149,7 @@ fn is_pending<'a>(
 pub fn claim_and_decide_resync<'a>(
     app: &'a App,
     kind: ResyncSoundKind<'_>,
-) -> Option<(ResyncSoundPriority, &'a str)> {
+) -> Option<(ResyncSoundPriority, Alert<'a>)> {
     claim_and_decide_resync_with(app, kind, &mut None, &mut None, &mut 0)
 }
 
@@ -156,7 +159,7 @@ fn claim_and_decide_resync_with<'a>(
     pending_slice: &mut Option<&'a [opencode_kit::model::Pending]>,
     pending_ids: &mut Option<HashSet<&'a str>>,
     pending_lookups: &mut usize,
-) -> Option<(ResyncSoundPriority, &'a str)> {
+) -> Option<(ResyncSoundPriority, Alert<'a>)> {
     if !app.persists() {
         return None;
     }
@@ -183,7 +186,7 @@ fn claim_and_decide_resync_with<'a>(
                     if !*required && app.auto_accepts(session) {
                         return None;
                     }
-                    ("permission", session.as_str(), id.as_str(), clip_for(sounds, "permissions")?)
+                    ("permission", session.as_str(), id.as_str(), alert(sounds, "permissions")?)
                 }
                 opencode_kit::model::Pending::Form { id, session, kind, .. } => {
                     let kind = kind.as_deref()?;
@@ -213,11 +216,11 @@ fn claim_and_decide_resync_with<'a>(
 pub fn pick_resync_alert<'a>(
     app: &'a App,
     candidates: &[ResyncSoundKind<'_>],
-) -> Option<(ResyncSoundPriority, &'a str)> {
+) -> Option<(ResyncSoundPriority, Alert<'a>)> {
     if let [cand] = candidates {
         return claim_and_decide_resync(app, *cand);
     }
-    let mut best: Option<(ResyncSoundPriority, &str)> = None;
+    let mut best: Option<(ResyncSoundPriority, Alert<'a>)> = None;
     let (mut pending_slice, mut pending_ids, mut pending_lookups) = (None, None, 0);
     for &cand in candidates {
         if let Some((prio, clip)) = claim_and_decide_resync_with(
@@ -238,11 +241,11 @@ pub fn pick_resync_alert<'a>(
 #[allow(dead_code)]
 pub fn play_resync_alert(app: &App, candidates: &[ResyncSoundKind<'_>]) -> bool {
     let Some((_, clip)) = pick_resync_alert(app, candidates) else { return false };
-    play(clip);
+    play_at(clip.0, clip.1);
     true
 }
 
-fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, running_child: bool) -> Option<(&'a str, Option<String>, String)> {
+fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, running_child: bool) -> Option<(Alert<'a>, Option<String>, String)> {
     let sounds = &app.settings.sounds;
     // A tab (or listed session in list-based navigation layouts) on the event's server: the window is checked out
     // on it while it reacts.
@@ -273,7 +276,7 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
             if running_child || silenced(sid) || !known_root || !eligible(sid) || app.marks(sid).busy {
                 return None;
             }
-            Some((clip_for(sounds, "agent")?, exec_key(), sid.to_owned()))
+            Some((alert(sounds, "agent")?, exec_key(), sid.to_owned()))
         }
         // `handleSessionError` (`packages/app/src/shell/notifications/notification.tsx:304-315`):
         // skip for subagents (`if (session?.parentID) return`), when muted, or when untracked.
@@ -282,7 +285,7 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
             if silenced(sid) || !not_child || !eligible(sid) {
                 return None;
             }
-            Some((clip_for(sounds, "errors")?, exec_key(), sid.to_owned()))
+            Some((alert(sounds, "errors")?, exec_key(), sid.to_owned()))
         }
         // `handleRequest` (`packages/app/src/shell/notifications/notification.tsx:330-358, 382-396`):
         // permissions and forms (`question`, `mcp-elicitation`, `websearch.provider` only),
@@ -295,7 +298,7 @@ fn decide<'a>(app: &'a App, ty: &str, data: &serde_json::Value, sid: &str, runni
                 if !required && app.auto_accepts(asker) {
                     return None;
                 }
-                ("permission", asker, data["id"].as_str().unwrap_or(""), clip_for(sounds, "permissions"))
+                ("permission", asker, data["id"].as_str().unwrap_or(""), alert(sounds, "permissions"))
             } else {
                 let form = if data["form"].is_object() { &data["form"] } else { data };
                 let kind = form["metadata"]["kind"].as_str()?;
