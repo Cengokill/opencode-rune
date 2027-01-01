@@ -102,13 +102,27 @@ pub fn setting_with(p: &Pal, key: &str, title: &str, about: El, control: El, cen
     setting_row(p, key, title, Some(about), control, centred)
 }
 
+/// A row whose control always sits under its words, at the row's end: for a control too wide
+/// to share the line with them (a sound's dropdown and its buttons, Cengokill's fork).
+pub fn setting_stacked(p: &Pal, key: &str, title: &str, about: El, control: El) -> El {
+    stacked_row(key, row_copy(p, title, Some(about)), control)
+}
+
+fn row_copy(p: &Pal, title: &str, about: Option<El>) -> El {
+    let heading = text(title).key("title").font(ROW_TITLE).color(p.text).wrap();
+    col().grow(1.0).shrink().min_w(0.0).gap(4.0).child(heading).children(about.map(|a| a.key("about")))
+}
+
+fn stacked_row(key: &str, copy: El, control: El) -> El {
+    let control = row().key("control").w_full().justify_end().child(control);
+    with_prefixed_key("setting-", key, |k| col().key(k)).w_full().gap(16.0).py(20.0).child(copy.w_full()).child(control)
+}
+
 #[inline(never)]
 fn setting_row(p: &Pal, key: &str, title: &str, about: Option<El>, control: El, centred: bool) -> El {
-    let heading = text(title).key("title").font(ROW_TITLE).color(p.text).wrap();
-    let copy = col().grow(1.0).shrink().min_w(0.0).gap(4.0).child(heading).children(about.map(|a| a.key("about")));
+    let copy = row_copy(p, title, about);
     if ROWS_WRAP.get() {
-        let control = row().key("control").w_full().justify_end().child(control);
-        return with_prefixed_key("setting-", key, |k| col().key(k)).w_full().gap(16.0).py(20.0).child(copy.w_full()).child(control);
+        return stacked_row(key, copy, control);
     }
     let r = with_prefixed_key("setting-", key, |k| row().key(k)).w_full().gap(16.0).py(20.0);
     // `data-align="start"` is `align-items: flex-start` (`settings.css:819`): the control keeps

@@ -232,7 +232,26 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn relaunch(&mut self, tx: &mut Tx) {
         tx.relaunch();
     }
-    fn play_sound(&mut self, _id: &str) {}
+    fn play_sound(&mut self, _event: &str, _id: &str) {}
+    /// Whether this host can import a local custom notification sound.
+    fn custom_sounds_supported(&self) -> bool {
+        false
+    }
+    /// Copies, validates and caches a picked custom sound for `event`. Settings stay unchanged
+    /// until the caller persists them after `Ok`.
+    fn import_custom_sound(&mut self, _event: &str, _name: &str, _bytes: &[u8]) -> Result<(), crate::prefs::CustomSoundError> {
+        Err(crate::prefs::CustomSoundError::Unreadable)
+    }
+    /// Starts a custom-sound import. Desktop hosts decode off the UI thread and finish later.
+    fn begin_custom_sound_import(&mut self, event: &str, name: &str, bytes: Vec<u8>) -> Result<(), crate::prefs::CustomSoundError> {
+        self.import_custom_sound(event, name, &bytes)
+    }
+    /// A finished background import: event, original file name, and the write result.
+    fn take_custom_sound_import(&mut self) -> Option<(String, String, Result<(), crate::prefs::CustomSoundError>)> {
+        None
+    }
+    /// Removes the cached custom sound file of `event`, if any.
+    fn clear_custom_sound_file(&mut self, _event: &str) {}
     /// Requests browser notification permission from an explicit user gesture when a notification
     /// switch is enabled while permission is undecided (no-op on native platforms).
     fn request_notification_permission(&mut self) {}

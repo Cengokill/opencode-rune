@@ -328,6 +328,9 @@ impl Feature<App> for SettingsFeature {
                 .with_dismiss(|s, tx| split::dismiss_overlay(s, tx, SettingsOverlay::ProviderRemoval)),
         );
         use crate::tick::stage;
+        builder.schedule(stage::INGEST_LOCAL, "settings.custom_sound", |s, _, _| {
+            opencode_feature_settings::pages::notifications::poll_custom_import(s)
+        });
         builder.schedule(stage::INGEST_LOCAL, "settings.split", |s, _, tx| {
             #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
             crate::workspace::search::unicode_split::request_when_chunk_loaded("settings");

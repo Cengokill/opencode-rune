@@ -153,7 +153,7 @@ enum PendingSound<P> {
     Quiet,
     Queued {
         prio: P,
-        clip: String,
+        clip: (String, u8),
     },
 }
 
@@ -201,7 +201,7 @@ pub enum Event<B, P> {
     },
     SoundQueued {
         prio: P,
-        clip: String,
+        clip: (String, u8),
     },
     FlushSound,
     TimeoutWakeDeferred,
@@ -268,7 +268,7 @@ pub enum Effect<B> {
         baseline: B,
         pending_min_epoch: Option<u64>,
     },
-    PlaySound(String),
+    PlaySound((String, u8)),
     ArmTimeoutWake {
         delay: Duration,
     },

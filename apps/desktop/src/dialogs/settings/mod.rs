@@ -309,10 +309,41 @@ impl SettingsHost for App {
         let _ = tx;
     }
 
-    fn play_sound(&mut self, id: &str) {
-        // The achievements' clips follow their own volume (Cengokill's fork).
-        let percent = if crate::sounds::is_achievement(id) { self.settings.sounds.achievement_percent() } else { 100 };
+    fn play_sound(&mut self, event: &str, id: &str) {
+        // Each event's sound follows its own volume (Cengokill's fork).
+        let percent = self.settings.sounds.percent(event);
+        if crate::settings::Sounds::custom_id_event(id).is_some() {
+            crate::sounds::play_event(&self.settings.sounds, event);
+            return;
+        }
         crate::sounds::play_at(id, percent);
+    }
+
+    fn custom_sounds_supported(&self) -> bool {
+        cfg!(not(target_arch = "wasm32"))
+    }
+
+    fn import_custom_sound(&mut self, event: &str, name: &str, bytes: &[u8]) -> Result<(), CustomSoundError> {
+        crate::sounds::import_bytes(event, name, bytes)?;
+        crate::achievements::report::did(self, "sonperso");
+        Ok(())
+    }
+
+    fn begin_custom_sound_import(&mut self, event: &str, name: &str, bytes: Vec<u8>) -> Result<(), CustomSoundError> {
+        let waker = (*self.waker).clone();
+        crate::sounds::start_import(event, name, bytes, waker)
+    }
+
+    fn take_custom_sound_import(&mut self) -> Option<(String, String, Result<(), CustomSoundError>)> {
+        let done = crate::sounds::take_import()?;
+        if done.result.is_ok() {
+            crate::achievements::report::did(self, "sonperso");
+        }
+        Some((done.event, done.name, done.result))
+    }
+
+    fn clear_custom_sound_file(&mut self, event: &str) {
+        crate::sounds::remove_file(event);
     }
 
     fn request_notification_permission(&mut self) {
