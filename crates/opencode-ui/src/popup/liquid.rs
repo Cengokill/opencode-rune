@@ -38,17 +38,17 @@ fn mark(menu: &mut Menu) {
     }
 }
 
-/// [`popover::surface`] in glass: a thin tint of the theme's own surface over a wide, saturated
-/// blur, a bright top edge and a soft deep shadow.
+/// [`popover::surface`] in glass: a thin tint of the theme's own surface over a light, saturated
+/// blur that lets what is behind still show, a bright top edge and a soft deep shadow.
 pub(super) fn surface<S: 'static>(p: &Pal, key: &str, label: &str) -> El {
     shell(p, key, label).on_press(|_: &mut S| {})
 }
 
 fn shell(p: &Pal, key: &str, label: &str) -> El {
     let (tint, edge, top, bottom, far, near) = if p.dark {
-        (0.55, 0.14, 0.18, 0.06, 0.40, 0.22)
+        (0.42, 0.20, 0.24, 0.08, 0.40, 0.22)
     } else {
-        (0.48, 0.55, 0.90, 0.35, 0.18, 0.10)
+        (0.26, 0.70, 1.00, 0.55, 0.20, 0.10)
     };
     let shadow = |y, blur, inset, color| Shadow { x: 0.0, y, blur, spread: 0.0, inset, color };
     let mut el = col()
@@ -60,8 +60,9 @@ fn shell(p: &Pal, key: &str, label: &str) -> El {
         .transition(Transition::none())
         .motion(rune::Spring::NONE)
         .instant_changes()
-        .fill(p.layer1.alpha(p.layer1.a * tint))
-        .backdrop_blur(BackdropBlur::new(30.0).saturate(1.8));
+        // Thicker at the top, thinner at the foot, as light falls through a pane.
+        .gradient(p.layer1.alpha(p.layer1.a * (tint + 0.16)), p.layer1.alpha(p.layer1.a * tint))
+        .backdrop_blur(BackdropBlur::new(9.0).saturate(2.0));
     if !crate::style::settled_software() {
         el = el
             .box_shadow(shadow(14.0, 36.0, false, Color::BLACK.alpha(far)))
